@@ -2,7 +2,8 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { SESSION_COOKIE_NAME } from "@/lib/auth/cookie-name";
 
-const PUBLIC_PATHS = ["/login", "/setup/"];
+// /api/cron/ authenticates with its own bearer secret (Vercel Cron has no session cookie).
+const PUBLIC_PATHS = ["/login", "/setup/", "/api/cron/"];
 
 /**
  * Optimistic check only: no session cookie → /login. Real authentication and

@@ -5,9 +5,28 @@ import { mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 
+import { get } from "@vercel/blob";
+
 import { env } from "@/env";
 
-/** 1.3 — File Upload cells live on a local disk / volume (`UPLOAD_DIR`). */
+/**
+ * 1.3 — File Upload cells live on Vercel Blob when `BLOB_READ_WRITE_TOKEN` is set (uploaded
+ * straight from the browser, since Vercel caps request bodies at 4.5 MB), otherwise on a local
+ * disk / volume (`UPLOAD_DIR`). Blob keys are stored as `blob:<pathname>`; disk keys are plain.
+ */
+export const blobEnabled = () => Boolean(env.BLOB_READ_WRITE_TOKEN);
+
+const BLOB_PREFIX = "blob:";
+
+/** Blob pathname for a worksheet's uploads; the token route and register route both enforce it. */
+export const blobFolder = (submissionId: string) => `uploads/${submissionId}/`;
+
+export const toBlobKey = (pathname: string) => BLOB_PREFIX + pathname;
+export const fromBlobKey = (storageKey: string) =>
+  storageKey.startsWith(BLOB_PREFIX)
+    ? storageKey.slice(BLOB_PREFIX.length)
+    : null;
+
 function root(): string {
   return path.resolve(env.UPLOAD_DIR);
 }
@@ -53,6 +72,16 @@ function resolveKey(storageKey: string): string {
 export async function openUpload(
   storageKey: string,
 ): Promise<{ stream: ReadableStream; size: number } | null> {
+  const blobPath = fromBlobKey(storageKey);
+  if (blobPath) {
+    try {
+      const res = await get(blobPath, { access: "private" });
+      if (!res || res.statusCode !== 200) return null;
+      return { stream: res.stream, size: res.blob.size };
+    } catch {
+      return null;
+    }
+  }
   const full = resolveKey(storageKey);
   try {
     const s = await stat(full);

@@ -29,14 +29,20 @@ async function ensureSuperAdmin(): Promise<void> {
     console.info(`[xsemble] Created super admin ${name} <${email}>.`);
 }
 
+/** One pass of the deadline job; throws on failure. Also called by the Vercel Cron route. */
+export async function runDeadlineSweep() {
+  const r = await processDueDeadlines();
+  if (r.requests > 0)
+    console.info(
+      `[xsemble] Deadline sweep closed ${r.requests} request(s): ${r.autoApproved} auto-approved, ${r.notSubmitted} not submitted.`,
+    );
+  await pruneLoginAttempts(new Date(Date.now() - 24 * 60 * 60 * 1000));
+  return r;
+}
+
 async function sweep(): Promise<void> {
   try {
-    const r = await processDueDeadlines();
-    if (r.requests > 0)
-      console.info(
-        `[xsemble] Deadline sweep closed ${r.requests} request(s): ${r.autoApproved} auto-approved, ${r.notSubmitted} not submitted.`,
-      );
-    await pruneLoginAttempts(new Date(Date.now() - 24 * 60 * 60 * 1000));
+    await runDeadlineSweep();
   } catch (e) {
     console.error("[xsemble] Deadline sweep failed", e);
   }

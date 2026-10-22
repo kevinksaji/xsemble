@@ -30,6 +30,7 @@ import {
   coerceCell,
   isFileRef,
 } from "@/lib/domain/worksheet";
+import { uploadWorksheetFile } from "@/lib/upload-client";
 import { cn } from "@/lib/utils";
 
 export type CellEditorProps = {
@@ -170,18 +171,8 @@ function FileCell({
     if (!submissionId) return;
     setUploading(f.name);
     try {
-      const body = new FormData();
-      body.set("submissionId", submissionId);
-      body.set("file", f);
-      const res = await fetch("/api/files", { method: "POST", body });
-      const json = (await res.json()) as {
-        fileId?: string;
-        name?: string;
-        error?: string;
-      };
-      if (!res.ok || !json.fileId || !json.name)
-        throw new Error(json.error ?? "Upload failed");
-      onCommit({ fileId: json.fileId, name: json.name });
+      const uploaded = await uploadWorksheetFile(submissionId, f);
+      onCommit(uploaded);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Upload failed");
     } finally {

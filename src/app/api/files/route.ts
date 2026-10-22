@@ -2,7 +2,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { getCurrentUser } from "@/lib/auth/dal";
-import { maxUploadBytes, safeFileName, storeUpload } from "@/lib/storage";
+import {
+  blobEnabled,
+  maxUploadBytes,
+  safeFileName,
+  storeUpload,
+} from "@/lib/storage";
 import { canUploadTo, insertUploadedFile } from "@/repositories/files";
 
 /** Upload a file into a File Upload cell of the caller's own editable worksheet. */
@@ -10,6 +15,10 @@ export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user)
     return NextResponse.json({ error: "Sign in again" }, { status: 401 });
+
+  // With Blob storage the browser uploads directly (/api/files/token + /api/files/register).
+  if (blobEnabled())
+    return NextResponse.json({ error: "Use direct upload" }, { status: 400 });
 
   let form: FormData;
   try {
