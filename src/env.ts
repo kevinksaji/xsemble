@@ -1,0 +1,23 @@
+import { createEnv } from "@t3-oss/env-nextjs";
+import { z } from "zod";
+
+export const env = createEnv({
+  server: {
+    NODE_ENV: z
+      .enum(["development", "test", "production"])
+      .default("development"),
+    DATABASE_URL: z.url(),
+    DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+    APP_URL: z.url().default("http://localhost:3000"),
+    SUPER_ADMIN_NAME: z.string().trim().optional(),
+    SUPER_ADMIN_EMAIL: z.email().optional(),
+    SUPER_ADMIN_PASSWORD: z.string().optional(),
+    UPLOAD_DIR: z.string().default("./uploads"),
+    MAX_UPLOAD_MB: z.coerce.number().int().positive().default(10),
+    DEADLINE_SWEEP_INTERVAL_SECONDS: z.coerce.number().int().min(0).default(60),
+  },
+  client: {},
+  experimental__runtimeEnv: {},
+  skipValidation: process.env.SKIP_ENV_VALIDATION === "true",
+  emptyStringAsUndefined: true,
+});

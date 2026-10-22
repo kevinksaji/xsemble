@@ -1,0 +1,71 @@
+import { z } from "zod";
+
+import { sgtToday } from "@/lib/domain/deadline";
+
+import { prefillRowsSchema } from "./prefill";
+import { templateFormSchema } from "./templates";
+
+/** 2.1 — a calendar date (closing 23:59 SGT) that isn't already past. */
+const deadlineDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a deadline date")
+  .refine((d) => d >= sgtToday(), "The deadline can't be in the past");
+
+const requestDetails = {
+  name: z.string().trim().min(1, "Enter an exercise name").max(200),
+  description: z
+    .string()
+    .trim()
+    .max(2_000)
+    .nullish()
+    .transform((v) => v || null),
+  deadlineDate: deadlineDateSchema,
+};
+
+/** 2.1 — the launch form's first step: the exercise's name, description and deadline. */
+export const launchDetailsSchema = z.object(requestDetails);
+
+/** 2.1 / 2.2 / 2.3 — the whole launch form: the details, one group, and the members of it who receive the request. */
+export const launchFormSchema = launchDetailsSchema.extend({
+  groupId: z.uuid("Choose a group"),
+  memberIds: z.array(z.string()).min(1, "Select at least one recipient"),
+});
+
+export type LaunchFormValues = z.input<typeof launchFormSchema>;
+export type LaunchFormOutput = z.output<typeof launchFormSchema>;
+
+/** 2.1 — the template a request is launched with: a saved one, or a new one made in the same step. */
+const launchTemplateSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("existing"), templateId: z.uuid() }),
+  z.object({
+    kind: z.literal("new"),
+    ...templateFormSchema.shape,
+    basedOnTemplateId: z.uuid().nullish(),
+  }),
+]);
+
+/** 2.7 / 2.10 — where a request's starting values come from. */
+const launchPrefillSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("excel"),
+    fileName: z.string().trim().min(1).max(255),
+    rows: prefillRowsSchema,
+  }),
+  /** 2.10 — an earlier request on the same template, or on the one a new template copies. */
+  z.object({ kind: z.literal("request"), requestId: z.uuid() }),
+]);
+
+/**
+ * 2.1 / 2.2 — what the Server Action launches. Recipients are named by group-member id only: the
+ * server looks up each one's officer, project and approver from the group, never from the client.
+ */
+export const launchRequestSchema = z.object({
+  ...requestDetails,
+  groupId: z.uuid(),
+  memberIds: z
+    .array(z.uuid())
+    .min(1, "Select at least one recipient")
+    .max(2_000),
+  template: launchTemplateSchema,
+  prefill: launchPrefillSchema.nullable(),
+});

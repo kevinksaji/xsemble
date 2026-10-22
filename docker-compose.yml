@@ -1,0 +1,62 @@
+# xSemble — app + Postgres. `npm run db:up` starts only the database for local dev.
+# Structured as separate services (db / migrate / app) so it maps cleanly onto Kubernetes later.
+name: xsemble
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: xsemble
+      POSTGRES_PASSWORD: xsemble
+      POSTGRES_DB: xsemble
+    restart: unless-stopped
+    ports:
+      # Loopback only: the dev database has a known password, so keep it off the LAN.
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U xsemble -d xsemble"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  migrate:
+    profiles: ["app"]
+    build: { context: ., target: tools }
+    environment:
+      DATABASE_URL: postgresql://xsemble:xsemble@db:5432/xsemble
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  app:
+    profiles: ["app"]
+    build: { context: ., target: runner }
+    environment:
+      DATABASE_URL: postgresql://xsemble:xsemble@db:5432/xsemble
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      SUPER_ADMIN_NAME: ${SUPER_ADMIN_NAME:-}
+      SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:-}
+      SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-}
+      DEADLINE_SWEEP_INTERVAL_SECONDS: ${DEADLINE_SWEEP_INTERVAL_SECONDS:-60}
+    init: true # reap zombies and forward SIGTERM to node (PID 1)
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - uploads:/app/uploads
+    healthcheck:
+      test:
+        ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/login || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  pgdata:
+  uploads:

@@ -1,0 +1,138 @@
+"use client";
+
+import { UserPlusIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import { searchPeopleAction } from "@/actions/groups";
+import { Button } from "@/components/ui/button";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox";
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+} from "@/components/ui/item";
+
+export type PickedPerson = {
+  id: string;
+  name: string;
+  email: string | null;
+  department: string | null;
+};
+
+const TYPING_REASONS = ["input-change", "input-clear", "input-paste"];
+
+/**
+ * Searches the people directory server-side (shadcn Combobox, filtering off).
+ * Without `value` it is an "add someone" search that clears after each pick; with `value`
+ * it shows the parent's current choice whenever the popup is closed.
+ */
+export function PersonPicker({
+  value,
+  onPick,
+  placeholder = "Search people by name…",
+  onCreateNew,
+  className,
+  excludeIds = [],
+}: {
+  value?: { name: string } | null;
+  onPick: (p: PickedPerson) => void;
+  placeholder?: string;
+  /** Offer "Add <query> as a new person" when nobody matches. */
+  onCreateNew?: (name: string) => void;
+  className?: string;
+  excludeIds?: string[];
+}) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [results, setResults] = useState<PickedPerson[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    const t = setTimeout(async () => {
+      const found = await searchPeopleAction(query);
+      if (live) setResults(found);
+    }, 150);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [query, open]);
+
+  const items = results.filter((p) => !excludeIds.includes(p.id));
+  const typed = query.trim();
+  const shown = value === undefined || open ? query : (value?.name ?? "");
+
+  return (
+    <Combobox<PickedPerson>
+      items={items}
+      filter={null}
+      value={null}
+      open={open}
+      onOpenChange={(o) => {
+        if (o && value !== undefined) setQuery(value?.name ?? "");
+        setOpen(o);
+      }}
+      inputValue={shown}
+      onInputValueChange={(next, details) => {
+        // Only typing changes the text; the Combobox would otherwise rewrite it on pick and
+        // close from its own (always empty) selection.
+        if (TYPING_REASONS.includes(details.reason)) setQuery(next);
+      }}
+      itemToStringLabel={(p) => p.name}
+      onValueChange={(p) => {
+        if (!p) return;
+        onPick(p);
+        setQuery("");
+      }}
+    >
+      <ComboboxInput
+        placeholder={placeholder}
+        className={className ?? "w-full"}
+      />
+      <ComboboxContent>
+        <ComboboxEmpty>
+          {onCreateNew && typed ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                onCreateNew(typed);
+                setQuery("");
+                setOpen(false);
+              }}
+            >
+              <UserPlusIcon />
+              Add &quot;{typed}&quot; as a new person
+            </Button>
+          ) : (
+            "No one found."
+          )}
+        </ComboboxEmpty>
+        <ComboboxList>
+          {(p: PickedPerson) => (
+            <ComboboxItem key={p.id} value={p}>
+              <Item size="xs" className="p-0">
+                <ItemContent>
+                  <ItemTitle>{p.name}</ItemTitle>
+                  <ItemDescription>
+                    {[p.department, p.email].filter(Boolean).join(" · ") ||
+                      "No details"}
+                  </ItemDescription>
+                </ItemContent>
+              </Item>
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  );
+}

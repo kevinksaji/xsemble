@@ -1,0 +1,7 @@
+Project,Metric,Q4 Value,Trend
+HR Portal 2,Uptime %,99.5,Up
+HR Portal 3,Open incidents,4,Down
+Border Ops Radar,Latency (ms),120,Flat
+NGVTSS / VTSS 2.0,Vessels tracked,1840,Up
+Payroll Modernisation,Payroll run accuracy %,99.9,Flat
+Case Management System,Cases closed,312,Up

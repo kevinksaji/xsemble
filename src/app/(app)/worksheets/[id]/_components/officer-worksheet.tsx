@@ -1,0 +1,309 @@
+"use client";
+
+import {
+  CheckIcon,
+  CloudIcon,
+  SendIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
+import Link from "next/link";
+import { useCallback, useRef, useState } from "react";
+import { toast } from "sonner";
+
+import {
+  saveWorksheetAction,
+  submitWorksheetAction,
+} from "@/actions/worksheets";
+import { ErrorSummary } from "@/components/common/error-summary";
+import { FactItem } from "@/components/common/key-value-item";
+import {
+  TONE_SURFACE_CLASSES,
+  TONE_TEXT_CLASSES,
+} from "@/components/common/tone";
+import { ActionBar } from "@/components/layout/action-bar";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Spinner } from "@/components/ui/spinner";
+import { RemarksPanel } from "@/components/worksheet/remarks-panel";
+import { WorksheetGrid } from "@/components/worksheet/worksheet-grid";
+import type { WorksheetView } from "@/data/worksheets";
+import { useServerAction } from "@/hooks/use-server-action";
+import { useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes-warning";
+import type { ActionResult } from "@/lib/action-result";
+import { formatDateTime } from "@/lib/domain/deadline";
+import { AWAITING_REVIEW } from "@/lib/domain/status";
+import type { ValueIssue, WorksheetValues } from "@/lib/domain/worksheet";
+import type { WorksheetImport } from "@/lib/domain/worksheet-import";
+import { cn } from "@/lib/utils";
+
+import { ImportValuesButton } from "./import-values";
+
+type SaveState = "saved" | "dirty" | "saving" | "error";
+
+type ImportReport = WorksheetImport & { fileName: string };
+
+const AUTOSAVE_MS = 1200;
+
+/** 3.2–3.6 — the officer's worksheet: autosaved draft, remarks, AO selection, submit / resubmit. */
+export function OfficerWorksheet({ view }: { view: WorksheetView }) {
+  const s = view.submission;
+  const editable = view.officerCanEdit;
+  const [values, setValues] = useState<WorksheetValues>(s.values);
+  const [issues, setIssues] = useState<ValueIssue[]>([]);
+  const [saveState, setSaveState] = useState<SaveState>("saved");
+  const [report, setReport] = useState<ImportReport | null>(null);
+  const { pending: submitting, run } = useServerAction();
+  const revision = useRef(s.revision);
+  const latest = useRef(values);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inflight = useRef<Promise<unknown> | null>(null);
+
+  const persist = useCallback(async (): Promise<
+    ActionResult<{ revision: number }>
+  > => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    if (inflight.current) await inflight.current;
+    const snapshot = latest.current;
+    setSaveState("saving");
+    const saving = saveWorksheetAction({
+      submissionId: s.id,
+      values: snapshot,
+      revision: revision.current,
+    }).then((res) => {
+      if (!res.ok) setSaveState("error");
+      else {
+        revision.current = res.data.revision;
+        setSaveState(latest.current === snapshot ? "saved" : "dirty");
+      }
+      return res;
+    });
+    inflight.current = saving;
+    const res = await saving;
+    inflight.current = null;
+    return res;
+  }, [s.id]);
+
+  const onValuesChange = (next: WorksheetValues) => {
+    setValues(next);
+    latest.current = next;
+    setSaveState("dirty");
+    setReport(null);
+    if (issues.length) setIssues([]);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(
+      () => void persist().then((res) => !res.ok && toast.error(res.error)),
+      AUTOSAVE_MS,
+    );
+  };
+
+  // 6.1 — the imported values fill the worksheet as an ordinary draft, to review and edit.
+  const importValues = (result: WorksheetImport, fileName: string) => {
+    if (result.values) {
+      onValuesChange(result.values);
+      toast.success(`Filled the worksheet from ${fileName}`);
+    }
+    setReport({ ...result, fileName });
+  };
+
+  // Ask before leaving the page with edits that aren't saved yet.
+  useUnsavedChangesWarning(saveState === "dirty" || saveState === "saving");
+
+  // Save any pending edits first, then submit everything as one submission (3.4).
+  const submit = () =>
+    run(
+      async () => {
+        if (saveState !== "saved") {
+          const saved = await persist();
+          if (!saved.ok) return saved;
+        }
+        return submitWorksheetAction({
+          submissionId: s.id,
+          values: latest.current,
+          revision: revision.current,
+        });
+      },
+      {
+        success: (d) =>
+          d.status === "resubmitted"
+            ? "Resubmitted to your Approving Officer"
+            : "Submitted to your Approving Officer",
+        onError: (failure) =>
+          setIssues((failure as { issues?: ValueIssue[] }).issues ?? []),
+      },
+    );
+
+  const lastAoRemark = [...view.remarks]
+    .reverse()
+    .find((r) => r.authorRole === "approver");
+  const returned = s.status === "returned";
+
+  return (
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="flex min-w-0 flex-col gap-4">
+        {returned && editable && (
+          <Alert className={TONE_SURFACE_CLASSES.warning}>
+            <TriangleAlertIcon className={TONE_TEXT_CLASSES.warning} />
+            <AlertTitle>Changes requested</AlertTitle>
+            <AlertDescription>
+              {lastAoRemark ? (
+                <div className="flex flex-col gap-1">
+                  <p className="whitespace-pre-wrap text-foreground">
+                    “{lastAoRemark.body}”
+                  </p>
+                  <p className="text-xs">
+                    {lastAoRemark.authorName} ·{" "}
+                    {formatDateTime(lastAoRemark.createdAt)}
+                  </p>
+                </div>
+              ) : (
+                "Your Approving Officer returned this worksheet. See the remarks for details."
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        <Card>
+          <CardHeader>
+            {editable && (
+              <CardAction>
+                <ImportValuesButton
+                  fields={s.fields}
+                  onImported={importValues}
+                />
+              </CardAction>
+            )}
+            <CardTitle>Worksheet</CardTitle>
+            <CardDescription className="flex items-center gap-1.5">
+              {editable ? (
+                <>
+                  {saveState === "saving" && (
+                    <>
+                      <Spinner className="size-3" /> Saving…
+                    </>
+                  )}
+                  {saveState === "saved" && (
+                    <>
+                      <CheckIcon
+                        className={cn("size-3.5", TONE_TEXT_CLASSES.success)}
+                      />{" "}
+                      Autosaved
+                    </>
+                  )}
+                  {saveState === "dirty" && (
+                    <>
+                      <CloudIcon className="size-3.5" /> Unsaved changes
+                    </>
+                  )}
+                  {saveState === "error" && (
+                    <span className="text-destructive">Not saved</span>
+                  )}
+                </>
+              ) : AWAITING_REVIEW.includes(s.status) ? (
+                "Submitted — waiting for your Approving Officer."
+              ) : (
+                "Read only."
+              )}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            {report && (
+              <>
+                {report.matched.length > 0 && (
+                  <Alert>
+                    <AlertTitle>
+                      {report.values
+                        ? "Worksheet filled from"
+                        : "Nothing was imported from"}{" "}
+                      {report.fileName}
+                    </AlertTitle>
+                    <AlertDescription>
+                      Review and edit them below before you submit.
+                      {report.ignored.length > 0 &&
+                        ` Ignored columns: ${report.ignored.join(", ")}.`}
+                      {report.missing.length > 0 &&
+                        ` No column for: ${report.missing.join(", ")}.`}
+                    </AlertDescription>
+                  </Alert>
+                )}
+                <ErrorSummary
+                  title="Some of the file wasn't imported"
+                  problems={report.problems}
+                  limit={8}
+                />
+              </>
+            )}
+            {issues.length > 0 && (
+              <Alert variant="destructive">
+                <AlertTitle>
+                  Fix {issues.length} issue{issues.length === 1 ? "" : "s"}{" "}
+                  before submitting
+                </AlertTitle>
+                <AlertDescription>
+                  Highlighted cells: hover one to see what&apos;s wrong.
+                </AlertDescription>
+              </Alert>
+            )}
+            <WorksheetGrid
+              fields={s.fields}
+              values={values}
+              onChange={editable ? onValuesChange : undefined}
+              issues={issues}
+              submissionId={editable ? s.id : undefined}
+            />
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="flex flex-col gap-4">
+        <FactItem label="Approving Officer">{s.approverName}</FactItem>
+
+        <RemarksPanel
+          submissionId={s.id}
+          viewerId={view.viewer.userId}
+          remarks={view.remarks}
+          canRemark={view.canRemark}
+          placeholder="Add a note or reply to your approving officer…"
+          helper={
+            editable
+              ? "Your remarks are shared with your Approving Officer when you submit."
+              : undefined
+          }
+        />
+      </div>
+
+      <ActionBar className="xl:col-span-2">
+        <Button
+          variant="ghost"
+          render={<Link href="/worksheets" />}
+          nativeButton={false}
+        >
+          Back to worksheets
+        </Button>
+        {editable && (
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              disabled={saveState === "saving" || saveState === "saved"}
+              onClick={() => run(persist, { refresh: false })}
+            >
+              Save changes
+            </Button>
+            <Button disabled={submitting} onClick={submit}>
+              {submitting ? <Spinner /> : <SendIcon />}
+              {returned ? "Resubmit to AO" : "Submit to AO"}
+            </Button>
+          </div>
+        )}
+      </ActionBar>
+    </div>
+  );
+}

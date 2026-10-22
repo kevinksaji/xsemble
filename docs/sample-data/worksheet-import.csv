@@ -1,0 +1,6 @@
+Metric,Q4 Value,Trend,Notes
+Uptime %,99.5,up,Imported from last quarter
+Open incidents,4,Down,
+Latency (ms),abc,Flat,Not a number: this row is skipped
+Coverage %,87,Sideways,Not a valid trend: this row is skipped
+Tickets closed,"1,250",Up,Thousands separator is fine
