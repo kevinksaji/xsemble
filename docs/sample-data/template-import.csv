@@ -1,7 +1,7 @@
-Project,Metric,Q4 Value,Trend
-HR Portal 2,Uptime %,99.5,Up
-HR Portal 3,Open incidents,4,Down
-Border Ops Radar,Latency (ms),120,Flat
-NGVTSS / VTSS 2.0,Vessels tracked,1840,Up
-Payroll Modernisation,Payroll run accuracy %,99.9,Flat
-Case Management System,Cases closed,312,Up
+Project,Budget (SGD m),Status,Go-live date
+HR Portal 2,4.5,On track,2026-12-01
+HR Portal 3,6.2,On track,2027-02-15
+Payroll Modernisation,12.8,At risk,2027-03-31
+NGVTSS / VTSS 2.0,28.4,Delayed,2027-06-30
+Border Ops Radar,9.1,On track,2027-01-20
+Case Management System,7.7,At risk,2027-04-30

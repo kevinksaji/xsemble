@@ -210,5 +210,8 @@ export async function completeSetupAction(
       error:
         "This link has expired or was already used. Ask your administrator for a new one.",
     };
+  // Whoever is signed in on this browser is not the person who just set a password: end that
+  // session so /login shows the form instead of bouncing back to the previous user.
+  await endSession();
   redirect("/login?setup=done");
 }

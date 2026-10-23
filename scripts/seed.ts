@@ -1,6 +1,7 @@
 /**
- * Local demo data — people, accounts, three overlapping groups, two templates, a launched request and a
- * closed, already-approved previous request (to try "Pre-fill from" on the launch page).
+ * Local demo data (see docs/DEMO.md) — people, accounts, one "Project Reporting" group, a "Metrics"
+ * template, a launched request that is nearly complete and a closed, already-approved previous
+ * request (to try "Pre-fill from" on the launch page).
  * Human-only and local-only: refuses to run against a non-local database.
  *
  *   SEED_PASSWORD="a-long-local-password" npm run seed   # demo accounts get this password
@@ -331,8 +332,7 @@ async function main() {
 
   // 2.1 — a request goes to one group, and in a group each project has one officer and
   // one approver. "Project Reporting" holds every demo project, so a request to all of it can
-  // pre-fill from the previous one; "Border and Vessel" is a different set of projects, to see
-  // the "create a group first" warning when the recipients don't match.
+  // pre-fill from the previous one or from docs/sample-data/template-import.csv.
   const groups: {
     name: string;
     description: string;
@@ -348,14 +348,6 @@ async function main() {
         ["bryan.koh", "NGVTSS / VTSS 2.0", "director.chen"],
         ["nicole.chua", "Border Ops Radar", "dd.faisal"],
         ["sarah.tan", "Case Management System", "director.chen"],
-      ],
-    },
-    {
-      name: "Border and Vessel",
-      description: "Border and vessel traffic projects",
-      members: [
-        ["bryan.koh", "NGVTSS / VTSS 2.0", "director.chen"],
-        ["nicole.chua", "Border Ops Radar", "dd.faisal"],
       ],
     },
   ];
@@ -378,7 +370,6 @@ async function main() {
   );
   if (!reporting) throw new Error('The "Project Reporting" group is missing');
 
-  const existing = new Set((await listTemplates()).map((t) => t.name));
   const metrics: TemplateField[] = [
     {
       id: newFieldId(),
@@ -427,63 +418,6 @@ async function main() {
     if (launched.ok) await progressCurrentRequest(launched.ref, ids);
   }
   await seedPreviousRequest(actor, reporting);
-  if (!existing.has("RF Projects")) {
-    await createTemplate(actor, {
-      name: "RF Projects",
-      fields: [
-        {
-          id: newFieldId(),
-          name: "Project Title",
-          type: "text",
-          required: true,
-          options: [],
-        },
-        {
-          id: newFieldId(),
-          name: "PMC",
-          type: "text",
-          required: true,
-          options: [],
-        },
-        {
-          id: newFieldId(),
-          name: "TCO (or revised TCO for SAOR)",
-          type: "number",
-          required: true,
-          options: [],
-        },
-        {
-          id: newFieldId(),
-          name: "Final AOR Approval Forum",
-          type: "dropdown",
-          required: true,
-          options: ["DARFC", "MARFC", "EXCO"],
-        },
-        {
-          id: newFieldId(),
-          name: "Planned HTX RF Date",
-          type: "date",
-          required: false,
-          options: [],
-        },
-        {
-          id: newFieldId(),
-          name: "AOR Paper Status",
-          type: "dropdown",
-          required: true,
-          options: ["Still drafting", "Submitted", "Approved"],
-        },
-        {
-          id: newFieldId(),
-          name: "Supporting paper",
-          type: "file",
-          required: false,
-          options: [],
-        },
-      ],
-      basedOn: null,
-    });
-  }
   console.info(
     password
       ? "Seeded. Demo accounts use SEED_PASSWORD."

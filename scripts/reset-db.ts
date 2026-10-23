@@ -27,8 +27,48 @@ function assertLocal() {
     );
 }
 
+/**
+ * The reset drops the database under a running `next dev`, which would then keep serving errors
+ * (or, if restarted by hand, land on port 3001). Stop this project's dev server first so
+ * `npm run dev:seeded` can start a fresh one on port 3000. macOS / Linux only.
+ */
+function stopDevServer() {
+  if (process.platform === "win32") return;
+  const listening = spawnSync("lsof", ["-ti", "tcp:3000", "-sTCP:LISTEN"], {
+    encoding: "utf8",
+  });
+  for (const pid of listening.stdout.split("\n").filter(Boolean)) {
+    // Only stop a process whose working directory is this project, never another app on :3000.
+    const cwd = spawnSync("lsof", ["-a", "-p", pid, "-d", "cwd", "-Fn"], {
+      encoding: "utf8",
+    })
+      .stdout.split("\n")
+      .find((line) => line.startsWith("n"))
+      ?.slice(1);
+    if (cwd !== process.cwd()) {
+      console.info(
+        `Port 3000 is in use by another app (pid ${pid}); left alone.`,
+      );
+      continue;
+    }
+    // Take the whole process group (npm → next dev → next-server) down together.
+    const parent = spawnSync("ps", ["-o", "ppid=", "-p", pid], {
+      encoding: "utf8",
+    }).stdout.trim();
+    for (const target of [pid, parent]) {
+      try {
+        process.kill(Number(target), "SIGTERM");
+      } catch {
+        // already gone
+      }
+    }
+    console.info(`Stopped the dev server on port 3000 (pid ${pid}).`);
+  }
+}
+
 function main() {
   assertLocal();
+  stopDevServer();
   run("docker", ["compose", "down", "-v"]);
 
   const uploads = path.resolve(process.env.UPLOAD_DIR ?? "./uploads");
