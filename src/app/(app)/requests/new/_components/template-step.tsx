@@ -79,7 +79,7 @@ export function TemplateStep({
               <SelectTrigger className="w-full max-w-md">
                 <SelectValue placeholder="Choose a template…" />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent alignItemWithTrigger={false}>
                 {templates.map((t) => (
                   <SelectItem key={t.id} value={t.id}>
                     {t.name} · {t.fields.length} fields

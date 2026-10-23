@@ -79,7 +79,7 @@ export function PrefillSourceCard({
               <SelectTrigger className="w-full max-w-md">
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent alignItemWithTrigger={false}>
                 {options.map((o) => (
                   <SelectItem key={o.value} value={o.value}>
                     {o.label}

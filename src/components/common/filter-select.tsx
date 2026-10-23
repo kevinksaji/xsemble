@@ -31,7 +31,7 @@ export function FilterSelect({
       <SelectTrigger aria-label={label} className="min-w-36">
         <SelectValue />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent alignItemWithTrigger={false}>
         {options.map((o) => (
           <SelectItem key={o.value} value={o.value}>
             {o.label}

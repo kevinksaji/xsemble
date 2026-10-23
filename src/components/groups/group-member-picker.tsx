@@ -75,7 +75,7 @@ export function GroupMemberPicker({
                 }
               />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent alignItemWithTrigger={false}>
               {groups.map((g) => (
                 <SelectItem key={g.id} value={g.id}>
                   {g.name} · {g.members.length} member

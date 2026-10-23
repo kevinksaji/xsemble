@@ -115,7 +115,7 @@ function DropdownCell({
       >
         <SelectValue placeholder="Select…" />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent alignItemWithTrigger={false}>
         {field.options.map((o) => (
           <SelectItem key={o} value={o}>
             {o}

@@ -40,7 +40,7 @@ export function FieldTypeSelect({
       <SelectTrigger className="w-full" aria-label="Field type">
         <SelectValue />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent alignItemWithTrigger={false}>
         {items.map((t) => (
           <SelectItem key={t.value} value={t.value}>
             {t.label}
