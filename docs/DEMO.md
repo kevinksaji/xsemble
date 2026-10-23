@@ -14,14 +14,14 @@ http://localhost:3000. Every seeded account signs in with its email and the `SEE
 
 - Group **Project Reporting**: six projects, each with one Officer and one Approving Officer.
 - Template **Metrics**: Uptime %, Open tickets, Trend.
-- Request **Product Metrics Q3**: closed, fully decided (the pre-fill source).
-- Request **Product Metrics Collection**: five of six worksheets approved; "HR Portal 2" is Sarah's draft.
+- Request **Product Metrics Q3**: closed last quarter, already decided (the pre-fill source). "Case Management System" was never submitted, so it has no value to copy and starts blank, on purpose.
+- Request **Product Metrics Q4**: in progress, five of six worksheets approved; "HR Portal 2" is Sarah's draft.
 
 ## Act 1 — three ways to launch (sign in as Pat, Requests → New Request)
 
-1. **Use existing template** — pick _Metrics_. Name it "Q4 Product Metrics", set the deadline to
+1. **Use existing template** — pick _Metrics_. Name it "Product Metrics Q1", set the deadline to
    7 days from today, Next. Choose _Project Reporting_, tick all six members, and under **Pre-fill from**
-   pick _Product Metrics Q3_. Preview shows the six worksheets already filled with last quarter's
+   pick _Product Metrics Q3_ (the list also offers Q4, which is still in progress, so only 5 of its 6 are approved). Preview shows the six worksheets already filled with last quarter's
    approved values. Launch.
 2. **Copy existing template** — pick _Metrics_ and name the copy "Metrics + Risk". Add one field
    ("Risk level", Dropdown: Low, Medium, High), Next, _Project Reporting_ with all six, no pre-fill
@@ -33,7 +33,7 @@ http://localhost:3000. Every seeded account signs in with its email and the `SEE
 
 ## Act 2 — the rest of the loop (optional, ~2 minutes)
 
-1. Sign in as `sarah.tan@example.gov.sg`: open "HR Portal 2" in _Product Metrics Collection_, fill in the
+1. Sign in as `sarah.tan@example.gov.sg`: open "HR Portal 2" in _Product Metrics Q4_, fill in the
    three fields and Submit.
 2. Sign in as `director.chen@example.gov.sg`: Reviews → approve it.
 3. Back as Pat: open the request → Master Worksheet → Download.

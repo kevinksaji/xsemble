@@ -11,7 +11,7 @@ import "dotenv/config";
 
 import { eq, sql } from "drizzle-orm";
 
-import { people, submissions, users } from "@/db/schema";
+import { collationRequests, people, submissions, users } from "@/db/schema";
 import { env } from "@/env";
 import { hashPassword } from "@/lib/auth/password";
 import { generateToken, hashToken } from "@/lib/auth/tokens";
@@ -90,7 +90,7 @@ function assertLocal() {
   }
 }
 
-const CURRENT_REQUEST = "Product Metrics Collection";
+const CURRENT_REQUEST = "Product Metrics Q4";
 const PREVIOUS_REQUEST = "Product Metrics Q3";
 
 /**
@@ -211,6 +211,11 @@ async function seedPreviousRequest(actor: Actor, group: GroupWithMembers) {
   if (!launched.ok) return;
   const request = (await getRequestByRef(launched.ref))!;
   const now = new Date();
+  // It ran last quarter: list it that way (the launch dates it today).
+  await getDb()
+    .update(collationRequests)
+    .set({ createdAt: new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000) })
+    .where(eq(collationRequests.id, request.id));
   for (const worksheet of await listTracking(request.id)) {
     const outcome = PREVIOUS_OUTCOMES[worksheet.project];
     if (!outcome) continue;
@@ -408,7 +413,7 @@ async function main() {
   if (!(await listRequests()).some((r) => r.name === CURRENT_REQUEST)) {
     const launched = await launchRequest(actor, {
       name: CURRENT_REQUEST,
-      description: "Quarterly product metrics for the PMG dashboard.",
+      description: "This quarter's product metrics for the PMG dashboard.",
       deadlineDate: dateFromDaysFromToday(5),
       groupId: reporting.id,
       memberIds: reporting.members.map((m) => m.id),
