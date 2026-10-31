@@ -34,16 +34,16 @@ describe("navigation by role", () => {
     ]);
   });
 
-  it("puts Reviews first for an approver with no worksheets of their own, and still shows Worksheets", () => {
+  it("puts Reviews first for an approver, and still shows Worksheets", () => {
     expect(
       labels(person, { ...none, reviewing: 3, awaitingReview: 2 }),
     ).toEqual(["Reviews", "Worksheets"]);
   });
 
-  it("keeps Worksheets first for someone who is both", () => {
+  it("puts Reviews first for someone who is both an officer and an approver", () => {
     expect(labels(person, { ...none, assigned: 1, reviewing: 1 })).toEqual([
-      "Worksheets",
       "Reviews",
+      "Worksheets",
     ]);
   });
 
@@ -57,8 +57,8 @@ describe("navigation by role", () => {
       "Requests",
       "Templates",
       "Groups",
-      "Worksheets",
       "Reviews",
+      "Worksheets",
       "Audit",
     ]);
   });
@@ -86,11 +86,12 @@ describe("landing page", () => {
     );
   });
 
-  it("starts an approver with no worksheets of their own at Reviews, and everyone else at Worksheets", () => {
+  it("starts anyone with worksheets to approve at Reviews, and everyone else at Worksheets", () => {
     expect(homeFor(person, { ...none, reviewing: 2 })).toBe("/reviews");
     expect(homeFor(person, { ...none, assigned: 1, reviewing: 2 })).toBe(
-      "/worksheets",
+      "/reviews",
     );
+    expect(homeFor(person, { ...none, assigned: 1 })).toBe("/worksheets");
     expect(homeFor(person, none)).toBe("/worksheets");
   });
 });

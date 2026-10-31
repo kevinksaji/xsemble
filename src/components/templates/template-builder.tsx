@@ -1,7 +1,6 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { EyeIcon, Settings2Icon } from "lucide-react";
 import { useState } from "react";
 import {
   Controller,
@@ -12,10 +11,15 @@ import {
 
 import { ErrorSummary } from "@/components/common/error-summary";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WorksheetGrid } from "@/components/worksheet/worksheet-grid";
 import type { TemplateField } from "@/lib/domain/fields";
 import type { WorksheetValues } from "@/lib/domain/worksheet";
@@ -55,8 +59,8 @@ function displayFields(fields: TemplateField[]): TemplateField[] {
 }
 
 /**
- * 1.2 / 1.3 / 2.6 — designing a template: its name, its columns (typed in or imported from an
- * Excel file's headers) and a preview of the worksheet. `onImported` hears about the whole import,
+ * 1.2 / 1.3 / 2.2 / 2.6 — designing a template: its name, its columns (typed in or imported from an
+ * Excel file's headers) and, always in view beneath them, a live preview of the worksheet. `onImported` hears about the whole import,
  * including the file's rows when they were asked for (pre-fill for a request).
  */
 export function TemplateBuilder({
@@ -74,7 +78,6 @@ export function TemplateBuilder({
   problemsTitle?: string;
 }) {
   const fields = useWatch({ control: form.control, name: "fields" });
-  const [tab, setTab] = useState("columns");
   const [previewValues, setPreviewValues] = useState<WorksheetValues>({});
 
   return (
@@ -117,7 +120,6 @@ export function TemplateBuilder({
                     "name",
                     result.fileName.replace(/\.(xlsx|csv)$/i, ""),
                   );
-                setTab("columns");
                 onImported?.(result);
               }}
             />
@@ -130,34 +132,24 @@ export function TemplateBuilder({
         problems={errorMessages(form.formState.errors)}
       />
 
-      <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
-        <TabsList>
-          <TabsTrigger value="columns">
-            <Settings2Icon />
-            Column settings
-          </TabsTrigger>
-          <TabsTrigger value="preview">
-            <EyeIcon />
-            Preview
-          </TabsTrigger>
-        </TabsList>
+      <ColumnSettings control={form.control} />
 
-        <TabsContent value="columns" className="pt-2">
-          <ColumnSettings control={form.control} />
-        </TabsContent>
-
-        <TabsContent value="preview" className="flex flex-col gap-3 pt-2">
-          <p className="text-sm text-muted-foreground">
+      <Card>
+        <CardHeader>
+          <CardTitle>Preview</CardTitle>
+          <CardDescription>
             This is how officers will see the worksheet. Try it out — nothing
             you type here is saved.
-          </p>
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
           <WorksheetGrid
             fields={displayFields(fields)}
             values={previewValues}
             onChange={setPreviewValues}
           />
-        </TabsContent>
-      </Tabs>
+        </CardContent>
+      </Card>
     </div>
   );
 }

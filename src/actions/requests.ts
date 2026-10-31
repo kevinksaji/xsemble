@@ -9,7 +9,9 @@ import { templateFieldsSchema } from "@/lib/domain/fields";
 import { prefillFromSheet, type PrefillSheet } from "@/lib/domain/prefill-rows";
 import { launchRequestSchema } from "@/lib/schemas/requests";
 import { readSheetUpload } from "@/lib/spreadsheet";
+import { deleteUploads } from "@/lib/storage";
 import { addOfficers, launchRequest } from "@/repositories/launch";
+import { deleteRequest } from "@/repositories/requests";
 
 /** 2.1 / 2.2 — launch after preview & confirmation; a new template is saved with the request. */
 export async function launchRequestAction(
@@ -46,6 +48,21 @@ export async function addOfficersAction(
   if (!result.ok) return fail(result.reason);
   revalidatePath(`/requests/${parsed.data.ref}`);
   return ok({ added: result.added });
+}
+
+/** 2.12 — delete a request and everything launched for it, after a confirmation in the UI. */
+export async function deleteRequestAction(ref: string): Promise<ActionResult> {
+  const user = await requirePmo();
+  const parsed = z
+    .string()
+    .regex(/^req_[a-z0-9]+$/)
+    .safeParse(ref);
+  if (!parsed.success) return fail("Request not found");
+  const deleted = await deleteRequest(actorOf(user), parsed.data);
+  if (!deleted.ok) return fail(deleted.reason);
+  await deleteUploads(deleted.storageKeys);
+  revalidatePath("/requests");
+  return ok();
 }
 
 /**

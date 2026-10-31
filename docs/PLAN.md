@@ -66,11 +66,11 @@ Request status (derived): In progress / Completed / Overdue.
 | ----------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------- |
 | `/login`, `/setup/[token]`, `/account/password` | all                                                                                | 7.1                           |
 | `/`                                             | redirect to the user's home                                                        |                               |
-| `/requests`                                     | PMO cover page: stat cards, search, filters, table                                 | 2.4                           |
+| `/requests`                                     | PMO cover page: stat cards, search, filters, table, delete                         | 2.4, 2.12                     |
 | `/requests/new` (`?template=`, `?copyFrom=`)    | Launch: name, description, deadline, recipients (groups/members), preview, confirm | 1.1, 2.1, 2.2, 2.3, 2.7, 2.10 |
-| `/requests/[ref]`                               | Master Worksheet + Submission Tracking tabs, Add officers, Download                | 2.5, 2.8, 2.9                 |
+| `/requests/[ref]`                               | Master Worksheet + Submission Tracking tabs, Add officers, Download, Delete        | 2.5, 2.8, 2.9, 2.12           |
 | `/templates`                                    | Templates: Launch · Duplicate · Edit                                               | 1.3, 1.6                      |
-| `/templates/new` (`?from=`)                     | Spreadsheet editor (Worksheet / Column settings / Preview), Import Excel           | 1.1, 1.2, 1.3, 1.4, 2.6       |
+| `/templates/new` (`?from=`)                     | Column settings with a live preview beneath them, Import Excel                     | 1.1, 1.2, 1.3, 1.4, 2.6       |
 | `/templates/[id]`                               | Edit template                                                                      | 1.5                           |
 | `/groups`                                       | Groups list, create / edit / delete group (manual + CSV/Excel import)              | 2.3, 2.11                     |
 | `/worksheets`, `/worksheets/[id]`               | Officer inbox + worksheet                                                          | 3.1–3.6                       |

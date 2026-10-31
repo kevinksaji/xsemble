@@ -15,6 +15,7 @@ type AuditAction =
   | "group.delete"
   | "request.launch"
   | "request.add_officers"
+  | "request.delete"
   | "submission.submit"
   | "submission.resubmit"
   | "submission.return"

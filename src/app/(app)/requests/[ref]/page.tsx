@@ -6,6 +6,7 @@ import { DeadlineLabel } from "@/components/common/deadline-label";
 import { StatCard, StatGrid } from "@/components/common/stat-card";
 import { RequestStatusBadge } from "@/components/common/status-badge";
 import { PageHeader } from "@/components/layout/page-header";
+import { DeleteRequestButton } from "@/components/requests/delete-request";
 import { Button } from "@/components/ui/button";
 import { listGroupsQuery } from "@/data/groups";
 import { getRequestDetailQuery } from "@/data/requests";
@@ -75,6 +76,14 @@ export default async function RequestDetailPage({
               <DownloadIcon />
               Download
             </Button>
+            <DeleteRequestButton
+              request={{
+                ref: request.ref,
+                name: request.name,
+                worksheets: tracking.length,
+                approved,
+              }}
+            />
           </>
         }
       >

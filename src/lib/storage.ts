@@ -1,11 +1,11 @@
 import "server-only";
 
 import { createReadStream } from "node:fs";
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 
-import { get } from "@vercel/blob";
+import { del, get } from "@vercel/blob";
 
 import { env } from "@/env";
 
@@ -92,6 +92,22 @@ export async function openUpload(
   } catch {
     return null;
   }
+}
+
+/**
+ * Removes stored files (Blob or disk). Best effort: one that is already gone is fine, and a
+ * failure is logged rather than thrown, since the records pointing at them are already deleted.
+ */
+export async function deleteUploads(storageKeys: string[]): Promise<void> {
+  const blobPaths = storageKeys.map(fromBlobKey).filter((p) => p !== null);
+  const diskKeys = storageKeys.filter((k) => fromBlobKey(k) === null);
+  const results = await Promise.allSettled([
+    ...(blobPaths.length ? [del(blobPaths)] : []),
+    ...diskKeys.map((k) => rm(resolveKey(k), { force: true })),
+  ]);
+  for (const r of results)
+    if (r.status === "rejected")
+      console.error("[xsemble] Couldn't delete a stored file", r.reason);
 }
 
 /** RFC 6266 attachment header with a UTF-8 filename. */

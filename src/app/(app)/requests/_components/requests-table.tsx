@@ -1,6 +1,5 @@
 "use client";
 
-import { DownloadIcon, EyeIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -15,10 +14,11 @@ import {
 } from "@/components/common/data-table";
 import { DeadlineLabel } from "@/components/common/deadline-label";
 import { FilterSelect } from "@/components/common/filter-select";
-import { RowActionsMenu } from "@/components/common/row-actions-menu";
 import { RequestStatusBadge } from "@/components/common/status-badge";
 import { Progress, ProgressLabel } from "@/components/ui/progress";
 import type { RequestProgress, RequestStatus } from "@/lib/domain/status";
+
+import { RequestActions } from "./request-actions";
 
 export type RequestRow = {
   ref: string;
@@ -136,23 +136,7 @@ const columns: DataTableColumn<RequestRow>[] = [
   {
     id: "action",
     meta: { className: "w-10 text-right" },
-    cell: ({ row: { original: r } }) => (
-      <RowActionsMenu
-        label={`Actions for ${r.name}`}
-        actions={[
-          { label: "View", icon: <EyeIcon />, href: `/requests/${r.ref}` },
-          ...(r.status === "completed"
-            ? [
-                {
-                  label: "Download",
-                  icon: <DownloadIcon />,
-                  downloadHref: `/api/requests/${r.ref}/export`,
-                },
-              ]
-            : []),
-        ]}
-      />
-    ),
+    cell: ({ row: { original: r } }) => <RequestActions request={r} />,
   },
 ];
 

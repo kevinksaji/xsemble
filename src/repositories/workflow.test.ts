@@ -5,7 +5,9 @@ import {
   auditEvents,
   collationRequests,
   people,
+  remarks,
   submissions,
+  uploadedFiles,
   users,
 } from "@/db/schema";
 import type { Db } from "@/lib/db";
@@ -33,7 +35,12 @@ import {
 } from "./groups";
 import { addOfficers, launchRequest, listCopySources } from "./launch";
 import { addRemark, listRemarks } from "./remarks";
-import { getRequestByRef, listMasterRows, listTracking } from "./requests";
+import {
+  deleteRequest,
+  getRequestByRef,
+  listMasterRows,
+  listTracking,
+} from "./requests";
 import {
   getSubmission,
   listApproverQueue,
@@ -919,6 +926,72 @@ describe("managing groups (2.11)", () => {
     expect(await groupNameTaken("swapped", group.id)).toBe(false);
     expect(await groupNameTaken("swapped")).toBe(true);
     expect(await groupNameTaken("Swapped", crypto.randomUUID())).toBe(true);
+  });
+
+  it("deletes a request with its worksheets, remarks and file records, and returns the files to remove (2.12)", async () => {
+    const group = await byName("Swapped");
+    const template = await createTemplate(pmo, {
+      name: "Request delete test",
+      fields,
+      basedOn: null,
+    });
+    const launched = await launchRequest(pmo, {
+      name: "To be deleted",
+      description: null,
+      deadlineDate: "2099-12-31",
+      groupId: group.id,
+      memberIds: group.members.map((m) => m.id),
+      template: { kind: "existing", templateId: template.id },
+      prefill: null,
+    });
+    if (!launched.ok) throw new Error(launched.reason);
+    const request = (await getRequestByRef(launched.ref))!;
+    const [worksheet] = await listTracking(request.id);
+    await addRemark(worksheet.id, pmo.id, "A remark");
+    await db.insert(uploadedFiles).values({
+      submissionId: worksheet.id,
+      originalName: "evidence.pdf",
+      storageKey: "2099/12/evidence.pdf",
+      contentType: "application/pdf",
+      sizeBytes: 10,
+    });
+
+    const deleted = await deleteRequest(pmo, launched.ref);
+    expect(deleted).toEqual({
+      ok: true,
+      name: "To be deleted",
+      storageKeys: ["2099/12/evidence.pdf"],
+    });
+    expect(await getRequestByRef(launched.ref)).toBeNull();
+    const worksheets = await db
+      .select()
+      .from(submissions)
+      .where(eq(submissions.requestId, request.id));
+    expect(worksheets).toHaveLength(0);
+    expect(
+      await db
+        .select()
+        .from(remarks)
+        .where(eq(remarks.submissionId, worksheet.id)),
+    ).toHaveLength(0);
+    expect(
+      await db
+        .select()
+        .from(uploadedFiles)
+        .where(eq(uploadedFiles.submissionId, worksheet.id)),
+    ).toHaveLength(0);
+    expect(await getTemplate(template.id)).not.toBeNull();
+    const [audit] = await db
+      .select()
+      .from(auditEvents)
+      .where(eq(auditEvents.action, "request.delete"));
+    expect(audit.summary).toBe(
+      `Deleted "To be deleted" (${launched.ref}) with ${group.members.length} worksheet(s), 0 approved`,
+    );
+    expect(await deleteRequest(pmo, launched.ref)).toEqual({
+      ok: false,
+      reason: "Request not found",
+    });
   });
 
   it("deletes a group but keeps the worksheets of a request launched from it", async () => {

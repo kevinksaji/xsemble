@@ -21,14 +21,15 @@ export type NavCounts = {
   awaitingReview: number;
 };
 
-/** Mainly an Approving Officer: they have worksheets to approve and none of their own. */
+/** An Approving Officer: they have worksheets to approve, whether or not they also have their own. */
 function isApproverFirst(counts: NavCounts | null): boolean {
-  return (counts?.reviewing ?? 0) > 0 && (counts?.assigned ?? 0) === 0;
+  return (counts?.reviewing ?? 0) > 0;
 }
 
 /**
- * The page a person lands on. A PMO starts at Requests, the super admin at Accounts, an Approving
- * Officer at Reviews, and everyone else at their Worksheets.
+ * The page a person lands on. A PMO starts at Requests, the super admin at Accounts, anyone with
+ * worksheets to approve at Reviews (even if they have worksheets of their own), and everyone else
+ * at their Worksheets.
  */
 export function homeFor(user: NavUser, counts: NavCounts | null): string {
   if (user.isPmo) return "/requests";

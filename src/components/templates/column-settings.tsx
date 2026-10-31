@@ -141,12 +141,12 @@ export function ColumnSettings({
                     render={({ field }) => (
                       <Field orientation="horizontal" className="w-auto">
                         <Checkbox
-                          id={`required-${row.key}`}
+                          id={`required-${current.id}`}
                           checked={field.value}
                           onCheckedChange={(c) => field.onChange(c === true)}
                         />
                         <FieldLabel
-                          htmlFor={`required-${row.key}`}
+                          htmlFor={`required-${current.id}`}
                           className="font-normal"
                         >
                           Required

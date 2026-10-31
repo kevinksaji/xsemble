@@ -3,10 +3,18 @@ import "server-only";
 import { and, asc, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-import { collationRequests, groups, people, submissions } from "@/db/schema";
+import {
+  collationRequests,
+  groups,
+  people,
+  submissions,
+  uploadedFiles,
+} from "@/db/schema";
 import { getDb } from "@/lib/db";
 import { APPROVED, type SubmissionStatus } from "@/lib/domain/status";
 import type { WorksheetValues } from "@/lib/domain/worksheet";
+
+import { type Actor, recordAudit } from "./audit";
 
 /** Reads of collation requests and their worksheets (2.4, 2.5, 2.8). */
 
@@ -123,4 +131,52 @@ export async function listMasterRows(requestId: string): Promise<MasterRow[]> {
     status: s.status,
     values: s.values,
   }));
+}
+
+/**
+ * 2.12 — deletes a request with everything launched for it: its worksheets, and through them
+ * their remarks, read markers and File Upload records (all cascade). The stored files themselves
+ * live outside the database, so their keys come back for the caller to remove once this commits.
+ */
+export async function deleteRequest(
+  actor: Actor,
+  ref: string,
+): Promise<
+  | { ok: true; name: string; storageKeys: string[] }
+  | { ok: false; reason: string }
+> {
+  return getDb().transaction(async (tx) => {
+    const [request] = await tx
+      .select({ id: collationRequests.id, name: collationRequests.name })
+      .from(collationRequests)
+      .where(eq(collationRequests.ref, ref))
+      .for("update");
+    if (!request) return { ok: false as const, reason: "Request not found" };
+    const files = await tx
+      .select({ storageKey: uploadedFiles.storageKey })
+      .from(uploadedFiles)
+      .innerJoin(submissions, eq(submissions.id, uploadedFiles.submissionId))
+      .where(eq(submissions.requestId, request.id));
+    const removed = await tx
+      .delete(submissions)
+      .where(eq(submissions.requestId, request.id))
+      .returning({ status: submissions.status });
+    await tx
+      .delete(collationRequests)
+      .where(eq(collationRequests.id, request.id));
+    const approved = removed.filter((r) => APPROVED.includes(r.status)).length;
+    await recordAudit(tx, {
+      actor,
+      action: "request.delete",
+      entityType: "request",
+      entityId: request.id,
+      summary: `Deleted "${request.name}" (${ref}) with ${removed.length} worksheet(s), ${approved} approved`,
+      details: { ref, worksheets: removed.length, approved },
+    });
+    return {
+      ok: true as const,
+      name: request.name,
+      storageKeys: files.map((f) => f.storageKey),
+    };
+  });
 }

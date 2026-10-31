@@ -167,7 +167,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 **Acceptance criteria**
 
-- [ ] Preview the worksheet from the Officer's perspective on the first step, beside the request name, description and submission deadline, without being able to enter or submit data.
+- [ ] Preview the worksheet from the Officer's perspective on the first step, always in view beneath the template's columns and beside the request name, description and submission deadline, without being able to enter or submit data.
 - [ ] See which fields are required or optional and any configured dropdown values.
 - [ ] On the second step, see every worksheet the launch would create as one row each: its project, Officer, Approving Officer, pre-fill status and starting values, one column per field. The table is paged and searchable.
 - [ ] With no pre-fill, show each recipient's blank worksheet. With a pre-fill source, show its values and flag a project with no recipient or a recipient the source lacks.
@@ -302,6 +302,18 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [ ] Delete only after a confirmation that says launched requests keep their worksheets but can no longer add officers from the group.
 - [ ] Record every edit and deletion in the audit history.
 
+## 2.12 Delete a collation request
+
+> **As a PMO,** I want to delete a collation request, so that requests launched by mistake or no longer needed don't clutter the cover page or the officers' inboxes.
+
+**Acceptance criteria**
+
+- [ ] Select **Delete** from a request's "⋯" menu on the Collation Requests page, or from the request's own page.
+- [ ] Delete only after a confirmation that says how many worksheets go with it, including any approved ones, and that this can't be undone.
+- [ ] Delete the request with its worksheets, their remarks and their uploaded files. Officers and Approving Officers no longer see it.
+- [ ] Keep the template the request used.
+- [ ] Record the deletion in the audit history.
+
 ---
 
 # Epic 3: Officer Submission
@@ -397,6 +409,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [ ] See the Officer and relevant request details.
 - [ ] See submission status and applicable deadline information.
 - [ ] Open a submission directly from the review list.
+- [ ] Land on the review list after signing in whenever there are worksheets to approve, even with worksheets of my own, and see Reviews before Worksheets in the header.
 
 ## 4.2 Review an Officer submission
 
