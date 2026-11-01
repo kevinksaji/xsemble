@@ -8,6 +8,7 @@ import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import {
   createGroupAction,
   parseGroupFileAction,
+  searchPeopleAction,
   updateGroupAction,
 } from "@/actions/groups";
 import {
@@ -18,6 +19,7 @@ import {
 import { DialogBody } from "@/components/common/dialog-body";
 import { ErrorSummary } from "@/components/common/error-summary";
 import { FileUploadButton } from "@/components/common/file-upload-button";
+import { PersonPicker } from "@/components/common/person-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,17 +55,11 @@ import {
   groupSchema,
 } from "@/lib/schemas/groups";
 
-import { PersonPicker } from "./person-picker";
-
 const draft = (m: Partial<GroupMemberDraft>): GroupMemberDraft => ({
   personId: null,
   name: "",
   email: null,
   department: null,
-  project: "",
-  approverPersonId: null,
-  approverName: null,
-  approverEmail: null,
   ...m,
 });
 
@@ -79,18 +75,16 @@ function defaultsFor(group?: GroupWithMembers): GroupFormValues {
         name: m.name,
         email: m.email,
         department: m.department,
-        project: m.project,
-        approverPersonId: m.approverPersonId,
-        approverName: m.approverName,
       }),
     ),
   };
 }
 
 /**
- * 2.3 / 2.11 — create a group, or edit a saved one (`group`): manually or from a CSV / Excel list
- * (Name, Email, Department, Project, Approver, Approver Email). An edit mounts a fresh dialog per
- * group, so the form always starts from that group's saved state.
+ * 2.3 / 2.11 — create a group of officers, or edit a saved one (`group`): manually or from a CSV /
+ * Excel list (Name, Email, Department). Officers choose their own project and Approving Officer on
+ * their worksheet (3.4). An edit mounts a fresh dialog per group, so the form always starts from
+ * that group's saved state.
  */
 export function GroupDialog({
   group,
@@ -132,9 +126,6 @@ export function GroupDialog({
           name: m.name,
           email: m.email,
           department: m.department,
-          project: m.project,
-          approverName: m.approver,
-          approverEmail: m.approverEmail,
         }),
       ),
     );
@@ -197,63 +188,6 @@ export function GroupDialog({
         ),
     },
     {
-      id: "project",
-      header: "Project *",
-      cell: ({ row: { original: m, index } }) => (
-        <Controller
-          name={`members.${index}.project`}
-          control={form.control}
-          render={({ field, fieldState }) => (
-            <Input
-              {...field}
-              placeholder="Project name"
-              aria-label={`Project for ${m.name}`}
-              aria-invalid={fieldState.invalid}
-            />
-          )}
-        />
-      ),
-    },
-    {
-      id: "approver",
-      header: "Approving Officer *",
-      meta: { className: "min-w-48" },
-      cell: ({ row: { original: m, index } }) => {
-        const setApprover = (personId: string | null, name: string) => {
-          form.setValue(`members.${index}.approverPersonId`, personId);
-          form.setValue(`members.${index}.approverName`, name);
-          form.setValue(`members.${index}.approverEmail`, null);
-        };
-        return (
-          <div className="flex flex-col gap-1">
-            <PersonPicker
-              value={m.approverName ? { name: m.approverName } : null}
-              placeholder="Choose the approver"
-              excludeIds={m.personId ? [m.personId] : []}
-              onPick={(p) => setApprover(p.id, p.name)}
-              onCreateNew={(n) => setApprover(null, n)}
-            />
-            {m.approverName && !m.approverPersonId && (
-              <Controller
-                name={`members.${index}.approverEmail`}
-                control={form.control}
-                render={({ field, fieldState }) => (
-                  <Input
-                    {...field}
-                    value={field.value ?? ""}
-                    type="email"
-                    placeholder="Approver's email"
-                    aria-label={`Email for ${m.approverName}`}
-                    aria-invalid={fieldState.invalid}
-                  />
-                )}
-              />
-            )}
-          </div>
-        );
-      },
-    },
-    {
       id: "remove",
       meta: { className: "w-10" },
       cell: ({ row: { original: m, index } }) => (
@@ -283,7 +217,7 @@ export function GroupDialog({
         onOpenChange(o);
       }}
     >
-      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-3xl">
+      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-2xl">
         <form onSubmit={save} className="contents">
           <DialogHeader>
             <DialogTitle>
@@ -320,6 +254,7 @@ export function GroupDialog({
               <Badge variant="secondary">{fields.length} members</Badge>
             </div>
             <PersonPicker
+              search={searchPeopleAction}
               onPick={(p) =>
                 append(
                   draft({
@@ -338,8 +273,7 @@ export function GroupDialog({
             <Empty className="gap-3 border border-dashed p-4 md:p-4">
               <EmptyHeader>
                 <EmptyDescription>
-                  Columns: Name, Email, Department, Project, Approver and
-                  Approver Email
+                  Columns: Name, Email and Department
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>

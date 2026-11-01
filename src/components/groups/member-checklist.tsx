@@ -18,8 +18,8 @@ import {
 import type { GroupMember } from "@/data/groups";
 
 /**
- * A group's members as a checklist (shadcn Item + Checkbox): each is an officer on one project
- * with that project's approver. `unavailable` maps a member id to why it can't be ticked.
+ * A group's members as a checklist (shadcn Item + Checkbox): each is an officer (PMC), who gets
+ * one worksheet. `unavailable` maps a member id to why it can't be ticked.
  */
 export function MemberChecklist({
   members,
@@ -37,7 +37,7 @@ export function MemberChecklist({
   const visible = members.filter(
     (m) =>
       !term ||
-      [m.name, m.project, m.department ?? "", m.approverName].some((s) =>
+      [m.name, m.email, m.department ?? ""].some((s) =>
         s.toLowerCase().includes(term),
       ),
   );
@@ -67,7 +67,7 @@ export function MemberChecklist({
       <SearchInput
         value={q}
         onChange={setQ}
-        placeholder="Search people, projects or approvers"
+        placeholder="Search by name, email or department"
         className="max-w-none"
       />
       <ItemList>
@@ -108,7 +108,7 @@ export function MemberChecklist({
                     checked={selected.has(m.id) && !reason}
                     disabled={Boolean(reason)}
                     onCheckedChange={(c) => toggle([m.id], c === true)}
-                    aria-label={`Select ${m.name} on ${m.project}`}
+                    aria-label={`Select ${m.name}`}
                   />
                 </ItemMedia>
                 <ItemContent className="min-w-0">
@@ -120,9 +120,7 @@ export function MemberChecklist({
                       </span>
                     )}
                   </ItemTitle>
-                  <ItemDescription>
-                    {m.project} · Approver: {m.approverName}
-                  </ItemDescription>
+                  <ItemDescription>{m.email}</ItemDescription>
                 </ItemContent>
                 {reason && (
                   <ItemActions className="text-muted-foreground">

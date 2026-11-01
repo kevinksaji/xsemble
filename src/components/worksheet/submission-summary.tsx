@@ -9,9 +9,9 @@ import { Separator } from "@/components/ui/separator";
 import type { WorksheetView } from "@/data/worksheets";
 
 /**
- * The header of a single worksheet, the same for every viewer: titled by the project, with the
- * request, the officer and the deadline beneath it. Each fact shows once, so a viewer is not told
- * what they already know: the PMO reaches the page through the request (its breadcrumb), and the
+ * The header of a single worksheet, the same for every viewer: titled by its project (or, until
+ * the officer names one, its request), with the request, the officer and the deadline beneath it.
+ * Each fact shows once, so a viewer is not told what they already know: the PMO reaches the page through the request (its breadcrumb), and the
  * officer is the viewer's own name.
  */
 export function SubmissionSummary({
@@ -24,8 +24,9 @@ export function SubmissionSummary({
 }) {
   const s = view.submission;
   const role = view.viewer.role;
+  // 3.4 — titled by the project once the officer has named it, until then by the request.
   const details: ReactNode[] = [
-    role !== "pmo" && s.requestName,
+    role !== "pmo" && s.project && s.requestName,
     role !== "officer" && s.officerName,
     <DeadlineLabel
       key="deadline"
@@ -37,7 +38,7 @@ export function SubmissionSummary({
     <>
       <PageHeader
         crumbs={crumbs}
-        title={s.project}
+        title={s.project ?? s.requestName}
         description={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {details.map((d, i) => (

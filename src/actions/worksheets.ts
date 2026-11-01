@@ -10,6 +10,7 @@ import { remarkTurn, type SubmissionStatus } from "@/lib/domain/status";
 import { type ValueIssue, worksheetValuesSchema } from "@/lib/domain/worksheet";
 import { readSheetUpload } from "@/lib/spreadsheet";
 import { decideSubmission } from "@/repositories/approvals";
+import { type PersonSummary, searchApprovers } from "@/repositories/people";
 import { addRemark, editRemark, markRemarksRead } from "@/repositories/remarks";
 import { canView, getSubmission } from "@/repositories/submissions";
 import {
@@ -20,7 +21,16 @@ import {
 const valuesInput = z.object({
   submissionId: z.uuid(),
   values: worksheetValuesSchema,
+  /** 3.4 — the officer's own project and Approving Officer; both may still be empty in a draft. */
+  project: z.string().max(300).nullable(),
+  approverPersonId: z.uuid().nullable(),
   revision: z.number().int().min(0),
+});
+
+const draftOf = (d: z.output<typeof valuesInput>) => ({
+  values: d.values,
+  project: d.project,
+  approverPersonId: d.approverPersonId,
 });
 
 /** 3.2 — autosave (draft retained before submission). */
@@ -33,7 +43,7 @@ export async function saveWorksheetAction(
   const result = await saveWorksheetValues(
     parsed.data.submissionId,
     user.personId,
-    parsed.data.values,
+    draftOf(parsed.data),
     parsed.data.revision,
   );
   return result.ok
@@ -54,7 +64,7 @@ export async function submitWorksheetAction(
     actorOf(user),
     parsed.data.submissionId,
     user.personId,
-    parsed.data.values,
+    draftOf(parsed.data),
     parsed.data.revision,
   );
   if (!result.ok)
@@ -155,4 +165,12 @@ export async function parseWorksheetFileAction(
 ): Promise<ActionResult<SheetData & { fileName: string }>> {
   await requireUser();
   return readSheetUpload(formData);
+}
+
+/** 3.4 — the Approving Officers an officer can pick from, for the picker on their worksheet. */
+export async function searchApproversAction(
+  q: string,
+): Promise<PersonSummary[]> {
+  const user = await requireUser();
+  return searchApprovers(z.string().max(100).catch("").parse(q), user.personId);
 }

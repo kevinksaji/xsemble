@@ -1,7 +1,5 @@
 "use client";
 
-import type { ReactNode } from "react";
-
 import {
   Card,
   CardContent,
@@ -27,25 +25,21 @@ export const isRequestRef = (choice: PrefillChoice) =>
   choice.startsWith("req_");
 
 /**
- * 2.7 / 2.10 — pick the pre-fill source: nothing, an Excel file (uploaded here, or read with the
- * template's import) or, for a saved template, an earlier request. Shown only when there is more
- * than "nothing" to pick or an upload to offer.
+ * 2.7 / 2.10 — pick the pre-fill source: nothing, the Excel file read on the first step, or (for a
+ * saved template) an earlier request. Shown only when there is more than "nothing" to pick.
  */
 export function PrefillSourceCard({
   choice,
   onChoose,
   excelFileName,
   copySources,
-  upload,
 }: {
   choice: PrefillChoice;
   onChoose: (choice: PrefillChoice) => void;
   excelFileName: string | null;
   copySources: CopySource[];
-  /** The "Upload Excel" control, when the template's fields are settled enough to read a file. */
-  upload: ReactNode;
 }) {
-  if (!upload && !excelFileName && copySources.length === 0) return null;
+  if (!excelFileName && copySources.length === 0) return null;
   const options = [
     { value: "none", label: "Blank worksheet" },
     ...(excelFileName
@@ -53,7 +47,7 @@ export function PrefillSourceCard({
       : []),
     ...copySources.map((s) => ({
       value: s.ref,
-      label: `${s.name} · ${formatDate(s.createdAt)} · ${s.approved} of ${s.projects.length} approved`,
+      label: `${s.name} · ${formatDate(s.createdAt)} · ${s.approved} of ${s.officers.length} approved`,
     })),
   ];
   return (
@@ -61,10 +55,10 @@ export function PrefillSourceCard({
       <CardHeader>
         <CardTitle>Pre-fill data</CardTitle>
         <CardDescription>
-          Start officers with existing data instead of blank worksheets: an
-          Excel file with the project in the first column, or an earlier request
-          on the same template. Your recipients must be on exactly its projects.
-          Officers can still edit everything before submitting.
+          Start officers with existing data instead of blank worksheets: the
+          Excel file from the first step, or an earlier request on the same
+          template. Your recipients must be exactly its officers (its PMC
+          column). Officers can still edit everything before submitting.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -88,12 +82,11 @@ export function PrefillSourceCard({
               </SelectContent>
             </Select>
             <FieldDescription>
-              An earlier request copies each project&apos;s approved values.
+              An earlier request copies each officer&apos;s approved values.
               Fields are matched by name, like Excel headers.
             </FieldDescription>
           </Field>
         )}
-        {upload}
       </CardContent>
     </Card>
   );

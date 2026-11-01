@@ -49,7 +49,8 @@ export async function getSubmission(id: string) {
       eq(collationRequests.id, submissions.requestId),
     )
     .innerJoin(officer, eq(officer.id, submissions.officerPersonId))
-    .innerJoin(approver, eq(approver.id, submissions.approverPersonId))
+    // 3.4 — no approver until the officer picks one.
+    .leftJoin(approver, eq(approver.id, submissions.approverPersonId))
     .where(eq(submissions.id, id));
   return row ?? null;
 }
@@ -72,13 +73,14 @@ export type InboxItem = {
   requestName: string;
   requestRef: string;
   templateName: string;
-  project: string;
+  /** Set by the officer on their worksheet (3.4); null until then. */
+  project: string | null;
   department: string | null;
   status: SubmissionStatus;
   deadlineDate: string;
   deadlineAt: Date;
   lastSubmittedAt: Date | null;
-  approverName: string;
+  approverName: string | null;
   officerName: string;
   unreadRemarks: number;
 };
@@ -122,7 +124,7 @@ function selectInbox(userId: string) {
       eq(collationRequests.id, submissions.requestId),
     )
     .innerJoin(officer, eq(officer.id, submissions.officerPersonId))
-    .innerJoin(approver, eq(approver.id, submissions.approverPersonId));
+    .leftJoin(approver, eq(approver.id, submissions.approverPersonId));
 }
 
 export async function listOfficerInbox(

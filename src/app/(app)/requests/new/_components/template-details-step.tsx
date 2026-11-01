@@ -2,6 +2,7 @@
 
 import { ArrowRightIcon } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { UseFormReturn } from "react-hook-form";
 
 import { ErrorSummary } from "@/components/common/error-summary";
@@ -12,6 +13,13 @@ import {
   type TemplateForm,
 } from "@/components/templates/template-builder";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import type {
   LaunchFormOutput,
   LaunchFormValues,
@@ -33,6 +41,8 @@ export function TemplateDetailsStep({
   templateForm,
   detailsForm,
   onImported,
+  prefillUpload,
+  prefillFileName,
   problems,
   onNext,
 }: {
@@ -43,6 +53,10 @@ export function TemplateDetailsStep({
   templateForm: TemplateForm;
   detailsForm: UseFormReturn<LaunchFormValues, unknown, LaunchFormOutput>;
   onImported: (result: ImportResult) => void;
+  /** 2.7 — "Upload Excel" for pre-fill data, once a saved or copied template's columns are settled. */
+  prefillUpload: ReactNode;
+  /** The pre-fill file read so far, if any. */
+  prefillFileName: string | null;
   problems: string[];
   onNext: () => void;
 }) {
@@ -62,6 +76,21 @@ export function TemplateDetailsStep({
           onImported={onImported}
           problemsTitle="Fix the template first"
         />
+      )}
+
+      {prefillUpload && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Pre-fill data (optional)</CardTitle>
+            <CardDescription>
+              Upload an Excel file to start officers with existing data. The
+              first column is the PMC (each officer&apos;s name) and the other
+              headers match this template&apos;s columns.
+              {prefillFileName && ` Using ${prefillFileName}.`}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>{prefillUpload}</CardContent>
+        </Card>
       )}
 
       <RequestDetailsCard form={detailsForm} />

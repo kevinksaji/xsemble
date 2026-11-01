@@ -69,8 +69,9 @@ export type TrackingRow = {
   officerPersonId: string;
   officerName: string;
   department: string | null;
-  project: string;
-  approverName: string;
+  /** Set by the officer on their worksheet (3.4); null until then. */
+  project: string | null;
+  approverName: string | null;
   status: SubmissionStatus;
   lastSubmittedAt: Date | null;
   decidedAt: Date | null;
@@ -92,20 +93,20 @@ export async function listTracking(requestId: string): Promise<TrackingRow[]> {
     })
     .from(submissions)
     .innerJoin(people, eq(people.id, submissions.officerPersonId))
-    .innerJoin(approver, eq(approver.id, submissions.approverPersonId))
+    .leftJoin(approver, eq(approver.id, submissions.approverPersonId))
     .where(eq(submissions.requestId, requestId))
-    .orderBy(asc(people.name), asc(submissions.project));
+    .orderBy(asc(people.name));
 }
 
 export type MasterRow = {
   submissionId: string;
-  project: string;
+  project: string | null;
   officerName: string;
   status: SubmissionStatus;
   values: WorksheetValues;
 };
 
-/** 2.8 — one line per Approved or Auto-approved worksheet: Project, Officer, then the fields. */
+/** 2.8 — one line per Approved or Auto-approved worksheet: PMC, Project, then the fields. */
 export async function listMasterRows(requestId: string): Promise<MasterRow[]> {
   const subs = await getDb()
     .select({
@@ -123,7 +124,7 @@ export async function listMasterRows(requestId: string): Promise<MasterRow[]> {
         inArray(submissions.status, [...APPROVED]),
       ),
     )
-    .orderBy(asc(submissions.project), asc(people.name));
+    .orderBy(asc(people.name));
   return subs.map((s) => ({
     submissionId: s.id,
     project: s.project,

@@ -6,7 +6,7 @@ import { cellValueSchema } from "@/lib/domain/worksheet";
 export const prefillRowsSchema = z
   .array(
     z.object({
-      project: z.string().trim().max(500),
+      officer: z.string().trim().max(500),
       values: z.record(z.string(), cellValueSchema),
     }),
   )

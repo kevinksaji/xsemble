@@ -7,8 +7,8 @@ import type { GroupMember, GroupWithMembers } from "@/data/groups";
 import type { CopyPreview, CopySource } from "@/data/requests";
 import { mapValuesToFields } from "@/lib/domain/copy-rows";
 import type { TemplateField } from "@/lib/domain/fields";
+import { compareOfficers, mismatchProblems } from "@/lib/domain/officer";
 import { checkPrefillRows, type PrefillRow } from "@/lib/domain/prefill-rows";
-import { compareProjects, mismatchProblems } from "@/lib/domain/project";
 
 import { isRequestRef, type PrefillChoice } from "./prefill-source-card";
 
@@ -17,8 +17,8 @@ export type ExcelPrefill = { fileName: string; rows: PrefillRow[] };
 
 /**
  * 2.7 / 2.10 — the launch page's pre-fill: which source is chosen (none, Excel rows, or an earlier
- * request on the saved template), what it has, and whether the selected recipients are on exactly
- * its projects. The Excel rows live in this hook; an earlier request is prepared by the server per
+ * request on the saved template), what it has, and whether the selected recipients are exactly its
+ * officers (the PMC column). The Excel rows live in this hook; an earlier request is prepared by the server per
  * template, so the URL (`copyFrom`) holds that choice.
  */
 export function useLaunchPrefill({
@@ -39,8 +39,8 @@ export function useLaunchPrefill({
   /** The chosen group, and the members of it who are ticked. */
   group: GroupWithMembers | null;
   members: GroupMember[];
-  /** Choose a group and tick the members on `projects`. */
-  onSelect: (group: GroupWithMembers, projects: string[]) => void;
+  /** Choose a group and tick the members who are `officers` (by name). */
+  onSelect: (group: GroupWithMembers, officers: string[]) => void;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -50,12 +50,12 @@ export function useLaunchPrefill({
   const choice: PrefillChoice = excel ? "excel" : (copyPreview?.ref ?? "none");
   const copySource = copyPreview?.ref === choice ? copyPreview : null;
 
-  /** The chosen source's rows, one per project (null: no pre-fill) and what to call it. */
+  /** The chosen source's rows, one per officer (null: no pre-fill) and what to call it. */
   // An earlier request's values are read onto the template as it is now, by field name.
   const copyRows = useMemo(
     () =>
       copySource?.rows.map((r) => ({
-        project: r.project,
+        officer: r.officer,
         values: mapValuesToFields(r.values, copySource.fields, fields),
       })) ?? null,
     [copySource, fields],
@@ -73,19 +73,19 @@ export function useLaunchPrefill({
     ...(rows && members.length > 0
       ? mismatchProblems(
           sourceName,
-          compareProjects(
-            rows.map((r) => r.project),
-            members.map((m) => m.project),
+          compareOfficers(
+            rows.map((r) => r.officer),
+            members.map((m) => m.name),
           ),
         )
       : []),
   ];
 
-  /** The projects of a choice, without waiting for the server to load its preview. */
-  const projectsOf = (next: PrefillChoice): string[] | null =>
+  /** The officers of a choice, without waiting for the server to load its preview. */
+  const officersOf = (next: PrefillChoice): string[] | null =>
     next === "excel"
-      ? (excel?.rows.map((r) => r.project) ?? null)
-      : (copySources.find((s) => s.ref === next)?.projects ?? null);
+      ? (excel?.rows.map((r) => r.officer) ?? null)
+      : (copySources.find((s) => s.ref === next)?.officers ?? null);
 
   const setCopyFrom = (ref: string | null) => {
     const qs = new URLSearchParams(searchParams.toString());
@@ -94,17 +94,17 @@ export function useLaunchPrefill({
     router.replace(`${pathname}?${qs}`, { scroll: false });
   };
 
-  /** Ticks the members on `projects`, in an earlier request's own group if it still exists. */
-  const selectFor = (projects: string[] | null, groupId?: string | null) => {
+  /** Ticks the members who are `officers`, in an earlier request's own group if it still exists. */
+  const selectFor = (officers: string[] | null, groupId?: string | null) => {
     const target = groups.find((g) => g.id === groupId) ?? group;
-    if (projects && target) onSelect(target, projects);
+    if (officers && target) onSelect(target, officers);
   };
 
   /** Uses these Excel rows (or none) as the pre-fill; an earlier request is let go. */
   const setExcel = (next: ExcelPrefill | null) => {
     setExcelState(next);
     if (copyPreview) setCopyFrom(null);
-    selectFor(next?.rows.map((r) => r.project) ?? null);
+    selectFor(next?.rows.map((r) => r.officer) ?? null);
   };
 
   const choose = (next: PrefillChoice) => {
@@ -112,7 +112,7 @@ export function useLaunchPrefill({
     setExcelState(null);
     setCopyFrom(isRequestRef(next) ? next : null);
     selectFor(
-      projectsOf(next),
+      officersOf(next),
       copySources.find((s) => s.ref === next)?.groupId,
     );
   };
@@ -124,7 +124,7 @@ export function useLaunchPrefill({
     excel,
     rows,
     problems,
-    projectsOf,
+    officersOf,
     /** What the launch sends: the Excel rows or the earlier request, never both. */
     prefill: excel
       ? ({ kind: "excel", ...excel } as const)

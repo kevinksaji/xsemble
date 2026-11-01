@@ -15,8 +15,7 @@ const columns: DataTableColumn<GroupMember>[] = [
       <TwoLineCell title={m.name} detail={m.department} />
     ),
   },
-  { id: "project", accessorKey: "project", header: "Project" },
-  { id: "approver", accessorKey: "approverName", header: "Approving Officer" },
+  { id: "email", accessorKey: "email", header: "Email" },
 ];
 
 export function GroupMembersTable({ members }: { members: GroupMember[] }) {

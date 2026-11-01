@@ -108,11 +108,15 @@ const columns: DataTableColumn<InboxRow>[] = [
   { id: "officer", accessorKey: "officerName", header: "Officer" },
   {
     id: "project",
-    accessorKey: "project",
+    accessorFn: (i) => i.project ?? "",
     header: "Project",
     sortFn: "alphanumeric",
     cell: ({ row: { original: i } }) => (
-      <TwoLineCell strong={false} title={i.project} detail={i.department} />
+      <TwoLineCell
+        strong={false}
+        title={i.project ?? "Not set yet"}
+        detail={i.department}
+      />
     ),
   },
   {

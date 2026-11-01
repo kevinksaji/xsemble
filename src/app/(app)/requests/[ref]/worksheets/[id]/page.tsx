@@ -43,7 +43,11 @@ export default async function PmoWorksheetPage({
         )}
       </div>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <WorksheetCard fields={s.fields} values={s.values} />
+        <WorksheetCard
+          fields={s.fields}
+          values={s.values}
+          officerName={s.officerName}
+        />
         <RemarksPanel
           submissionId={s.id}
           viewerId={view.viewer.userId}

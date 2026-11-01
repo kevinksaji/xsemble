@@ -82,7 +82,7 @@ export async function decideSubmission(
         decision === "approve" ? "submission.approve" : "submission.return",
       entityType: "submission",
       entityId: id,
-      summary: `${decision === "approve" ? "Approved" : "Returned"} ${row.officerName}'s "${row.requestName}" · ${row.project}`,
+      summary: `${decision === "approve" ? "Approved" : "Returned"} ${row.officerName}'s "${row.requestName}"${row.project ? ` · ${row.project}` : ""}`,
     });
     return { ok: true, status: t.next };
   });

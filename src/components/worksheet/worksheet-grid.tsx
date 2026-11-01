@@ -1,5 +1,6 @@
 "use client";
 
+import { LockIcon } from "lucide-react";
 import { type ClipboardEvent, useLayoutEffect, useRef } from "react";
 
 import { Kbd } from "@/components/ui/kbd";
@@ -17,6 +18,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { FIELD_TYPE_LABELS, type TemplateField } from "@/lib/domain/fields";
+import { PMC_HEADER } from "@/lib/domain/officer";
 import {
   type CellValue,
   coerceCell,
@@ -68,10 +70,10 @@ function ReadOnlyCell({
 }
 
 /**
- * A worksheet as a spreadsheet grid — the only custom table (3.2): the template's
- * fields as columns over one fixed row holding the project's values (3.2). Built on the
- * shadcn Table, adding Excel-style column letters and pasting a row of cells copied from Excel.
- * Editable when `onChange` is given; otherwise read-only.
+ * A worksheet as a spreadsheet grid — the only custom table (3.2): the built-in PMC column (the
+ * officer, locked) and then the template's fields as columns, over one fixed row holding the
+ * officer's values. Built on the shadcn Table, adding Excel-style column letters and pasting a row
+ * of cells copied from Excel. Editable when `onChange` is given; otherwise read-only.
  */
 export function WorksheetGrid({
   fields,
@@ -79,6 +81,7 @@ export function WorksheetGrid({
   onChange,
   issues = [],
   submissionId,
+  officer,
 }: {
   fields: TemplateField[];
   values: WorksheetValues;
@@ -87,6 +90,8 @@ export function WorksheetGrid({
   issues?: ValueIssue[];
   /** Enables File Upload cells. */
   submissionId?: string;
+  /** The PMC: the officer's name, or a placeholder in a preview. Never editable. */
+  officer: { name: string } | { placeholder: string };
 }) {
   const readOnly = !onChange;
   // Back-to-back edits (a commit on blur followed by a paste) chain from the latest values.
@@ -132,6 +137,21 @@ export function WorksheetGrid({
               <TableHead className="w-10 text-center text-xs text-muted-foreground">
                 #
               </TableHead>
+              <TableHead className="border-l px-2 align-bottom">
+                <div className="flex flex-col py-1.5">
+                  <span className="text-xs text-muted-foreground">Officer</span>
+                  <span className="flex items-center gap-1 font-medium whitespace-nowrap">
+                    {PMC_HEADER}
+                    <LockIcon
+                      className="size-3 text-muted-foreground"
+                      aria-label="Filled in for you"
+                    />
+                  </span>
+                  <span className="text-xs font-normal text-muted-foreground">
+                    Officer&apos;s name
+                  </span>
+                </div>
+              </TableHead>
               {fields.map((field, index) => (
                 <TableHead
                   key={field.id}
@@ -164,6 +184,17 @@ export function WorksheetGrid({
             <TableRow>
               <TableCell className="w-10 text-center text-xs text-muted-foreground tabular-nums">
                 1
+              </TableCell>
+              <TableCell className="border-l px-2">
+                <div
+                  className={cn(
+                    "flex h-9 min-w-36 items-center text-sm font-medium whitespace-nowrap",
+                    "placeholder" in officer &&
+                      "font-normal text-muted-foreground",
+                  )}
+                >
+                  {"name" in officer ? officer.name : officer.placeholder}
+                </div>
               </TableCell>
               {fields.map((field, index) => {
                 const value = values[field.id];

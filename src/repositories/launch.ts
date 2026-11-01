@@ -14,12 +14,12 @@ import { type Db, getDb, type Tx } from "@/lib/db";
 import { mapValuesToFields } from "@/lib/domain/copy-rows";
 import { deadlineAtFromDate } from "@/lib/domain/deadline";
 import type { TemplateField } from "@/lib/domain/fields";
-import { checkPrefillRows, type PrefillRow } from "@/lib/domain/prefill-rows";
 import {
-  compareProjects,
+  compareOfficers,
   mismatchProblems,
-  projectKey,
-} from "@/lib/domain/project";
+  nameKey,
+} from "@/lib/domain/officer";
+import { checkPrefillRows, type PrefillRow } from "@/lib/domain/prefill-rows";
 import { APPROVED } from "@/lib/domain/status";
 import {
   hasValues,
@@ -32,15 +32,12 @@ import { listGroupMembers } from "./groups";
 import { createTemplateInTx, templateNameTaken } from "./templates";
 
 /**
- * Launching a request and adding officers to it (2.1, 2.7, 2.10, 2.1). A request goes to
- * one group; each recipient is a member of it, and each project has one officer and one approver.
+ * Launching a request and adding officers to it (2.1, 2.7, 2.10). A request goes to one group;
+ * each recipient is a member of it and gets one worksheet, whose project and Approving Officer
+ * they choose themselves before submitting (3.4).
  */
 
-type Assignment = {
-  personId: string;
-  project: string;
-  approverPersonId: string;
-};
+type Assignment = { personId: string; name: string };
 
 type Failure = { ok: false; reason: string };
 const fail = (reason: string): Failure => ({ ok: false, reason });
@@ -68,15 +65,11 @@ async function resolveAssignments(
     return fail("Some selected recipients aren't in this group");
   return {
     ok: true,
-    assignments: members.map((m) => ({
-      personId: m.personId,
-      project: m.project,
-      approverPersonId: m.approverPersonId,
-    })),
+    assignments: members.map((m) => ({ personId: m.personId, name: m.name })),
   };
 }
 
-/** Writes one Draft worksheet per assignment; the database refuses a project twice in a request. */
+/** Writes one Draft worksheet per assignment; the database refuses an officer twice in a request. */
 async function insertSubmissions(
   tx: Tx,
   requestId: string,
@@ -97,9 +90,7 @@ async function insertSubmissions(
       assignments.map((a) => ({
         requestId,
         officerPersonId: a.personId,
-        project: a.project,
         department: departmentOf.get(a.personId) ?? null,
-        approverPersonId: a.approverPersonId,
         status: "draft" as const,
         values: valuesFor(a),
       })),
@@ -111,21 +102,21 @@ async function insertSubmissions(
 // ─── Pre-fill sources (2.7, 2.10) ─────────────────────────────────────────────
 
 /**
- * Where a new request's starting values come from: Excel rows (2.7) or an earlier request
- * on the same template, or on the template this one was copied from (2.10). Either way the source names its projects, and the launch needs the
- * chosen recipients to be on exactly those projects.
+ * Where a new request's starting values come from: Excel rows (2.7) or an earlier request on the
+ * same template, or on the template this one was copied from (2.10). Either way the source names
+ * its officers, and the launch needs the chosen recipients to be exactly those officers.
  */
 type PrefillSource = {
   /** What the messages call it: the file name or the earlier request's name. */
   name: string;
-  /** Every project the source has. */
-  projects: string[];
-  valuesFor: (project: string) => WorksheetValues;
+  /** Every officer the source has, by name. */
+  officers: string[];
+  valuesFor: (officer: string) => WorksheetValues;
   /** Extra facts for the launch audit event. */
   audit: Record<string, unknown>;
 };
 
-/** 2.7 — Excel rows, one per project, checked against the template they are launched with. */
+/** 2.7 — Excel rows, one per officer, checked against the template they are launched with. */
 function loadExcelSource(
   fileName: string,
   rows: PrefillRow[],
@@ -133,22 +124,22 @@ function loadExcelSource(
 ): { ok: true; source: PrefillSource } | Failure {
   const problems = checkPrefillRows(fields, rows);
   if (problems.length > 0) return fail(`${fileName}: ${problems.join("; ")}`);
-  const byProject = new Map(
-    rows.map((r) => [projectKey(r.project), pickFieldValues(r.values, fields)]),
+  const byName = new Map(
+    rows.map((r) => [nameKey(r.officer), pickFieldValues(r.values, fields)]),
   );
   return {
     ok: true,
     source: {
       name: fileName,
-      projects: rows.map((r) => r.project),
-      valuesFor: (project) => ({ ...byProject.get(projectKey(project)) }),
+      officers: rows.map((r) => r.officer),
+      valuesFor: (officer) => ({ ...byName.get(nameKey(officer)) }),
       audit: { importedFrom: fileName, importedRows: rows.length },
     },
   };
 }
 
 /**
- * 2.10 — an earlier request on `sourceTemplateId`: every worksheet's project (they all count
+ * 2.10 — an earlier request on `sourceTemplateId`: every worksheet's officer (they all count
  * towards the match) and the values of the approved ones, as that request froze them, keyed by its
  * own field ids. `fields` says how to read them.
  */
@@ -175,18 +166,19 @@ async function loadRequestSource(
   if (!request) return null;
   const worksheets = await exec
     .select({
-      project: submissions.project,
+      officer: people.name,
       status: submissions.status,
       values: submissions.values,
     })
     .from(submissions)
+    .innerJoin(people, eq(people.id, submissions.officerPersonId))
     .where(eq(submissions.requestId, requestId))
-    .orderBy(submissions.project);
+    .orderBy(people.name);
   return {
     ...request,
-    // Only an approved worksheet carries its values over; the others still count as a project.
+    // Only an approved worksheet carries its values over; the others still count as an officer.
     rows: worksheets.map((w): PrefillRow => ({
-      project: w.project,
+      officer: w.officer,
       values: APPROVED.includes(w.status) ? w.values : {},
     })),
   };
@@ -202,14 +194,14 @@ async function loadCopySource(
   const source = await loadRequestSource(tx, requestId, sourceTemplateId);
   if (!source) return null;
   const rows = source.rows.map((r): PrefillRow => ({
-    project: r.project,
+    officer: r.officer,
     values: mapValuesToFields(r.values, source.fields, target),
   }));
-  const byProject = new Map(rows.map((r) => [projectKey(r.project), r.values]));
+  const byName = new Map(rows.map((r) => [nameKey(r.officer), r.values]));
   return {
     name: source.name,
-    projects: rows.map((r) => r.project),
-    valuesFor: (project) => ({ ...byProject.get(projectKey(project)) }),
+    officers: rows.map((r) => r.officer),
+    valuesFor: (officer) => ({ ...byName.get(nameKey(officer)) }),
     audit: {
       copiedFromRequestId: source.id,
       copiedFromRef: source.ref,
@@ -227,12 +219,13 @@ export async function listCopySources(templateId: string) {
       groupId: collationRequests.groupId,
       createdAt: collationRequests.createdAt,
       approved: sql<number>`count(${submissions.id}) filter (where ${submissions.status} in ('approved', 'auto_approved'))::int`,
-      projects: sql<
+      officers: sql<
         string[]
-      >`coalesce(array_agg(${submissions.project} order by ${submissions.project}) filter (where ${submissions.id} is not null), '{}')`,
+      >`coalesce(array_agg(${people.name} order by ${people.name}) filter (where ${submissions.id} is not null), '{}')`,
     })
     .from(collationRequests)
     .leftJoin(submissions, eq(submissions.requestId, collationRequests.id))
+    .leftJoin(people, eq(people.id, submissions.officerPersonId))
     .where(eq(collationRequests.templateId, templateId))
     .groupBy(collationRequests.id)
     .orderBy(desc(collationRequests.createdAt));
@@ -332,8 +325,9 @@ async function loadPrefillSource(
 /**
  * 2.1 — launch: saves a new template if the request brings one, freezes the template fields
  * (1.5) and creates one Draft worksheet per chosen member of the group.
- * Everything happens in one transaction, so a refused launch leaves no template behind. With a pre-fill source, the chosen recipients must be
- * on exactly the source's projects (2.7, 2.10) and each worksheet starts with that project's values.
+ * Everything happens in one transaction, so a refused launch leaves no template behind. With a
+ * pre-fill source, the chosen recipients must be exactly the source's officers (2.7, 2.10) and
+ * each worksheet starts with that officer's values.
  */
 export async function launchRequest(
   actor: Actor,
@@ -384,9 +378,9 @@ async function launchInTx(
   if (!loaded.ok) return refuse(loaded);
   const { source } = loaded;
   if (source) {
-    const comparison = compareProjects(
-      source.projects,
-      assignments.map((a) => a.project),
+    const comparison = compareOfficers(
+      source.officers,
+      assignments.map((a) => a.name),
     );
     if (!comparison.exact)
       refuse(fail(mismatchProblems(source.name, comparison).join(" ")));
@@ -413,7 +407,7 @@ async function launchInTx(
     tx,
     request.id,
     assignments,
-    (a) => source?.valuesFor(a.project) ?? {},
+    (a) => source?.valuesFor(a.name) ?? {},
   );
   await recordAudit(tx, {
     actor,
@@ -445,7 +439,7 @@ async function uniqueRef(exec: Db | Tx): Promise<string> {
 
 /**
  * 2.1 — more of the request's own group can be added after launch, before the deadline, as
- * Draft. A project already in the request can't be added again.
+ * Draft. An officer already in the request can't be added again.
  */
 export async function addOfficers(
   actor: Actor,
@@ -478,14 +472,14 @@ export async function addOfficers(
     const present = new Set(
       (
         await tx
-          .select({ project: submissions.project })
+          .select({ personId: submissions.officerPersonId })
           .from(submissions)
           .where(eq(submissions.requestId, requestId))
-      ).map((s) => projectKey(s.project)),
+      ).map((s) => s.personId),
     );
     const already = resolved.assignments
-      .filter((a) => present.has(projectKey(a.project)))
-      .map((a) => a.project);
+      .filter((a) => present.has(a.personId))
+      .map((a) => a.name);
     if (already.length)
       return fail(`Already in this request: ${already.join(", ")}`);
 

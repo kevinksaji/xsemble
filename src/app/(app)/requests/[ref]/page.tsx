@@ -65,7 +65,7 @@ export default async function RequestDetailPage({
               requestId={request.id}
               requestRef={request.ref}
               group={groups.find((g) => g.id === request.groupId) ?? null}
-              existingProjects={tracking.map((t) => t.project)}
+              existingOfficerIds={tracking.map((t) => t.officerPersonId)}
               disabled={detail.deadlinePassed}
             />
             <Button
@@ -97,7 +97,7 @@ export default async function RequestDetailPage({
         <StatCard
           label="Recipients"
           value={tracking.length}
-          hint="One worksheet per officer per project"
+          hint="One worksheet per officer"
         />
         <StatCard
           label="Not submitted / returned"

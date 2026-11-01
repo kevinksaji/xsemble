@@ -77,12 +77,12 @@ describe("Excel import mapping (2.6)", () => {
   it("accepts a valid mapping", () => {
     expect(
       importMappingSchema.safeParse({
-        mappings: [mapping(0, { name: "Project" }), mapping(1)],
+        mappings: [mapping(0, { name: "PMC" }), mapping(1)],
       }).success,
     ).toBe(true);
   });
 
-  it("needs at least one included column besides the first, which is the project", () => {
+  it("needs at least one included column besides the first, which is the PMC", () => {
     expect(
       schemaProblems(importMappingSchema, {
         mappings: [mapping(0), mapping(1, { include: false })],
@@ -93,7 +93,7 @@ describe("Excel import mapping (2.6)", () => {
   it("uses the template field rules, labelled by spreadsheet column", () => {
     const r = importMappingSchema.safeParse({
       mappings: [
-        mapping(0, { name: "" }), // Project column: not a field, not checked
+        mapping(0, { name: "" }), // PMC column: not a field, not checked
         mapping(1, { include: false, name: "" }), // excluded: not checked
         mapping(2, { name: "Trend", type: "dropdown" }),
         mapping(3, { name: "" }),
@@ -153,8 +153,7 @@ describe("launch form (2.1 / 2.2)", () => {
       template: { kind: "existing", templateId: uuid() },
       prefill: null,
     };
-    // The action takes member ids from the group; officer, project and approver never come
-    // from the browser.
+    // The action takes member ids from the group; the officer never comes from the browser.
     expect(
       launchRequestSchema.safeParse({ ...base, memberIds: [uuid()] }).success,
     ).toBe(true);
@@ -180,10 +179,10 @@ describe("launch form (2.1 / 2.2)", () => {
         },
       ],
     };
-    const excel = (projects: string[]) => ({
+    const excel = (officers: string[]) => ({
       kind: "excel",
       fileName: "budget.xlsx",
-      rows: projects.map((project) => ({ project, values: { f_1: 1 } })),
+      rows: officers.map((officer) => ({ officer, values: { f_1: 1 } })),
     });
     const parse = (template: unknown, prefill: unknown) =>
       launchRequestSchema.safeParse({ ...base, template, prefill });
@@ -196,8 +195,8 @@ describe("launch form (2.1 / 2.2)", () => {
     });
 
     it("takes Excel rows with either kind of template", () => {
-      expect(parse(existing, excel(["HR Portal 2"])).success).toBe(true);
-      expect(parse(created, excel(["HR Portal 2"])).success).toBe(true);
+      expect(parse(existing, excel(["Sarah Tan"])).success).toBe(true);
+      expect(parse(created, excel(["Sarah Tan"])).success).toBe(true);
       expect(parse(existing, excel([])).success).toBe(false);
     });
 
@@ -215,10 +214,6 @@ describe("create group (2.3)", () => {
     name: "Pat Lim",
     email: null,
     department: null,
-    project: "Radar",
-    approverPersonId: uuid(),
-    approverName: null,
-    approverEmail: null,
     ...over,
   });
 
@@ -228,85 +223,22 @@ describe("create group (2.3)", () => {
     ).toEqual(["Enter a group name", "Add at least one officer"]);
   });
 
-  it("needs a project for every member", () => {
-    const r = groupSchema.safeParse({
-      name: "Ops",
-      members: [member(), member({ project: " " })],
-    });
-    expect(r.error?.issues.map((i) => [i.path, i.message])).toEqual([
-      [["members", 1, "project"], "Each member needs a project"],
-    ]);
-  });
-
-  it("gives each project one officer, however it's spelled", () => {
+  it("lists each officer once: an existing person by id, a new one by email", () => {
+    const sarah = uuid();
     const r = groupSchema.safeParse({
       name: "Ops",
       members: [
-        member({ project: "HR Portal 2" }),
-        member({ project: "Payroll" }),
-        member({ project: " hr  portal 2" }),
+        member({ personId: sarah, name: "Sarah Tan" }),
+        member(),
+        member({ personId: sarah, name: "Sarah Tan" }),
+        member({ personId: null, name: "New", email: "new@example.gov.sg" }),
+        member({ personId: null, name: "New", email: " NEW@example.gov.sg" }),
       ],
     });
     expect(r.error?.issues.map((i) => [i.path, i.message])).toEqual([
-      [
-        ["members", 0, "project"],
-        "HR Portal 2 is already assigned. Each project has one officer",
-      ],
-      [
-        ["members", 2, "project"],
-        "hr  portal 2 is already assigned. Each project has one officer",
-      ],
+      [["members", 2, "name"], "Sarah Tan is already in the group"],
+      [["members", 4, "name"], "New is already in the group"],
     ]);
-  });
-
-  it("needs an approver for every member, who isn't the member", () => {
-    const me = uuid();
-    expect(
-      schemaProblems(groupSchema, {
-        name: "Ops",
-        members: [
-          member({ approverPersonId: null, approverName: null }),
-          member({ project: "B", personId: me, approverPersonId: me }),
-          member({
-            project: "C",
-            personId: null,
-            name: "Pat Lim",
-            email: "pat@example.gov.sg",
-            approverPersonId: null,
-            approverName: "Pat L.",
-            approverEmail: "PAT@example.gov.sg",
-          }),
-          member({
-            project: "D",
-            personId: null,
-            name: "New",
-            email: "new@example.gov.sg",
-            approverPersonId: null,
-            approverName: "Chen",
-            approverEmail: "chen@example.gov.sg",
-          }),
-        ],
-      }),
-    ).toEqual([
-      "Pat Lim needs an approver for Radar",
-      "Pat Lim can't be their own approver for B",
-      "Pat Lim can't be their own approver for C",
-    ]);
-  });
-
-  it("needs an email for a new approver", () => {
-    expect(
-      schemaProblems(groupSchema, {
-        name: "Ops",
-        members: [
-          member({
-            approverPersonId: null,
-            approverName: "Chen",
-            approverEmail: "nope",
-          }),
-        ],
-      }),
-    ).toEqual(["Enter a valid email for the approver of Radar"]);
   });
 
   it("checks name and email only for new people, and needs the email", () => {
@@ -340,8 +272,6 @@ describe("create group (2.3)", () => {
           name: "New",
           email: " new@example.gov.sg ",
           department: " ",
-          approverName: "",
-          approverPersonId: uuid(),
         }),
       ],
     };
@@ -350,7 +280,6 @@ describe("create group (2.3)", () => {
     expect(parsed.members[0]).toMatchObject({
       email: "new@example.gov.sg",
       department: null,
-      approverName: null,
     });
     expectIdempotent(groupSchema, input);
   });

@@ -19,24 +19,24 @@ import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
 import type { GroupWithMembers } from "@/data/groups";
 import { useServerAction } from "@/hooks/use-server-action";
-import { projectKey } from "@/lib/domain/project";
 
 /**
  * 2.1 — add more of the request's own group after launch, before the deadline; new
- * worksheets start as Draft. Projects already in the request can't be ticked.
+ * worksheets start as Draft. Officers already in the request can't be ticked.
  */
 export function AddOfficersButton({
   requestId,
   requestRef,
   group,
-  existingProjects,
+  existingOfficerIds,
   disabled,
 }: {
   requestId: string;
   requestRef: string;
   /** The request's group; null once it has been deleted. */
   group: GroupWithMembers | null;
-  existingProjects: string[];
+  /** People who already have a worksheet in the request. */
+  existingOfficerIds: string[];
   disabled: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -44,13 +44,13 @@ export function AddOfficersButton({
   const { pending, run } = useServerAction();
 
   const unavailable = useMemo(() => {
-    const present = new Set(existingProjects.map(projectKey));
+    const present = new Set(existingOfficerIds);
     return new Map(
       (group?.members ?? [])
-        .filter((m) => present.has(projectKey(m.project)))
+        .filter((m) => present.has(m.personId))
         .map((m) => [m.id, "Already in this request"]),
     );
-  }, [group, existingProjects]);
+  }, [group, existingOfficerIds]);
   const chosen = [...selected].filter((id) => !unavailable.has(id));
 
   const add = () =>

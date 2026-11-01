@@ -17,7 +17,7 @@ import type { ExcelPrefill } from "./use-launch-prefill";
 
 /**
  * 2.7 — upload an Excel file of pre-fill data for the template as it is now: the first column is
- * the project and the other headers must match field names. The server reads the file and sends
+ * the PMC (each officer's name) and the other headers must match field names. The server reads the file and sends
  * back its rows or its problems; a file with any problem is refused whole.
  */
 export function PrefillUpload({

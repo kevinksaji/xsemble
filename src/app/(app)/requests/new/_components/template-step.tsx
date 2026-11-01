@@ -100,7 +100,11 @@ export function TemplateStep({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <WorksheetGrid fields={template.fields} values={{}} />
+            <WorksheetGrid
+              fields={template.fields}
+              values={{}}
+              officer={{ placeholder: "Officer's name" }}
+            />
           </CardContent>
         </Card>
       )}

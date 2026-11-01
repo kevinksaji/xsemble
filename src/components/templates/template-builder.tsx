@@ -147,6 +147,7 @@ export function TemplateBuilder({
             fields={displayFields(fields)}
             values={previewValues}
             onChange={setPreviewValues}
+            officer={{ placeholder: "Officer's name" }}
           />
         </CardContent>
       </Card>

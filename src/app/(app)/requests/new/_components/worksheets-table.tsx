@@ -18,6 +18,7 @@ import {
 import { FieldValue } from "@/components/worksheet/field-value";
 import type { GroupMember } from "@/data/groups";
 import type { TemplateField } from "@/lib/domain/fields";
+import { PMC_HEADER } from "@/lib/domain/officer";
 import { isBlank } from "@/lib/domain/worksheet";
 import {
   type WorksheetRow,
@@ -32,9 +33,9 @@ const STATUS: Record<WorksheetRowStatus, { label: string; tone: Tone }> = {
 };
 
 /**
- * 2.2 / 2.7 / 2.10 — every worksheet the launch would create, one row each: the project, its
- * officer, whether it matches the pre-fill source, and the values it would start with, one
- * column per field. A row is what one officer sees.
+ * 2.2 / 2.7 / 2.10 — every worksheet the launch would create, one row each: its officer (the PMC
+ * column), whether it matches the pre-fill source, and the values it would start with, one column
+ * per field. A row is what one officer sees; they add their project and Approving Officer later.
  */
 export function WorksheetsTable({
   fields,
@@ -47,24 +48,10 @@ export function WorksheetsTable({
   const columns = useMemo<DataTableColumn<WorksheetRow<GroupMember>>[]>(
     () => [
       {
-        id: "project",
-        accessorKey: "project",
-        header: "Project",
-        meta: { className: "font-medium whitespace-nowrap" },
-      },
-      {
         id: "officer",
-        accessorFn: (r) => r.recipient?.name ?? "",
-        header: "Officer",
-        cell: ({ row }) => row.original.recipient?.name ?? "—",
-        meta: { className: "whitespace-nowrap" },
-      },
-      {
-        id: "approver",
-        accessorFn: (r) => r.recipient?.approverName ?? "",
-        header: "Approving Officer",
-        cell: ({ row }) => row.original.recipient?.approverName ?? "—",
-        meta: { className: "whitespace-nowrap" },
+        accessorKey: "officer",
+        header: PMC_HEADER,
+        meta: { className: "font-medium whitespace-nowrap" },
       },
       {
         id: "status",
@@ -110,12 +97,12 @@ export function WorksheetsTable({
         <DataTableToolbar
           search={search}
           onSearchChange={setSearch}
-          placeholder="Search projects or officers"
+          placeholder="Search officers"
         />
         <DataTable
           columns={columns}
           data={rows}
-          getRowId={(r) => `${r.status}:${r.project}`}
+          getRowId={(r) => `${r.status}:${r.officer}`}
           search={search}
           noun="worksheets"
           emptyMessage="Choose a group and its recipients to see their worksheets."

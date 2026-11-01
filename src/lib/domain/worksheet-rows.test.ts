@@ -2,50 +2,50 @@ import { describe, expect, it } from "vitest";
 
 import { worksheetRows } from "./worksheet-rows";
 
-const officer = (project: string) => ({ project, name: `on ${project}` });
+const officer = (name: string) => ({ id: `id-${name}`, name });
 
 describe("the worksheets a launch would create", () => {
   it("is one blank row per recipient when nothing pre-fills", () => {
     expect(
-      worksheetRows(null, [officer("HR Portal 2"), officer("Payroll")]).map(
-        (r) => [r.project, r.status, r.values],
+      worksheetRows(null, [officer("Sarah Tan"), officer("Bryan Koh")]).map(
+        (r) => [r.officer, r.status, r.values],
       ),
     ).toEqual([
-      ["HR Portal 2", "blank", {}],
-      ["Payroll", "blank", {}],
+      ["Sarah Tan", "blank", {}],
+      ["Bryan Koh", "blank", {}],
     ]);
   });
 
   it("pairs source rows with recipients ignoring case and spacing, keeping file order", () => {
     const rows = worksheetRows(
       [
-        { project: "payroll", values: { a: 1 } },
-        { project: "HR  Portal 2", values: { a: 2 } },
+        { officer: "bryan koh", values: { a: 1 } },
+        { officer: "Sarah  Tan", values: { a: 2 } },
       ],
-      [officer("HR Portal 2"), officer("Payroll")],
+      [officer("Sarah Tan"), officer("Bryan Koh")],
     );
     expect(
-      rows.map((r) => [r.project, r.recipient?.name, r.status, r.values]),
+      rows.map((r) => [r.officer, r.recipient?.id, r.status, r.values]),
     ).toEqual([
-      ["payroll", "on Payroll", "prefilled", { a: 1 }],
-      ["HR  Portal 2", "on HR Portal 2", "prefilled", { a: 2 }],
+      ["Bryan Koh", "id-Bryan Koh", "prefilled", { a: 1 }],
+      ["Sarah Tan", "id-Sarah Tan", "prefilled", { a: 2 }],
     ]);
   });
 
   it("flags a source row with no recipient, and a recipient the source lacks", () => {
     const rows = worksheetRows(
       [
-        { project: "A", values: {} },
-        { project: "B", values: {} },
+        { officer: "A", values: {} },
+        { officer: "B", values: {} },
       ],
       [officer("B"), officer("C")],
     );
     expect(
-      rows.map((r) => [r.project, r.recipient?.name ?? null, r.status]),
+      rows.map((r) => [r.officer, r.recipient?.id ?? null, r.status]),
     ).toEqual([
       ["A", null, "no_recipient"],
-      ["B", "on B", "prefilled"],
-      ["C", "on C", "not_in_source"],
+      ["B", "id-B", "prefilled"],
+      ["C", "id-C", "not_in_source"],
     ]);
   });
 });

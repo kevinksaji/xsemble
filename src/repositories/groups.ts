@@ -1,7 +1,6 @@
 import "server-only";
 
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 
 import { groupMembers, groups, people } from "@/db/schema";
 import { type Db, getDb, type Tx } from "@/lib/db";
@@ -15,9 +14,6 @@ export type GroupMember = {
   name: string;
   email: string;
   department: string | null;
-  project: string;
-  approverPersonId: string;
-  approverName: string;
 };
 
 export type GroupWithMembers = {
@@ -27,9 +23,7 @@ export type GroupWithMembers = {
   members: GroupMember[];
 };
 
-const approver = alias(people, "approver");
-
-/** Group members with their person and approver, in group order (`groupId` is for grouping only). */
+/** Group members with their person, in group order (`groupId` is for grouping only). */
 function selectMembers(exec: Db | Tx) {
   return exec
     .select({
@@ -39,13 +33,9 @@ function selectMembers(exec: Db | Tx) {
       name: people.name,
       email: people.email,
       department: people.department,
-      project: groupMembers.project,
-      approverPersonId: groupMembers.approverPersonId,
-      approverName: approver.name,
     })
     .from(groupMembers)
-    .innerJoin(people, eq(people.id, groupMembers.personId))
-    .innerJoin(approver, eq(approver.id, groupMembers.approverPersonId));
+    .innerJoin(people, eq(people.id, groupMembers.personId));
 }
 const memberOrder = [asc(groupMembers.position), asc(people.name)] as const;
 
@@ -116,32 +106,13 @@ type PersonRef =
   | { personId: string }
   | { name: string; email: string; department: string | null };
 
-/** A member's approver: an existing person, or one named with their email (and created if missing). */
-type ApproverRef =
-  | { approverPersonId: string }
-  | { approverName: string; approverEmail: string };
-
-export type NewGroupMember = {
-  project: string;
-  person: PersonRef;
-  approver: ApproverRef;
-};
+export type NewGroupMember = { person: PersonRef };
 
 /** A rule the group's people break once they're resolved (the form can't know it up front). */
 class GroupRuleError extends Error {}
 
 async function resolvePerson(tx: Tx, ref: PersonRef): Promise<string> {
   return "personId" in ref ? ref.personId : upsertPersonInTx(tx, ref);
-}
-
-async function resolveApprover(tx: Tx, ref: ApproverRef): Promise<string> {
-  if ("approverPersonId" in ref) return ref.approverPersonId;
-  if (!ref.approverName.trim() || !ref.approverEmail.trim())
-    throw new GroupRuleError("Each member needs an approver with an email");
-  return upsertPersonInTx(tx, {
-    name: ref.approverName,
-    email: ref.approverEmail,
-  });
 }
 
 type GroupInput = {
@@ -152,25 +123,27 @@ type GroupInput = {
 
 type GroupResult = { ok: true; id: string } | { ok: false; reason: string };
 
-/** Resolves each member's people and writes them in order; returns how many were written. */
+/**
+ * Resolves each member's person and writes them in order; returns how many were written. A new
+ * person whose email is already a member's resolves to that same person, so it is refused here.
+ */
 async function insertMembers(
   tx: Tx,
   groupId: string,
   members: NewGroupMember[],
 ): Promise<number> {
+  const seen = new Set<string>();
   let position = 0;
   for (const m of members) {
     const personId = await resolvePerson(tx, m.person);
-    const approverPersonId = await resolveApprover(tx, m.approver);
-    if (approverPersonId === personId)
+    if (seen.has(personId))
       throw new GroupRuleError(
-        `A member can't be their own approver (${m.project})`,
+        `${"name" in m.person ? m.person.name : "A member"} is already in the group`,
       );
+    seen.add(personId);
     await tx.insert(groupMembers).values({
       groupId,
       personId,
-      project: m.project.trim(),
-      approverPersonId,
       position: position++,
     });
   }
@@ -190,9 +163,8 @@ async function groupWrite(
 }
 
 /**
- * 2.3 — creates a group. Uploaded people get a people record straight away (2.3); the
- * Approver resolves to (or creates) a person. 2.3 — each project is one officer's, with
- * one approver who isn't that officer; the database also refuses a project twice in a group.
+ * 2.3 — creates a group of officers. Uploaded people get a people record straight away (2.3);
+ * each officer is in the group once, which the database also enforces.
  */
 export function createGroup(
   actor: Actor,
@@ -223,9 +195,8 @@ export function createGroup(
 
 /**
  * 2.11 — renames a group and replaces its members with the given list. Nothing else points at a
- * member row (a launched worksheet keeps its own officer, project and approver), so the members
- * are rewritten in order rather than patched one by one, which also lets two members swap
- * projects without tripping the one-officer-per-project index. Launched requests are untouched.
+ * member row (a launched worksheet keeps its own officer), so the members are rewritten in order
+ * rather than patched one by one. Launched requests are untouched.
  */
 export function updateGroup(
   actor: Actor,

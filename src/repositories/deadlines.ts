@@ -84,7 +84,7 @@ export async function processDueDeadlines(
               : "submission.not_submitted",
           entityType: "submission",
           entityId: sub.id,
-          summary: `${next === "auto_approved" ? "Auto-approved" : "Marked not submitted"} ${sub.officerName}'s "${request.name}" · ${sub.project} at the deadline`,
+          summary: `${next === "auto_approved" ? "Auto-approved" : "Marked not submitted"} ${sub.officerName}'s "${request.name}"${sub.project ? ` · ${sub.project}` : ""} at the deadline`,
           details: { from: sub.status, hasValues: filled },
         });
       }

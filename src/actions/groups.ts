@@ -27,16 +27,9 @@ function toNewMembers(
   members: z.output<typeof groupSchema>["members"],
 ): NewGroupMember[] {
   return members.map((m) => ({
-    project: m.project,
     person: m.personId
       ? { personId: m.personId }
       : { name: m.name, email: m.email ?? "", department: m.department },
-    approver: m.approverPersonId
-      ? { approverPersonId: m.approverPersonId }
-      : {
-          approverName: m.approverName ?? "",
-          approverEmail: m.approverEmail ?? "",
-        },
   }));
 }
 
@@ -98,7 +91,7 @@ const nameTaken = () =>
     name: "Group names must be unique",
   });
 
-/** 2.3 — bulk upload of officers from CSV or Excel (Name, Email, Department, Project, Approver, Approver Email). */
+/** 2.3 — bulk upload of officers from CSV or Excel (Name, Email, Department). */
 export async function parseGroupFileAction(
   formData: FormData,
 ): Promise<ActionResult<{ members: GroupUploadRow[]; errors: string[] }>> {

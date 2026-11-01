@@ -31,7 +31,7 @@ export default async function GroupsPage() {
     <>
       <PageHeader
         title="Groups"
-        description="Reusable sets of officers, each with their project and default Approving Officer."
+        description="Reusable sets of officers (PMCs). Each officer chooses their project and Approving Officer on their worksheet."
         actions={<NewGroupButton />}
       />
       {groups.length === 0 && (

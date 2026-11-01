@@ -145,8 +145,8 @@ export const groups = pgTable(
 );
 
 /**
- * A member is an officer on a project, with that project's Approving Officer. 2.1 — each
- * project has one officer and one approver, so a project appears once per group.
+ * A member is an officer (PMC). Each officer chooses their own project and Approving Officer on
+ * their worksheet, so a group is just its people, each listed once.
  */
 export const groupMembers = pgTable(
   "group_members",
@@ -158,17 +158,10 @@ export const groupMembers = pgTable(
     personId: uuid("person_id")
       .notNull()
       .references(() => people.id, { onDelete: "restrict" }),
-    project: text("project").notNull(),
-    approverPersonId: uuid("approver_person_id")
-      .notNull()
-      .references(() => people.id, { onDelete: "restrict" }),
     position: integer("position").notNull().default(0),
   },
   (t) => [
-    uniqueIndex("group_members_project_uq").on(
-      t.groupId,
-      sql`lower(${t.project})`,
-    ),
+    uniqueIndex("group_members_person_uq").on(t.groupId, t.personId),
     index("group_members_group_idx").on(t.groupId),
   ],
 );
@@ -240,7 +233,10 @@ export const submissionStatus = pgEnum(
   SUBMISSION_STATUSES,
 );
 
-/** 2.1 — one worksheet per officer per project per request. */
+/**
+ * 2.1 — one worksheet per officer per request. The officer sets its project and picks its
+ * Approving Officer before submitting (3.4), so both are empty until then.
+ */
 export const submissions = pgTable(
   "submissions",
   {
@@ -251,11 +247,11 @@ export const submissions = pgTable(
     officerPersonId: uuid("officer_person_id")
       .notNull()
       .references(() => people.id, { onDelete: "restrict" }),
-    project: text("project").notNull(),
+    project: text("project"),
     department: text("department"),
-    approverPersonId: uuid("approver_person_id")
-      .notNull()
-      .references(() => people.id, { onDelete: "restrict" }),
+    approverPersonId: uuid("approver_person_id").references(() => people.id, {
+      onDelete: "restrict",
+    }),
     status: submissionStatus("status").notNull().default("draft"),
     /** The worksheet's single set of values, keyed by template field id (2.1). */
     values: jsonb("values")
@@ -277,11 +273,8 @@ export const submissions = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
-    // 2.1 — in one request each project has exactly one officer.
-    uniqueIndex("submissions_project_uq").on(
-      t.requestId,
-      sql`lower(${t.project})`,
-    ),
+    // 2.1 — in one request each officer has exactly one worksheet.
+    uniqueIndex("submissions_officer_uq").on(t.requestId, t.officerPersonId),
     index("submissions_request_idx").on(t.requestId),
     index("submissions_officer_idx").on(t.officerPersonId),
     index("submissions_approver_idx").on(t.approverPersonId),

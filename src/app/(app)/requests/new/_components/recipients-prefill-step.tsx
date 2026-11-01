@@ -1,7 +1,6 @@
 "use client";
 
 import { ArrowLeftIcon, RocketIcon } from "lucide-react";
-import type { ReactNode } from "react";
 
 import { ErrorSummary } from "@/components/common/error-summary";
 import { GroupMemberPicker } from "@/components/groups/group-member-picker";
@@ -17,8 +16,8 @@ import { WorksheetsTable } from "./worksheets-table";
 
 /**
  * 2.1 / 2.3 / 2.7 / 2.10 — step two: who receives the request, what their worksheets start with,
- * and the worksheets themselves. Launch stays disabled until the recipients and the pre-fill
- * source are on exactly the same projects.
+ * and the worksheets themselves. Launch stays disabled until the recipients are exactly the
+ * pre-fill source's officers.
  */
 export function RecipientsPrefillStep({
   fields,
@@ -32,7 +31,6 @@ export function RecipientsPrefillStep({
   onChoose,
   excelFileName,
   copySources,
-  upload,
   rows,
   problems,
   onBack,
@@ -49,7 +47,6 @@ export function RecipientsPrefillStep({
   onChoose: (choice: PrefillChoice) => void;
   excelFileName: string | null;
   copySources: CopySource[];
-  upload: ReactNode;
   rows: WorksheetRow<GroupMember>[];
   problems: string[];
   onBack: () => void;
@@ -71,7 +68,6 @@ export function RecipientsPrefillStep({
         onChoose={onChoose}
         excelFileName={excelFileName}
         copySources={copySources}
-        upload={upload}
       />
 
       <ErrorSummary

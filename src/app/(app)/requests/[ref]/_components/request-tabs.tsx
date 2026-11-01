@@ -21,6 +21,7 @@ import { FieldValue } from "@/components/worksheet/field-value";
 import type { MasterRow, TrackingRow } from "@/data/requests";
 import { formatDate } from "@/lib/domain/deadline";
 import type { TemplateField } from "@/lib/domain/fields";
+import { PMC_HEADER } from "@/lib/domain/officer";
 import { AWAITING_REVIEW, STATUS_LABELS } from "@/lib/domain/status";
 import { cellText } from "@/lib/domain/worksheet";
 
@@ -34,7 +35,7 @@ const STATUS_FILTERS = [
   { value: "not_submitted", label: STATUS_LABELS.not_submitted },
 ];
 
-/** 2.8 — Project, Officer, then the template fields (searchable as text). */
+/** 2.8 — PMC (officer), Project, then the template fields (searchable as text). */
 function masterColumns(fields: TemplateField[]): DataTableColumn<MasterRow>[] {
   return [
     {
@@ -44,14 +45,9 @@ function masterColumns(fields: TemplateField[]): DataTableColumn<MasterRow>[] {
       cell: ({ row }) => row.index + 1,
     },
     {
-      id: "project",
-      accessorKey: "project",
-      header: "Project",
-    },
-    {
       id: "officer",
       accessorKey: "officerName",
-      header: "Officer",
+      header: PMC_HEADER,
       cell: ({ row: { original: r } }) => (
         <>
           {r.officerName}
@@ -62,6 +58,12 @@ function masterColumns(fields: TemplateField[]): DataTableColumn<MasterRow>[] {
           )}
         </>
       ),
+    },
+    {
+      id: "project",
+      accessorFn: (r) => r.project ?? "",
+      header: "Project",
+      cell: ({ row: { original: r } }) => r.project ?? "—",
     },
     ...fields.map((f): DataTableColumn<MasterRow> => ({
       id: f.id,
@@ -75,7 +77,8 @@ function masterColumns(fields: TemplateField[]): DataTableColumn<MasterRow>[] {
   ];
 }
 
-/** 2.5 — officer, project, department, AO, status, submission date. */
+/** 2.5 — officer, project, department, AO, status, submission date. The project and AO are the
+ * officer's to choose (3.4), so they show "—" until then. */
 const trackingColumns: DataTableColumn<TrackingRow>[] = [
   {
     id: "officer",
@@ -85,8 +88,18 @@ const trackingColumns: DataTableColumn<TrackingRow>[] = [
       <TwoLineCell title={r.officerName} detail={r.department} />
     ),
   },
-  { id: "project", accessorKey: "project", header: "Project" },
-  { id: "approver", accessorKey: "approverName", header: "Approving Officer" },
+  {
+    id: "project",
+    accessorFn: (r) => r.project ?? "",
+    header: "Project",
+    cell: ({ row: { original: r } }) => r.project ?? "—",
+  },
+  {
+    id: "approver",
+    accessorFn: (r) => r.approverName ?? "",
+    header: "Approving Officer",
+    cell: ({ row: { original: r } }) => r.approverName ?? "—",
+  },
   {
     id: "status",
     accessorKey: "status",

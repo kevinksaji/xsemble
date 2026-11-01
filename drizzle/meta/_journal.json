@@ -50,6 +50,13 @@
       "when": 1792481296565,
       "tag": "0006_person_email_required",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793462359723,
+      "tag": "0007_officer_first",
+      "breakpoints": true
     }
   ]
 }

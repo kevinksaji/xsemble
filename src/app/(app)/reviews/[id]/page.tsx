@@ -28,6 +28,7 @@ export default async function ReviewPage({
         <WorksheetCard
           fields={s.fields}
           values={s.values}
+          officerName={s.officerName}
           description="Read-only. To correct anything, return it to the officer with a remark."
         />
         <RemarksPanel

@@ -3,7 +3,6 @@
 import { UserPlusIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { searchPeopleAction } from "@/actions/groups";
 import { Button } from "@/components/ui/button";
 import {
   Combobox,
@@ -30,18 +29,24 @@ export type PickedPerson = {
 const TYPING_REASONS = ["input-change", "input-clear", "input-paste"];
 
 /**
- * Searches the people directory server-side (shadcn Combobox, filtering off).
+ * Searches people server-side with `search` (shadcn Combobox, filtering off): the whole directory
+ * for a PMO building a group, or the possible Approving Officers for an officer (3.4).
  * Without `value` it is an "add someone" search that clears after each pick; with `value`
  * it shows the parent's current choice whenever the popup is closed.
  */
 export function PersonPicker({
+  search,
   value,
   onPick,
   placeholder = "Search people by name…",
   onCreateNew,
   className,
   excludeIds = [],
+  disabled = false,
+  "aria-label": ariaLabel,
 }: {
+  /** A Server Action that finds people matching the typed text. */
+  search: (query: string) => Promise<PickedPerson[]>;
   value?: { name: string } | null;
   onPick: (p: PickedPerson) => void;
   placeholder?: string;
@@ -49,6 +54,8 @@ export function PersonPicker({
   onCreateNew?: (name: string) => void;
   className?: string;
   excludeIds?: string[];
+  disabled?: boolean;
+  "aria-label"?: string;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -58,14 +65,14 @@ export function PersonPicker({
     if (!open) return;
     let live = true;
     const t = setTimeout(async () => {
-      const found = await searchPeopleAction(query);
+      const found = await search(query);
       if (live) setResults(found);
     }, 150);
     return () => {
       live = false;
       clearTimeout(t);
     };
-  }, [query, open]);
+  }, [query, open, search]);
 
   const items = results.filter((p) => !excludeIds.includes(p.id));
   const typed = query.trim();
@@ -76,6 +83,7 @@ export function PersonPicker({
       items={items}
       filter={null}
       value={null}
+      disabled={disabled}
       open={open}
       onOpenChange={(o) => {
         if (o && value !== undefined) setQuery(value?.name ?? "");
@@ -95,6 +103,7 @@ export function PersonPicker({
       }}
     >
       <ComboboxInput
+        aria-label={ariaLabel}
         placeholder={placeholder}
         className={className ?? "w-full"}
       />

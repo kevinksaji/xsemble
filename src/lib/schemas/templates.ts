@@ -5,7 +5,7 @@ import {
   fieldRuleIssues,
   templateFieldsSchema,
 } from "@/lib/domain/fields";
-import { PROJECT_COLUMN } from "@/lib/domain/project";
+import { PMC_COLUMN } from "@/lib/domain/officer";
 
 const templateNameSchema = z
   .string()
@@ -39,7 +39,7 @@ const columnMappingSchema = z.object({
 });
 
 /**
- * 2.6 — the Excel import mapping. The first column is the project, never a field; the included
+ * 2.6 — the Excel import mapping. The first column is the PMC, never a field; the included
  * columns after it must pass the same `fieldRuleIssues` as a saved template, labelled by their
  * spreadsheet column.
  */
@@ -48,9 +48,7 @@ export const importMappingSchema = z
   .superRefine(({ mappings }, ctx) => {
     const included = mappings
       .map((mapping, at) => ({ mapping, at }))
-      .filter(
-        ({ mapping }) => mapping.include && mapping.index !== PROJECT_COLUMN,
-      );
+      .filter(({ mapping }) => mapping.include && mapping.index !== PMC_COLUMN);
     if (included.length === 0)
       ctx.addIssue({
         code: "custom",

@@ -90,38 +90,48 @@ function assertLocal() {
 
 const PREVIOUS_REQUEST = "Product Metrics Q3";
 
-/** Each worksheet of the previous request: how it ended, and its one row of values (2.1). */
+/**
+ * Each officer's worksheet in the previous request (by handle): the project and Approving Officer
+ * they chose for it (3.4), how it ended, and its one row of values.
+ */
 const PREVIOUS_OUTCOMES: Record<
   string,
-  | {
-      status: "approved" | "auto_approved";
-      values: { uptime: number; tickets: number; trend: string };
-    }
-  | { status: "not_submitted"; values?: undefined }
+  {
+    project: string;
+    approver: string;
+    status: "approved" | "auto_approved";
+    values: { uptime: number; tickets: number; trend: string };
+  }
 > = {
-  "HR Portal 2": {
+  "sarah.tan": {
+    project: "HR Portal 2",
+    approver: "director.chen",
     status: "approved",
     values: { uptime: 99.9, tickets: 12, trend: "Up" },
   },
-  "HR Portal 3": {
+  "aisha.rahman": {
+    project: "HR Portal 3",
+    approver: "director.chen",
     status: "approved",
     values: { uptime: 99.2, tickets: 3, trend: "Up" },
   },
-  "Payroll Modernisation": {
+  "rahim.osman": {
+    project: "Payroll Modernisation",
+    approver: "director.chen",
     status: "approved",
     values: { uptime: 98.5, tickets: 7, trend: "Flat" },
   },
-  "NGVTSS / VTSS 2.0": {
+  "bryan.koh": {
+    project: "NGVTSS / VTSS 2.0",
+    approver: "director.chen",
     status: "approved",
     values: { uptime: 97.2, tickets: 40, trend: "Down" },
   },
-  "Border Ops Radar": {
+  "nicole.chua": {
+    project: "Border Ops Radar",
+    approver: "dd.faisal",
     status: "auto_approved",
     values: { uptime: 95, tickets: 21, trend: "Flat" },
-  },
-  "Case Management System": {
-    status: "approved",
-    values: { uptime: 97.9, tickets: 11, trend: "Flat" },
   },
 };
 
@@ -144,7 +154,11 @@ function fieldIdsByName<N extends string>(
  * a source to copy. Written with its final statuses directly, since the normal flow refuses
  * submissions after a deadline.
  */
-async function seedPreviousRequest(actor: Actor, group: GroupWithMembers) {
+async function seedPreviousRequest(
+  actor: Actor,
+  group: GroupWithMembers,
+  personIdOf: (handle: string) => string,
+) {
   if ((await listRequests()).some((r) => r.name === PREVIOUS_REQUEST)) return;
   const template = (await listTemplates()).find((t) => t.name === "Metrics");
   const ids =
@@ -174,25 +188,27 @@ async function seedPreviousRequest(actor: Actor, group: GroupWithMembers) {
     .update(collationRequests)
     .set({ createdAt: new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000) })
     .where(eq(collationRequests.id, request.id));
-  for (const worksheet of await listTracking(request.id)) {
-    const outcome = PREVIOUS_OUTCOMES[worksheet.project];
-    if (!outcome) continue;
-    const decided = outcome.status !== "not_submitted";
+  const worksheets = await listTracking(request.id);
+  for (const [handle, outcome] of Object.entries(PREVIOUS_OUTCOMES)) {
+    const worksheet = worksheets.find(
+      (w) => w.officerPersonId === personIdOf(handle),
+    );
+    if (!worksheet) continue;
     await getDb()
       .update(submissions)
       .set({
+        project: outcome.project,
+        approverPersonId: personIdOf(outcome.approver),
         status: outcome.status,
-        values: outcome.values
-          ? {
-              [ids["Uptime %"]]: outcome.values.uptime,
-              [ids["Open tickets"]]: outcome.values.tickets,
-              [ids["Trend"]]: outcome.values.trend,
-            }
-          : {},
+        values: {
+          [ids["Uptime %"]]: outcome.values.uptime,
+          [ids["Open tickets"]]: outcome.values.tickets,
+          [ids["Trend"]]: outcome.values.trend,
+        },
         statusChangedAt: now,
-        firstSubmittedAt: decided ? now : null,
-        lastSubmittedAt: decided ? now : null,
-        decidedAt: decided ? now : null,
+        firstSubmittedAt: now,
+        lastSubmittedAt: now,
+        decidedAt: now,
       })
       .where(eq(submissions.id, worksheet.id));
   }
@@ -247,24 +263,20 @@ async function main() {
   }
   const p = (u: string) => ids.get(u)!.personId;
 
-  // 2.1 — a request goes to one group, and in a group each project has one officer and
-  // one approver. "Project Reporting" holds every demo project, so a request to all of it can
-  // pre-fill from the previous one or from docs/sample-data/template-import.csv.
-  const groups: {
-    name: string;
-    description: string;
-    members: [handle: string, project: string, approver: string][];
-  }[] = [
+  // 2.1 — a request goes to one group of officers (PMCs), each of whom gets one worksheet and
+  // picks its project and Approving Officer themselves (3.4). "Project Reporting" holds every demo
+  // officer, so a request to all of it can pre-fill from the previous one or from
+  // docs/sample-data/template-import.csv.
+  const groups: { name: string; description: string; members: string[] }[] = [
     {
       name: "Project Reporting",
-      description: "Every project reported to the PMG dashboard",
+      description: "Every PMC who reports to the PMG dashboard",
       members: [
-        ["sarah.tan", "HR Portal 2", "director.chen"],
-        ["aisha.rahman", "HR Portal 3", "director.chen"],
-        ["rahim.osman", "Payroll Modernisation", "director.chen"],
-        ["bryan.koh", "NGVTSS / VTSS 2.0", "director.chen"],
-        ["nicole.chua", "Border Ops Radar", "dd.faisal"],
-        ["sarah.tan", "Case Management System", "director.chen"],
+        "sarah.tan",
+        "aisha.rahman",
+        "rahim.osman",
+        "bryan.koh",
+        "nicole.chua",
       ],
     },
   ];
@@ -273,10 +285,8 @@ async function main() {
     const created = await createGroup(actor, {
       name: g.name,
       description: g.description,
-      members: g.members.map(([handle, project, approver]) => ({
-        project,
+      members: g.members.map((handle) => ({
         person: { personId: p(handle) },
-        approver: { approverPersonId: p(approver) },
       })),
     });
     if (!created.ok)
@@ -321,7 +331,7 @@ async function main() {
     });
     templateIds.set("Metrics", id);
   }
-  await seedPreviousRequest(actor, reporting);
+  await seedPreviousRequest(actor, reporting, p);
   console.info(
     password
       ? "Seeded. Demo accounts use SEED_PASSWORD."

@@ -14,7 +14,7 @@ import { useServerAction } from "@/hooks/use-server-action";
 import { useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes-warning";
 import { dateFromDaysFromToday } from "@/lib/domain/deadline";
 import type { TemplateField } from "@/lib/domain/fields";
-import { onProjects } from "@/lib/domain/project";
+import { onOfficers } from "@/lib/domain/officer";
 import { worksheetRows } from "@/lib/domain/worksheet-rows";
 import { schemaProblems } from "@/lib/forms";
 import {
@@ -48,8 +48,8 @@ export type TemplateDraft = {
  * 2.1 / 2.2 / 2.3 / 2.7 / 2.10 — launching a request in two steps: the template and details, then
  * the recipients and pre-fill. A new template is saved only when the request launches, so both
  * steps stay mounted and nothing entered is lost moving between them. A request goes to one group
- * (2.1), and pre-filling from either source needs the selected recipients to be on exactly
- * the source's projects, or Launch stays disabled.
+ * (2.1), and pre-filling from either source needs the selected recipients to be exactly the
+ * source's officers (its PMC column), or Launch stays disabled.
  */
 export function LaunchForm({
   start,
@@ -114,12 +114,12 @@ export function LaunchForm({
     () => group?.members.filter((m) => memberIds.includes(m.id)) ?? [],
     [group, memberIds],
   );
-  /** Chooses a group and ticks the members on `projects` (none, when there is no source). */
-  const selectGroup = (target: GroupWithMembers, projects: string[] | null) => {
+  /** Chooses a group and ticks the members who are `officers` (none, when there is no source). */
+  const selectGroup = (target: GroupWithMembers, officers: string[] | null) => {
     form.setValue("groupId", target.id, { shouldValidate: true });
     form.setValue(
       "memberIds",
-      projects ? onProjects(target.members, projects).map((m) => m.id) : [],
+      officers ? onOfficers(target.members, officers).map((m) => m.id) : [],
       { shouldValidate: true },
     );
   };
@@ -229,6 +229,14 @@ export function LaunchForm({
               r.rows.length > 0 ? { fileName: r.fileName, rows: r.rows } : null,
             )
           }
+          prefillUpload={
+            // 2.7 — a new template reads its rows with "Import Excel" above; a saved or copied one
+            // takes a file of data here, once its columns are settled.
+            start !== "blank" && templateProblems.length === 0 ? (
+              <PrefillUpload fields={fields} onLoaded={prefill.setExcel} />
+            ) : null
+          }
+          prefillFileName={prefill.excel?.fileName ?? null}
           problems={stepOneProblems}
           onNext={() => setStep("prefill")}
         />
@@ -241,7 +249,7 @@ export function LaunchForm({
           memberIds={memberIds}
           onGroupChange={(id) => {
             const next = groups.find((g) => g.id === id);
-            if (next) selectGroup(next, prefill.projectsOf(prefill.choice));
+            if (next) selectGroup(next, prefill.officersOf(prefill.choice));
           }}
           onSelectedChange={(ids) =>
             form.setValue("memberIds", [...ids], { shouldValidate: true })
@@ -250,13 +258,13 @@ export function LaunchForm({
             setGroups((gs) =>
               [...gs, created].sort((a, b) => a.name.localeCompare(b.name)),
             );
-            // A group made for this request: everyone in it, or the source's projects.
-            const projects = prefill.projectsOf(prefill.choice);
+            // A group made for this request: everyone in it, or the source's officers.
+            const officers = prefill.officersOf(prefill.choice);
             form.setValue("groupId", created.id, { shouldValidate: true });
             form.setValue(
               "memberIds",
-              (projects
-                ? onProjects(created.members, projects)
+              (officers
+                ? onOfficers(created.members, officers)
                 : created.members
               ).map((m) => m.id),
               { shouldValidate: true },
@@ -266,11 +274,6 @@ export function LaunchForm({
           onChoose={prefill.choose}
           excelFileName={prefill.excel?.fileName ?? null}
           copySources={copySources}
-          upload={
-            stepOneProblems.length === 0 ? (
-              <PrefillUpload fields={fields} onLoaded={prefill.setExcel} />
-            ) : null
-          }
           rows={worksheetRows(prefill.rows, members)}
           problems={problems}
           onBack={() => setStep("template")}

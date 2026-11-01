@@ -29,8 +29,8 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 | ---------------------------- | -------------------------------------------------------------------------------- |
 | Template                     | Reusable field structure (name, type, required flag, dropdown values, order)     |
 | Collation request / exercise | A launched instance of a template with recipients and a deadline                 |
-| Submission / worksheet       | One Officer's worksheet for one project: a single set of values, one per template field. Each project has exactly one Officer and one Approving Officer |
-| Master Worksheet             | Consolidated view of all Approved and Auto-approved worksheets for a request, one line per project |
+| Submission / worksheet       | One Officer's (PMC's) worksheet in a request: a single set of values, one per template field, after a locked PMC column with the Officer's name. The Officer sets its project and Approving Officer before submitting |
+| Master Worksheet             | Consolidated view of all Approved and Auto-approved worksheets for a request, one line per Officer |
 | Group                        | Saved, reusable set of Officers for assigning requests                           |
 | PMG                          | The organisation across which product data is collated                           |
 
@@ -85,6 +85,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [ ] For a Dropdown field, add, edit, reorder and remove the selectable options.
 - [ ] Mark each field as required or optional.
 - [ ] Preview how each configured field will appear to the Officer.
+- [ ] Start every worksheet with a built-in PMC column before the template's fields: the Officer's name, filled in and locked. It isn't a template field and can't be removed.
 - [ ] Prevent saving when a Dropdown field has no selectable options.
 - [ ] Retain the configured input type and settings when the template is saved, duplicated or used to launch a request.
 - [ ] A File Upload field stores each file on the server's local disk or volume, up to about 10 MB per file.
@@ -154,9 +155,9 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [ ] Preselect the chosen template for the request.
 - [ ] Default the exercise name to the template name.
 - [ ] Allow the exercise name to be edited.
-- [ ] Send the request to one group: choose the group, then tick the members of it who receive the request. The request records the group, and each project in it has one Officer and one Approving Officer, so two recipients can't be on the same project. An Officer on two projects gets two worksheets.
+- [ ] Send the request to one group: choose the group, then tick the members of it who receive the request. The request records the group, and each recipient gets one worksheet. Each Officer chooses their worksheet's project and Approving Officer themselves (3.4).
 - [ ] Set the submission deadline as a calendar date that closes at 23:59 SGT, with "days from today" as an input shortcut.
-- [ ] Add more members of the request's own group after launch, before the deadline. New worksheets start as Draft with the same deadline. A project already in the request can't be added again.
+- [ ] Add more members of the request's own group after launch, before the deadline. New worksheets start as Draft with the same deadline. An Officer already in the request can't be added again.
 - [ ] Review the worksheet, request details and every assigned worksheet before launch.
 - [ ] Prevent launch when required request details or assignments are incomplete.
 - [ ] Launch the request and make it available to the assigned Officers.
@@ -169,8 +170,8 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 - [ ] Preview the worksheet from the Officer's perspective on the first step, always in view beneath the template's columns and beside the request name, description and submission deadline, without being able to enter or submit data.
 - [ ] See which fields are required or optional and any configured dropdown values.
-- [ ] On the second step, see every worksheet the launch would create as one row each: its project, Officer, Approving Officer, pre-fill status and starting values, one column per field. The table is paged and searchable.
-- [ ] With no pre-fill, show each recipient's blank worksheet. With a pre-fill source, show its values and flag a project with no recipient or a recipient the source lacks.
+- [ ] On the second step, see every worksheet the launch would create as one row each: its PMC (the Officer), pre-fill status and starting values, one column per field. The table is paged and searchable.
+- [ ] With no pre-fill, show each recipient's blank worksheet. With a pre-fill source, show its values and flag a source row for someone who isn't a recipient, or a recipient the source lacks.
 - [ ] Go back to the first step to edit any details without losing previously entered information.
 - [ ] Prevent launch when required request details or assignments are incomplete, and clearly identify what must be corrected.
 - [ ] Launch the collation request from the second step when all required information is complete, after a confirmation.
@@ -184,10 +185,9 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [ ] Select **+ New group** while creating or editing a collation request.
 - [ ] Enter a unique group name.
 - [ ] Add one or more Officers to the group.
-- [ ] Identify every person, including each Approving Officer, by a required email. Someone not yet in the people directory (the app's own people table) is created from the name and email given, and gets a people record straight away but no account until the super admin activates one (7.2).
-- [ ] Give each member a project and an Approving Officer, who can't be the member.
-- [ ] Allow a project to appear once in a group: each project has one Officer and one Approving Officer.
-- [ ] Allow bulk upload from a spreadsheet with the columns Name, Email, Department, Project, Approver and Approver Email, and report rows that break these rules, including a missing or invalid email.
+- [ ] Identify every person by a required email. Someone not yet in the people directory (the app's own people table) is created from the name and email given, and gets a people record straight away but no account until the super admin activates one (7.2).
+- [ ] List each Officer once in a group. A group holds no projects or Approving Officers: each Officer chooses those on their own worksheet (3.4).
+- [ ] Allow bulk upload from a spreadsheet with the columns Name, Email and Department, and report rows that break these rules, including a missing or invalid email or an Officer listed twice.
 - [ ] Prevent saving when the group name is blank or already exists.
 - [ ] Prevent saving when the group has no Officers.
 - [ ] Save the group and make it immediately available for selection in the current request.
@@ -206,15 +206,15 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 ## 2.5 Track submissions within a collation request
 
-> **As a PMO,** I want to view submission tracking within an individual collation request, so that I can review each project submission and follow up with the relevant Officer or Approving Officer.
+> **As a PMO,** I want to view submission tracking within an individual collation request, so that I can review each Officer's submission and follow up with the relevant Officer or Approving Officer.
 
 **Acceptance criteria**
 
 - [ ] Open the submission tracking view from an individual collation request.
-- [ ] View each project submission by Officer, project, department, Approving Officer, submission date and workflow status.
+- [ ] View each submission by Officer, project, department, Approving Officer, submission date and workflow status. The project and Approving Officer show as blank until the Officer sets them.
 - [ ] Filter submissions by workflow status.
 - [ ] Search for a submission by project or Officer.
-- [ ] Open a submission to see its worksheet, titled by the project with the officer and due date beneath, plus the Approving Officer, when it was last submitted and when it was approved.
+- [ ] Open a submission to see its worksheet, titled by the project (or the request, until the Officer names one) with the officer and due date beneath, plus the Approving Officer, when it was last submitted and when it was approved.
 
 ## 2.6 Generate fields from Excel column headers
 
@@ -224,7 +224,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 - [ ] Select **Import Excel** when creating a template, or when launching a request from blank.
 - [ ] Upload a supported Excel file.
-- [ ] Treat the first column as the project name. It is never a field.
+- [ ] Treat the first column as the PMC (each Officer's name). It is never a field.
 - [ ] Read the other Excel column headers and automatically create a corresponding field for each header.
 - [ ] Allow the PMO to rename or exclude detected fields before confirming the field structure.
 - [ ] Suggest an appropriate field type for each detected column based on the imported values (for example Text or Number).
@@ -240,24 +240,24 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 - [ ] Pre-fill belongs to the request, not the template. A template holds columns only.
 - [ ] When launching from blank, import the rows together with the headers, under the detected fields.
-- [ ] When launching with an existing or copied template, **Upload Excel** on the launch page. The headers must match the template's field names exactly (ignoring case and spacing), in any order.
-- [ ] The first column is the project and names the worksheet each row pre-fills.
+- [ ] When launching with an existing or copied template, **Upload Excel** on the first step of the launch page, once the template's columns are settled. The headers must match the template's field names exactly (ignoring case and spacing), in any order.
+- [ ] The first column is the PMC and names the Officer whose worksheet each row pre-fills.
 - [ ] Preserve blank cells as blank values rather than dropping the row.
 - [ ] Skip completely blank Excel rows.
-- [ ] Reject a file with any problem as a whole, listing every problem: no matching headers, a row with no project, a value that doesn't suit its field, or a project on more than one row.
+- [ ] Reject a file with any problem as a whole, listing every problem: no matching headers, a row with no PMC, a value that doesn't suit its field, or an Officer on more than one row.
 - [ ] Warn about headers that match no field and fields with no column, without rejecting the file.
-- [ ] Require the selected recipients to be on exactly the file's projects. A project is identified by its name, ignoring case and spacing, so users are told to keep names consistent. Otherwise warn that a group must be created first, and disable Preview and Launch.
+- [ ] Require the selected recipients to be exactly the file's Officers. An Officer is identified by their name, ignoring case and spacing, so two recipients with the same name can't be pre-filled. Otherwise warn that a group must be created first, and disable Preview and Launch.
 - [ ] Store nothing until the request launches. Cancelling or leaving the page discards the file.
 
 ## 2.8 View the combined request in a Master Worksheet
 
-> **As a PMO,** I want to view all approved worksheets in one combined sheet, one line per project, so that I can review the consolidated data across the collation request.
+> **As a PMO,** I want to view all approved worksheets in one combined sheet, one line per Officer, so that I can review the consolidated data across the collation request.
 
 **Acceptance criteria**
 
 - [ ] Open the Master Worksheet from a request.
 - [ ] Include only Approved or Auto-approved worksheets, one line each.
-- [ ] Show the project name, then the Officer, then all fields from the selected template.
+- [ ] Show the PMC (the Officer), then the project, then all fields from the selected template.
 - [ ] A File Upload cell shows the file name with a link.
 
 ## 2.9 Download the Master Worksheet
@@ -280,9 +280,9 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 - [ ] Choose **Pre-fill from** an earlier request when launching with a saved template or an edited copy of one, as an alternative to an Excel file. A copy offers the earlier requests on the template it was copied from, and its edits apply live. A template made from blank has none.
 - [ ] List the earlier requests that used that template.
-- [ ] Select that request's group and the members on its projects when it is chosen, if the group still exists.
-- [ ] Require the selected recipients to be on exactly the earlier request's projects. Otherwise warn that a group must be created first, and disable Preview and Launch.
-- [ ] Copy a project's approved values into its new worksheet, matching fields by name (ignoring case and spacing), as Excel headers are. Convert a value to the new field's type when it fits, and drop it when it doesn't. Do not copy File Upload fields, and drop a Dropdown value that is no longer an option.
+- [ ] Select that request's group and its Officers when it is chosen, if the group still exists.
+- [ ] Require the selected recipients to be exactly the earlier request's Officers. Otherwise warn that a group must be created first, and disable Preview and Launch.
+- [ ] Copy each Officer's approved values into their new worksheet, matching fields by name (ignoring case and spacing), as Excel headers are. Convert a value to the new field's type when it fits, and drop it when it doesn't. Do not copy File Upload fields, and drop a Dropdown value that is no longer an option.
 - [ ] Preview which worksheets will be pre-filled before launching.
 - [ ] Create the copied values as an ordinary Draft worksheet that the Officer can edit. Nothing is auto-approved.
 - [ ] Record the source request in the audit history.
@@ -296,7 +296,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [ ] Select **Edit** or **Delete** from a group's "⋯" menu on the Groups page.
 - [ ] Edit in the same dialog as creating a group, starting from the group's saved name and members.
 - [ ] Rename the group, keeping the group name unique.
-- [ ] Add, remove and change members, including each member's project and Approving Officer, under the rules in 2.3.
+- [ ] Add and remove members, under the rules in 2.3.
 - [ ] Save nothing when any rule is broken, and say which.
 - [ ] Do not change requests already launched. Their worksheets keep their own Officer, project and Approving Officer.
 - [ ] Delete only after a confirmation that says launched requests keep their worksheets but can no longer add officers from the group.
@@ -339,7 +339,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 **Acceptance criteria**
 
 - [ ] Open an assigned worksheet.
-- [ ] Enter one set of values for the project, one value for each template-defined field. A worksheet is a single record, so each measurement is its own field.
+- [ ] Enter one set of values, one value for each template-defined field, after the locked PMC column that shows my name. A worksheet is a single record, so each measurement is its own field.
 - [ ] Edit it in the worksheet grid: the template's fields as columns over one fixed row, with Excel-style column letters, Tab to move between cells, and pasting a row of cells copied from Excel. It is a thin layer on the shadcn Table, with no third-party grid library.
 - [ ] Validate required fields before submission.
 - [ ] Retain work as a draft before submission.
@@ -367,7 +367,8 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [ ] Prevent submission when required fields are incomplete.
 - [ ] Submit the worksheet as one submission.
 - [ ] Change the workflow status to Submitted.
-- [ ] Route the submission to the project's Approving Officer, as set by the group (its required Approver column, never the Officer). It is fixed for the request and the Officer cannot change it.
+- [ ] Enter the worksheet's project and choose its Approving Officer: anyone with an active account other than the Officer. Both are saved with the draft and required to submit.
+- [ ] Route the submission to the chosen Approving Officer. Once the worksheet is first submitted the Approving Officer is fixed, so a returned worksheet goes back to them.
 
 ## 3.5 Review Approving Officer remarks
 

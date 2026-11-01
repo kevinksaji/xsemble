@@ -289,7 +289,7 @@ describe("deadlines (2.1 — 23:59 SGT)", () => {
 describe("Excel import (2.6 / 2.7)", () => {
   const sheet = {
     headers: [
-      "Project",
+      "PMC",
       "Metric",
       "Q4 Value",
       "Trend",
@@ -298,18 +298,18 @@ describe("Excel import (2.6 / 2.7)", () => {
       "#REF!",
     ],
     rows: [
-      ["HR Portal 2", "Sample", 42, "Up", null, "x", null],
+      ["Sarah Tan", "Sample", 42, "Up", null, "x", null],
       [null, null, null, null, null, null, null],
-      ["Border Ops Radar", "Uptime", "99.5", "Down", null, null, null],
-      ["Payroll", "Latency", 12, "Up", null, null, null],
-      ["Unknown project", null, 3, "Up", null, null, null],
+      ["Nicole Chua", "Uptime", "99.5", "Down", null, null, null],
+      ["Rahim Osman", "Latency", 12, "Up", null, null, null],
+      ["Someone Else", null, 3, "Up", null, null, null],
     ],
   };
 
   it("detects columns in Excel order and flags blank, duplicate and unsupported headers", () => {
     const cols = detectColumns(sheet);
     expect(cols.map((c) => c.header)).toEqual([
-      "Project",
+      "PMC",
       "Metric",
       "Q4 Value",
       "Trend",
@@ -332,10 +332,10 @@ describe("Excel import (2.6 / 2.7)", () => {
     expect(suggestFieldType([new Date(), "2026-01-02"]).type).toBe("date");
   });
 
-  it("builds fields from the columns after the project column, and rows from them", () => {
+  it("builds fields from the columns after the PMC column, and rows from them", () => {
     const mappings: ColumnMapping[] = detectColumns(sheet).map((c) => ({
       index: c.index,
-      include: c.index <= 3, // the project column is offered but never becomes a field
+      include: c.index <= 3, // the PMC column is offered but never becomes a field
       name: c.header,
       type: c.suggestedType,
       required: false,
@@ -349,13 +349,13 @@ describe("Excel import (2.6 / 2.7)", () => {
     ]);
     expect([...plan.columns.keys()]).toEqual([1, 2, 3]);
 
-    // The first column names each row's project; blank rows are dropped, blank cells stay blank.
+    // The first column names each row's officer; blank rows are dropped, blank cells stay blank.
     const rows = extractPrefillRows(plan.fields, sheet, plan.columns);
-    expect(rows.map((r) => r.project)).toEqual([
-      "HR Portal 2",
-      "Border Ops Radar",
-      "Payroll",
-      "Unknown project",
+    expect(rows.map((r) => r.officer)).toEqual([
+      "Sarah Tan",
+      "Nicole Chua",
+      "Rahim Osman",
+      "Someone Else",
     ]);
     const [metric, value] = plan.fields;
     expect(rows[1].values[value.id]).toBe(99.5);
@@ -364,79 +364,54 @@ describe("Excel import (2.6 / 2.7)", () => {
 });
 
 describe("group upload (2.3)", () => {
-  const headers = [
-    "Name",
-    "Email",
-    "Department",
-    "Project",
-    "Approver",
-    "Approver Email",
-  ];
-  const chen = ["Director Chen", "chen@example.gov.sg"];
+  const headers = ["Name", "Email", "Department"];
 
-  it("reads the columns, with an approver and both emails for every project", () => {
+  it("reads the officers, each with an email", () => {
     const { members, errors } = parseGroupUpload(headers, [
-      ["Sarah Tan", "sarah@example.gov.sg", "HR", "HR Portal 2", ...chen],
-      ["Rahim Osman", "rahim@example.gov.sg", "HR", "Payroll", ...chen],
+      ["Sarah Tan", "sarah@example.gov.sg", "HR"],
+      ["Rahim Osman", "rahim@example.gov.sg", null],
     ]);
     expect(errors).toEqual([]);
-    expect(
-      members.map((m) => [
-        m.name,
-        m.email,
-        m.project,
-        m.approver,
-        m.approverEmail,
-      ]),
-    ).toEqual([
-      ["Sarah Tan", "sarah@example.gov.sg", "HR Portal 2", ...chen],
-      ["Rahim Osman", "rahim@example.gov.sg", "Payroll", ...chen],
+    expect(members.map((m) => [m.name, m.email, m.department])).toEqual([
+      ["Sarah Tan", "sarah@example.gov.sg", "HR"],
+      ["Rahim Osman", "rahim@example.gov.sg", null],
     ]);
-    expect(members[0]).toMatchObject({ department: "HR" });
   });
 
-  it("reports blank names, projects, approvers and emails, bad emails and self-approval", () => {
-    const e = "bryan@example.gov.sg";
+  it("reports blank names and emails, and bad emails", () => {
     const { members, errors } = parseGroupUpload(headers, [
-      ["", e, null, "X", ...chen],
-      ["Bryan Koh", e, null, "", ...chen],
-      ["Bryan Koh", e, null, "NGVTSS", "", ""],
-      ["Bryan Koh", "not-an-email", null, "NGVTSS", ...chen],
-      ["Bryan Koh", "", null, "NGVTSS", ...chen],
-      ["Bryan Koh", e, null, "NGVTSS", "Director Chen", ""],
-      ["Bryan Koh", e, null, "NGVTSS", "Bryan K.", " BRYAN@example.gov.sg"],
+      ["", "bryan@example.gov.sg", null],
+      ["Bryan Koh", "not-an-email", null],
+      ["Bryan Koh", "", null],
     ]);
     expect(members).toEqual([]);
     expect(errors).toEqual([
       "Row 2: Name is blank",
-      "Row 3: Project is blank for Bryan Koh",
-      "Row 4: Approver is blank for NGVTSS",
-      'Row 5: "not-an-email" is not a valid email',
-      "Row 6: Email is blank for Bryan Koh",
-      "Row 7: Email is blank for Director Chen",
-      "Row 8: Bryan Koh can't be their own approver for NGVTSS",
+      'Row 3: "not-an-email" is not a valid email',
+      "Row 4: Email is blank for Bryan Koh",
     ]);
   });
 
-  it("lets each project appear once, whoever the officer is", () => {
+  it("lists each officer once, by email", () => {
     const { members, errors } = parseGroupUpload(headers, [
-      ["Sarah Tan", "sarah@example.gov.sg", null, "HR Portal 2", ...chen],
-      ["Rahim Osman", "rahim@example.gov.sg", null, "  hr portal 2 ", ...chen],
+      ["Sarah Tan", "sarah@example.gov.sg", null],
+      ["S. Tan", " SARAH@example.gov.sg", null],
     ]);
     expect(members.map((m) => m.name)).toEqual(["Sarah Tan"]);
     expect(errors).toEqual([
-      "Row 3: hr portal 2 is already assigned (row 2). Each project has one officer",
+      "Row 3: S. Tan is already listed (row 2). Each officer is listed once",
     ]);
   });
 
-  it("requires the Name, Email, Project, Approver and Approver Email columns", () => {
+  it("requires the Name and Email columns, and reads PMC as the name", () => {
     expect(parseGroupUpload(["Person"], [["x"]]).errors).toEqual([
       'Missing a "Name" column',
       'Missing an "Email" column',
-      'Missing a "Project" column',
-      'Missing an "Approver" column',
-      'Missing an "Approver Email" column',
     ]);
+    expect(
+      parseGroupUpload(["PMC", "Email"], [["Sarah Tan", "s@example.gov.sg"]])
+        .members[0].name,
+    ).toBe("Sarah Tan");
   });
 });
 

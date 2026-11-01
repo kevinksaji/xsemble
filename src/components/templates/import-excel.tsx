@@ -38,12 +38,12 @@ import {
   nonBlankRows,
 } from "@/lib/domain/excel-import";
 import type { TemplateField } from "@/lib/domain/fields";
+import { PMC_COLUMN } from "@/lib/domain/officer";
 import {
   checkPrefillRows,
   extractPrefillRows,
   type PrefillRow,
 } from "@/lib/domain/prefill-rows";
-import { PROJECT_COLUMN } from "@/lib/domain/project";
 import { schemaProblems } from "@/lib/forms";
 import {
   importMappingSchema,
@@ -55,7 +55,7 @@ import { OptionsInput } from "./column-settings";
 
 export type ImportResult = {
   fields: TemplateField[];
-  /** The file's data rows by project; empty unless the import asked for them (`withRows`). */
+  /** The file's data rows by officer (PMC); empty unless the import asked for them (`withRows`). */
   rows: PrefillRow[];
   fileName: string;
 };
@@ -117,7 +117,7 @@ function ImportDialog({
       mappings: detected.map((c) => ({
         index: c.index,
         include:
-          c.index !== PROJECT_COLUMN &&
+          c.index !== PMC_COLUMN &&
           (c.issues.length === 0 ||
             (c.issues.includes("duplicate") && !c.issues.includes("blank"))),
         name: c.header,
@@ -129,7 +129,7 @@ function ImportDialog({
   });
   const mappings = useWatch({ control: form.control, name: "mappings" });
   const mappingProblems = schemaProblems(importMappingSchema, { mappings });
-  // 2.7 — the first column names each row's project, and a project takes one row. The rows
+  // 2.7 — the first column names each row's officer (PMC), and an officer takes one row. The rows
   // are only read once the columns are sound, and a file with bad rows is refused whole.
   const imported = useMemo(() => {
     if (mappingProblems.length > 0) return null;
@@ -145,9 +145,9 @@ function ImportDialog({
   }, [mappings, mappingProblems.length, sheet, withRows]);
   const problems = [...mappingProblems, ...(imported?.problems ?? [])];
 
-  // The project column is never a field, so it isn't listed. `mappings` still has an entry per
+  // The PMC column is never a field, so it isn't listed. `mappings` still has an entry per
   // sheet column, so `mappings[col.index]` belongs to `col`.
-  const fieldColumns = detected.filter((c) => c.index !== PROJECT_COLUMN);
+  const fieldColumns = detected.filter((c) => c.index !== PMC_COLUMN);
   const columns: DataTableColumn<DetectedColumn>[] = [
     {
       id: "include",
@@ -277,9 +277,9 @@ function ImportDialog({
         <DialogHeader>
           <DialogTitle>Import from {sheet.fileName}</DialogTitle>
           <DialogDescription>
-            The first column is the project, not a field. Every other header
-            becomes a field, in the same order as the file. Rename or exclude
-            columns, and check the suggested types.
+            The first column is the PMC (each officer&apos;s name), not a field.
+            Every other header becomes a field, in the same order as the file.
+            Rename or exclude columns, and check the suggested types.
             {withRows &&
               ` The ${rowCount} data row${rowCount === 1 ? "" : "s"} will pre-fill the request.`}
           </DialogDescription>

@@ -16,7 +16,7 @@ export default async function MyRequestsPage() {
     <>
       <PageHeader
         title="Worksheets"
-        description="Worksheets assigned to you, one per project."
+        description="Worksheets assigned to you, one per request."
       />
       <StatGrid>
         <StatCard

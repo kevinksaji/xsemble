@@ -1,4 +1,5 @@
 import type { TemplateField } from "@/lib/domain/fields";
+import { PMC_HEADER } from "@/lib/domain/officer";
 import {
   type CellValue,
   isFileRef,
@@ -7,15 +8,16 @@ import {
 
 import type { XlsxCell, XlsxColumn } from "./spreadsheet";
 
-/** One Master Worksheet line: an approved worksheet's project, officer and values. */
+/** One Master Worksheet line: an approved worksheet's officer, project and values. */
 export type MasterRowInput = {
-  project: string;
   officerName: string;
+  /** Null for a draft auto-approved at the deadline before its officer named the project. */
+  project: string | null;
   values: WorksheetValues;
 };
 
 /**
- * 2.8 — Master Worksheet columns are Project, then Officer, then the template fields
+ * 2.8 — Master Worksheet columns are the PMC (officer), then Project, then the template fields
  * in template order. File Upload cells export the filename with a link.
  */
 export function buildMasterSheet(
@@ -25,8 +27,8 @@ export function buildMasterSheet(
 ): { columns: XlsxColumn[]; rows: XlsxCell[][] } {
   const base = appUrl.replace(/\/$/, "");
   const columns: XlsxColumn[] = [
+    { header: PMC_HEADER, width: 22 },
     { header: "Project", width: 28 },
-    { header: "Officer", width: 22 },
     ...fields.map((f) => ({ header: f.name })),
   ];
   const cell = (
@@ -45,8 +47,8 @@ export function buildMasterSheet(
   return {
     columns,
     rows: rows.map((r) => [
-      r.project,
       r.officerName,
+      r.project,
       ...fields.map((f) => cell(f, r.values[f.id])),
     ]),
   };

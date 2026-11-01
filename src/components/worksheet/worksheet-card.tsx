@@ -16,9 +16,12 @@ import { WorksheetGrid } from "./worksheet-grid";
 export function WorksheetCard({
   fields,
   values,
+  officerName,
   description,
 }: {
   fields: TemplateField[];
+  /** The PMC, shown in the grid's first column. */
+  officerName: string;
   values: WorksheetValues;
   description?: ReactNode;
 }) {
@@ -29,7 +32,11 @@ export function WorksheetCard({
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
       <CardContent>
-        <WorksheetGrid fields={fields} values={values} />
+        <WorksheetGrid
+          fields={fields}
+          values={values}
+          officer={{ name: officerName }}
+        />
       </CardContent>
     </Card>
   );

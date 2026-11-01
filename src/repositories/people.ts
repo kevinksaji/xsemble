@@ -1,8 +1,8 @@
 import "server-only";
 
-import { asc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, ne, or, sql } from "drizzle-orm";
 
-import { people } from "@/db/schema";
+import { people, users } from "@/db/schema";
 import { getDb, type Tx } from "@/lib/db";
 
 export type PersonSummary = {
@@ -29,6 +29,38 @@ export async function searchPeople(
       q.trim()
         ? or(ilike(people.name, term), ilike(people.email, term))
         : undefined,
+    )
+    .orderBy(asc(sql`lower(${people.name})`))
+    .limit(limit);
+}
+
+/**
+ * 3.4 — who an officer can choose as their Approving Officer: anyone with an active account (an AO
+ * reviews in the app), other than the officer themselves.
+ */
+export async function searchApprovers(
+  q: string,
+  exceptPersonId: string,
+  limit = 15,
+): Promise<PersonSummary[]> {
+  const term = `%${q.trim()}%`;
+  return getDb()
+    .select({
+      id: people.id,
+      name: people.name,
+      email: people.email,
+      department: people.department,
+    })
+    .from(people)
+    .innerJoin(users, eq(users.personId, people.id))
+    .where(
+      and(
+        eq(users.status, "active"),
+        ne(people.id, exceptPersonId),
+        q.trim()
+          ? or(ilike(people.name, term), ilike(people.email, term))
+          : undefined,
+      ),
     )
     .orderBy(asc(sql`lower(${people.name})`))
     .limit(limit);

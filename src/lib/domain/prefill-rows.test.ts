@@ -26,25 +26,25 @@ const sheet = (headers: (string | null)[], rows: unknown[][]) =>
   }) as Parameters<typeof prefillFromSheet>[1];
 
 describe("pre-fill rows from a sheet (2.7)", () => {
-  it("reads the project from the first column and the data from matching headers", () => {
+  it("reads the officer (PMC) from the first column and the data from matching headers", () => {
     const r = prefillFromSheet(
       fields,
       sheet(
-        ["Project", "status", "Budget", "Due"],
+        ["PMC", "status", "Budget", "Due"],
         [
-          ["HR Portal 2", "open", "1,200", "3/11/2026"],
+          ["Sarah Tan", "open", "1,200", "3/11/2026"],
           [null, null, null, null],
-          ["Payroll", null, 50, null],
+          ["Bryan Koh", null, 50, null],
         ],
       ),
     );
     expect(r.problems).toEqual([]);
     expect(r.rows).toEqual([
       {
-        project: "HR Portal 2",
+        officer: "Sarah Tan",
         values: { b: "Open", a: 1200, c: "2026-11-03" },
       },
-      { project: "Payroll", values: { b: null, a: 50, c: null } },
+      { officer: "Bryan Koh", values: { b: null, a: 50, c: null } },
     ]);
     expect(r.notes).toEqual({ ignored: [], missing: [] });
   });
@@ -52,22 +52,22 @@ describe("pre-fill rows from a sheet (2.7)", () => {
   it("never treats the first column as a field, whatever its header", () => {
     const r = prefillFromSheet(
       fields,
-      sheet(["Budget", "Budget"], [["HR Portal 2", 5]]),
+      sheet(["Budget", "Budget"], [["Sarah Tan", 5]]),
     );
-    expect(r.rows).toEqual([{ project: "HR Portal 2", values: { a: 5 } }]);
+    expect(r.rows).toEqual([{ officer: "Sarah Tan", values: { a: 5 } }]);
     expect(r.notes.missing).toEqual(["Status", "Due"]);
   });
 
   it("refuses a file whose headers match no field, naming the headers to use", () => {
-    const r = prefillFromSheet(fields, sheet(["Project", "Foo"], [["A", 1]]));
+    const r = prefillFromSheet(fields, sheet(["PMC", "Foo"], [["A", 1]]));
     expect(r.rows).toEqual([]);
     expect(r.problems).toEqual([
-      "No column headers match this template's fields. After the project column, use these headers: Budget, Status, Due",
+      "No column headers match this template's fields. After the PMC column, use these headers: Budget, Status, Due",
     ]);
   });
 
   it("refuses an empty file", () => {
-    const r = prefillFromSheet(fields, sheet(["Project", "Budget"], []));
+    const r = prefillFromSheet(fields, sheet(["PMC", "Budget"], []));
     expect(r.problems).toEqual(["The file has no rows"]);
   });
 
@@ -75,7 +75,7 @@ describe("pre-fill rows from a sheet (2.7)", () => {
     const r = prefillFromSheet(
       fields,
       sheet(
-        ["Project", "Budget", "Status"],
+        ["PMC", "Budget", "Status"],
         [
           ["A", "abc", "Open"],
           ["B", 2, "Sideways"],
@@ -87,18 +87,18 @@ describe("pre-fill rows from a sheet (2.7)", () => {
     expect(r.problems).toEqual([
       "A: Budget must be a number",
       "B: Status must be one of: Open, Closed",
-      "Row 3 has no project",
-      '"A" is on more than one row. Each project takes one row',
+      "Row 3 has no PMC",
+      '"A" is on more than one row. Each officer takes one row',
     ]);
   });
 });
 
 describe("checking pre-fill rows the server was sent", () => {
-  it("accepts valid rows, one per project", () => {
+  it("accepts valid rows, one per officer", () => {
     expect(
       checkPrefillRows(fields, [
-        { project: "A", values: { a: 1 } },
-        { project: "b", values: {} },
+        { officer: "A", values: { a: 1 } },
+        { officer: "b", values: {} },
       ]),
     ).toEqual([]);
   });
@@ -107,7 +107,7 @@ describe("checking pre-fill rows the server was sent", () => {
     expect(
       checkPrefillRows(fields, [
         {
-          project: "A",
+          officer: "A",
           values: { a: { fileId: crypto.randomUUID(), name: "x" } },
         },
       ]),
@@ -123,6 +123,6 @@ describe("checking pre-fill rows the server was sent", () => {
       sheet(["P", "x", "y"], [["A", 1, 2]]),
       new Map([[2, "a"]]),
     );
-    expect(rows).toEqual([{ project: "A", values: { a: 2 } }]);
+    expect(rows).toEqual([{ officer: "A", values: { a: 2 } }]);
   });
 });

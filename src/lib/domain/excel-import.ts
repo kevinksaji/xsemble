@@ -6,7 +6,7 @@ import {
   newFieldId,
   type TemplateField,
 } from "./fields";
-import { PROJECT_COLUMN } from "./project";
+import { PMC_COLUMN } from "./officer";
 import { normalizeDateText } from "./worksheet";
 
 /** A normalised spreadsheet cell, independent of the reader (exceljs / csv-parse). */
@@ -141,13 +141,13 @@ export type ImportPlan = {
 
 /**
  * 2.6 — the included columns as template fields, in file order (validate with
- * `importMappingSchema`). The first column names each project, so it is never a field.
+ * `importMappingSchema`). The first column names each officer (PMC), so it is never a field.
  */
 export function buildFields(mappings: ColumnMapping[]): ImportPlan {
   const columns = new Map<number, string>();
   const fields: TemplateField[] = [];
   for (const m of [...mappings].sort((a, b) => a.index - b.index)) {
-    if (!m.include || m.index === PROJECT_COLUMN) continue;
+    if (!m.include || m.index === PMC_COLUMN) continue;
     const id = newFieldId();
     columns.set(m.index, id);
     fields.push({

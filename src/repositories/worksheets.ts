@@ -2,7 +2,12 @@ import "server-only";
 
 import { and, eq, inArray, sql } from "drizzle-orm";
 
-import { collationRequests, submissions, uploadedFiles } from "@/db/schema";
+import {
+  collationRequests,
+  submissions,
+  uploadedFiles,
+  users,
+} from "@/db/schema";
 import { getDb, type Tx } from "@/lib/db";
 import {
   OFFICER_EDITABLE,
@@ -21,6 +26,16 @@ import {
 import { type Actor, recordAudit } from "./audit";
 
 /** Officer writes to their own worksheet (3.2, 3.4, 3.6). */
+
+/**
+ * What the officer edits: the values, plus the project the worksheet is for and the Approving
+ * Officer it goes to (3.4), both theirs to choose.
+ */
+export type WorksheetDraft = {
+  values: WorksheetValues;
+  project: string | null;
+  approverPersonId: string | null;
+};
 
 type WriteFailure = {
   ok: false;
@@ -42,6 +57,8 @@ async function lockOfficerWorksheet(tx: Tx, id: string, personId: string) {
       deadlineAt: collationRequests.deadlineAt,
       requestName: collationRequests.name,
       project: submissions.project,
+      approverPersonId: submissions.approverPersonId,
+      firstSubmittedAt: submissions.firstSubmittedAt,
     })
     .from(submissions)
     .innerJoin(
@@ -95,11 +112,58 @@ async function fileRefsBelongTo(
   return found.length === ids.size;
 }
 
+/**
+ * 3.4 — the project and Approving Officer as they may be saved: the project trimmed (blank is
+ * none), and the approver an active account holder other than the officer. The approver is fixed
+ * once the worksheet is first submitted, so a returned worksheet goes back to the same AO.
+ */
+async function checkDetails(
+  tx: Tx,
+  row: { approverPersonId: string | null; firstSubmittedAt: Date | null },
+  officerPersonId: string,
+  draft: WorksheetDraft,
+): Promise<
+  | { ok: true; project: string | null; approverPersonId: string | null }
+  | WriteFailure
+> {
+  const project = draft.project?.trim() || null;
+  const approverPersonId = draft.approverPersonId;
+  if (approverPersonId === row.approverPersonId)
+    return { ok: true, project, approverPersonId };
+  if (row.firstSubmittedAt)
+    return {
+      ok: false,
+      reason:
+        "Your Approving Officer can't change once the worksheet has been submitted",
+      code: "invalid",
+    };
+  if (!approverPersonId) return { ok: true, project, approverPersonId };
+  if (approverPersonId === officerPersonId)
+    return {
+      ok: false,
+      reason: "You can't be your own Approving Officer",
+      code: "invalid",
+    };
+  const [account] = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(eq(users.personId, approverPersonId), eq(users.status, "active")),
+    );
+  if (!account)
+    return {
+      ok: false,
+      reason: "Choose an Approving Officer who has an active account",
+      code: "invalid",
+    };
+  return { ok: true, project, approverPersonId };
+}
+
 /** 3.2 autosave. `expectedRevision` stops a stale tab from overwriting newer work. */
 export async function saveWorksheetValues(
   id: string,
   personId: string,
-  values: WorksheetValues,
+  draft: WorksheetDraft,
   expectedRevision: number,
 ): Promise<{ ok: true; revision: number } | WriteFailure> {
   return getDb().transaction(async (tx) => {
@@ -107,7 +171,9 @@ export async function saveWorksheetValues(
     if (!locked.ok) return locked;
     if (locked.row.revision !== expectedRevision)
       return { ok: false, reason: STALE_REASON, code: "stale" };
-    const clean = pickFieldValues(values, locked.row.fields);
+    const details = await checkDetails(tx, locked.row, personId, draft);
+    if (!details.ok) return details;
+    const clean = pickFieldValues(draft.values, locked.row.fields);
     if (!(await fileRefsBelongTo(tx, id, clean)))
       return {
         ok: false,
@@ -116,7 +182,12 @@ export async function saveWorksheetValues(
       };
     const [updated] = await tx
       .update(submissions)
-      .set({ values: clean, revision: sql`${submissions.revision} + 1` })
+      .set({
+        values: clean,
+        project: details.project,
+        approverPersonId: details.approverPersonId,
+        revision: sql`${submissions.revision} + 1`,
+      })
       .where(eq(submissions.id, id))
       .returning({ revision: submissions.revision });
     return { ok: true, revision: updated.revision };
@@ -124,13 +195,14 @@ export async function saveWorksheetValues(
 }
 
 /**
- * 3.4 submit / 3.6 resubmit: required fields enforced, routed to the project's Approving Officer.
+ * 3.4 submit / 3.6 resubmit: required fields, the project and an Approving Officer enforced, and
+ * routed to the Approving Officer the officer chose.
  */
 export async function submitWorksheet(
   actor: Actor,
   id: string,
   personId: string,
-  values: WorksheetValues,
+  draft: WorksheetDraft,
   expectedRevision: number,
 ): Promise<
   | { ok: true; status: SubmissionStatus }
@@ -142,7 +214,16 @@ export async function submitWorksheet(
     const { row } = locked;
     if (row.revision !== expectedRevision)
       return { ok: false, reason: STALE_REASON, code: "stale" };
-    const clean = pickFieldValues(values, row.fields);
+    const details = await checkDetails(tx, row, personId, draft);
+    if (!details.ok) return details;
+    if (!details.project || !details.approverPersonId)
+      return {
+        ok: false,
+        reason:
+          "Enter your project and choose your Approving Officer before submitting",
+        code: "invalid",
+      };
+    const clean = pickFieldValues(draft.values, row.fields);
     if (!hasValues(clean, row.fields))
       return {
         ok: false,
@@ -163,6 +244,8 @@ export async function submitWorksheet(
       .update(submissions)
       .set({
         values: clean,
+        project: details.project,
+        approverPersonId: details.approverPersonId,
         status: t.next,
         revision: sql`${submissions.revision} + 1`,
         statusChangedAt: sql`now()`,
@@ -176,7 +259,7 @@ export async function submitWorksheet(
       action: resubmitted ? "submission.resubmit" : "submission.submit",
       entityType: "submission",
       entityId: id,
-      summary: `${resubmitted ? "Resubmitted" : "Submitted"} "${row.requestName}" · ${row.project}`,
+      summary: `${resubmitted ? "Resubmitted" : "Submitted"} "${row.requestName}" · ${details.project}`,
     });
     return { ok: true, status: t.next };
   });

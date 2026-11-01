@@ -18,9 +18,9 @@ export const cellValueSchema = z.union([
 export type CellValue = z.infer<typeof cellValueSchema>;
 
 /**
- * 3.2 — a worksheet is one project's single set of values: one entry per template field,
+ * 3.2 — a worksheet is one officer's single set of values: one entry per template field,
  * keyed by field id. (The template editor's pre-fill sheet has many rows; those are its own
- * `SheetRow`s, one per project.)
+ * `SheetRow`s, one per officer.)
  */
 export const worksheetValuesSchema = z.record(z.string(), cellValueSchema);
 export type WorksheetValues = z.infer<typeof worksheetValuesSchema>;

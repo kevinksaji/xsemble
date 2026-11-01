@@ -12,10 +12,12 @@ import { toast } from "sonner";
 
 import {
   saveWorksheetAction,
+  searchApproversAction,
   submitWorksheetAction,
 } from "@/actions/worksheets";
 import { ErrorSummary } from "@/components/common/error-summary";
 import { FactItem } from "@/components/common/key-value-item";
+import { PersonPicker } from "@/components/common/person-picker";
 import {
   TONE_SURFACE_CLASSES,
   TONE_TEXT_CLASSES,
@@ -31,6 +33,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { RemarksPanel } from "@/components/worksheet/remarks-panel";
 import { WorksheetGrid } from "@/components/worksheet/worksheet-grid";
@@ -50,19 +59,42 @@ type SaveState = "saved" | "dirty" | "saving" | "error";
 
 type ImportReport = WorksheetImport & { fileName: string };
 
+/** What the officer edits and autosaves: the values, plus their project and Approving Officer (3.4). */
+type Draft = {
+  values: WorksheetValues;
+  project: string;
+  approver: { id: string; name: string } | null;
+};
+
 const AUTOSAVE_MS = 1200;
+
+/** A draft as the save and submit actions take it. */
+const payload = (d: Draft) => ({
+  values: d.values,
+  project: d.project.trim() || null,
+  approverPersonId: d.approver?.id ?? null,
+});
 
 /** 3.2–3.6 — the officer's worksheet: autosaved draft, remarks, AO selection, submit / resubmit. */
 export function OfficerWorksheet({ view }: { view: WorksheetView }) {
   const s = view.submission;
   const editable = view.officerCanEdit;
-  const [values, setValues] = useState<WorksheetValues>(s.values);
+  const [draft, setDraft] = useState<Draft>({
+    values: s.values,
+    project: s.project ?? "",
+    approver:
+      s.approverPersonId && s.approverName
+        ? { id: s.approverPersonId, name: s.approverName }
+        : null,
+  });
+  // 3.4 — the AO is fixed once the worksheet has been submitted; a returned one goes back to them.
+  const approverLocked = s.lastSubmittedAt !== null;
   const [issues, setIssues] = useState<ValueIssue[]>([]);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [report, setReport] = useState<ImportReport | null>(null);
   const { pending: submitting, run } = useServerAction();
   const revision = useRef(s.revision);
-  const latest = useRef(values);
+  const latest = useRef(draft);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inflight = useRef<Promise<unknown> | null>(null);
 
@@ -76,7 +108,7 @@ export function OfficerWorksheet({ view }: { view: WorksheetView }) {
     setSaveState("saving");
     const saving = saveWorksheetAction({
       submissionId: s.id,
-      values: snapshot,
+      ...payload(snapshot),
       revision: revision.current,
     }).then((res) => {
       if (!res.ok) setSaveState("error");
@@ -92,17 +124,23 @@ export function OfficerWorksheet({ view }: { view: WorksheetView }) {
     return res;
   }, [s.id]);
 
-  const onValuesChange = (next: WorksheetValues) => {
-    setValues(next);
+  /** Applies an edit and autosaves it shortly after the last one. */
+  const change = (patch: Partial<Draft>) => {
+    const next = { ...latest.current, ...patch };
+    setDraft(next);
     latest.current = next;
     setSaveState("dirty");
-    setReport(null);
-    if (issues.length) setIssues([]);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(
       () => void persist().then((res) => !res.ok && toast.error(res.error)),
       AUTOSAVE_MS,
     );
+  };
+
+  const onValuesChange = (values: WorksheetValues) => {
+    change({ values });
+    setReport(null);
+    if (issues.length) setIssues([]);
   };
 
   // 6.1 — the imported values fill the worksheet as an ordinary draft, to review and edit.
@@ -127,7 +165,7 @@ export function OfficerWorksheet({ view }: { view: WorksheetView }) {
         }
         return submitWorksheetAction({
           submissionId: s.id,
-          values: latest.current,
+          ...payload(latest.current),
           revision: revision.current,
         });
       },
@@ -254,7 +292,8 @@ export function OfficerWorksheet({ view }: { view: WorksheetView }) {
             )}
             <WorksheetGrid
               fields={s.fields}
-              values={values}
+              values={draft.values}
+              officer={{ name: s.officerName }}
               onChange={editable ? onValuesChange : undefined}
               issues={issues}
               submissionId={editable ? s.id : undefined}
@@ -264,7 +303,55 @@ export function OfficerWorksheet({ view }: { view: WorksheetView }) {
       </div>
 
       <div className="flex flex-col gap-4">
-        <FactItem label="Approving Officer">{s.approverName}</FactItem>
+        {editable ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>Submission details</CardTitle>
+              <CardDescription>
+                Needed before you submit. Saved with your worksheet.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor="worksheet-project">Project</FieldLabel>
+                  <Input
+                    id="worksheet-project"
+                    value={draft.project}
+                    maxLength={300}
+                    placeholder="e.g. HR Portal 2"
+                    onChange={(e) => change({ project: e.target.value })}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel>Approving Officer</FieldLabel>
+                  <PersonPicker
+                    search={searchApproversAction}
+                    value={draft.approver}
+                    placeholder="Search by name or email"
+                    aria-label="Approving Officer"
+                    disabled={approverLocked}
+                    onPick={(p) =>
+                      change({ approver: { id: p.id, name: p.name } })
+                    }
+                  />
+                  <FieldDescription>
+                    {approverLocked
+                      ? "Fixed after your first submission, so your worksheet goes back to the same Approving Officer."
+                      : "Who reviews your worksheet. Fixed once you submit."}
+                  </FieldDescription>
+                </Field>
+              </FieldGroup>
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+            <FactItem label="Project">{s.project ?? "—"}</FactItem>
+            <FactItem label="Approving Officer">
+              {s.approverName ?? "—"}
+            </FactItem>
+          </>
+        )}
 
         <RemarksPanel
           submissionId={s.id}
