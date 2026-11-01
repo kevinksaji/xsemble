@@ -255,6 +255,10 @@ export function GroupDialog({
             </div>
             <PersonPicker
               search={searchPeopleAction}
+              // 2.3 — each officer is in a group once, so people already added aren't offered.
+              excludeIds={members.flatMap((m) =>
+                m.personId ? [m.personId] : [],
+              )}
               onPick={(p) =>
                 append(
                   draft({

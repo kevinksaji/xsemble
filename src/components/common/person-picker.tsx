@@ -75,6 +75,9 @@ export function PersonPicker({
   }, [query, open, search]);
 
   const items = results.filter((p) => !excludeIds.includes(p.id));
+  // Everyone who matched is excluded (e.g. already in the group): say so, rather than offering
+  // to create them again as a new person.
+  const allExcluded = results.length > 0 && items.length === 0;
   const typed = query.trim();
   const shown = value === undefined || open ? query : (value?.name ?? "");
 
@@ -109,7 +112,9 @@ export function PersonPicker({
       />
       <ComboboxContent>
         <ComboboxEmpty>
-          {onCreateNew && typed ? (
+          {allExcluded ? (
+            "Already added."
+          ) : onCreateNew && typed ? (
             <Button
               variant="ghost"
               size="sm"
