@@ -70,16 +70,22 @@ src/lib/          auth/, domain/, db, env helpers, spreadsheet + storage I/O
   Row actions go in a "⋯" `DropdownMenu`.
 - **Calling Server Actions from UI:** `useServerAction()` (`src/hooks/`) — never hand-roll
   `useTransition` + toast + `router.refresh()`.
-- **Forms:** shadcn `Field` components everywhere. Every client-side form uses React Hook Form +
-  `zodResolver` + `Controller` (`useFieldArray` for row lists), with its Zod schema in
-  `src/lib/schemas/` shared with the Server Action — one set of rules and messages. Schemas must
-  re-parse their own output (the form sends parsed values; the action parses again). Submit with
-  `form.handleSubmit(values => run(...))` and `onError: (f) => setServerErrors(form.setError, f)`
-  (`src/lib/forms.ts`). Small forms show `FieldError` inline; editors show
-  `ErrorSummary problems={errorMessages(formState.errors)}` plus `aria-invalid` on inputs; live
-  checklists use `schemaProblems(schema, values)`. Field rules for templates live once in
-  `fieldRuleIssues` (`src/lib/domain/fields.ts`). Server-action forms (sign-in, setup link,
-  password) use `useActionState`.
+- **Forms:** shadcn `Field` components everywhere. There are two kinds of form, chosen by what
+  the form does:
+  - **Interactive or dynamic forms** (row lists, live previews, state kept across steps, dialogs
+    whose values must survive a submit) use React Hook Form + `zodResolver` + `Controller`
+    (`useFieldArray` for row lists), with the Zod schema in `src/lib/schemas/` shared with the
+    Server Action — one set of rules and messages. Schemas must re-parse their own output (the form
+    sends parsed values; the action parses again). Submit with
+    `form.handleSubmit(values => run(...))` and `onError: (f) => setServerErrors(form.setError, f)`
+    (`src/lib/forms.ts`). Small forms show `FieldError` inline; editors show
+    `ErrorSummary problems={errorMessages(formState.errors)}` plus `aria-invalid` on inputs; live
+    checklists use `schemaProblems(schema, values)`. Field rules for templates live once in
+    `fieldRuleIssues` (`src/lib/domain/fields.ts`).
+  - **Simple forms the server decides** (sign-in, setup link, change password) use a native
+    `<form action>` with `useActionState`, no React Hook Form. The Server Action validates with Zod
+    and is the source of truth. Don't use `useActionState` for a form with row lists, live derived
+    state or nested data: it is not a form-state manager.
 - **Shared pieces** (reuse these; don't rebuild them): `ErrorSummary` for lists of problems,
   `ActionBar` for sticky page footers, `ConfirmDialog` for confirmations, `SearchInput` /
   `FilterSelect` for list filters, `DatePicker` for dates, `FileUploadButton` /

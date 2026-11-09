@@ -19,6 +19,9 @@ export const env = createEnv({
     // Bearer secret Vercel Cron sends to /api/cron/deadlines (also set it on any external pinger).
     CRON_SECRET: z.string().min(16).optional(),
     DEADLINE_SWEEP_INTERVAL_SECONDS: z.coerce.number().int().min(0).default(60),
+    LOG_LEVEL: z
+      .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
+      .default("info"),
   },
   client: {},
   experimental__runtimeEnv: {},

@@ -75,6 +75,32 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  {
+    // Repositories, pure domain rules and scripts also run outside Next.js: the seed, migrate and
+    // deadline-sweep scripts load them with plain Node, where Next-only modules crash on import.
+    files: ["src/repositories/**", "src/lib/domain/**", "scripts/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "next/navigation",
+                "next/headers",
+                "next/cache",
+                "@/lib/auth/dal",
+                "@/lib/define-action",
+                "@/lib/errors/server",
+              ],
+              message:
+                "Only loads inside Next.js, but this code also runs in plain Node scripts. Use @/lib/errors/app-error, catalog or result instead.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   eslintConfigPrettier,
 ]);
 

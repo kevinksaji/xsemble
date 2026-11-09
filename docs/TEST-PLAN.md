@@ -50,46 +50,18 @@ who is assigned to which worksheet.
 
 ### 0.4 Test files
 
-`docs/sample-data/template-import.csv` already exists. Save the others below anywhere (e.g. your
-Desktop) with the given file name.
+All test files are in [`docs/sample-data/`](sample-data/) (see its README). Browsers open them from
+there directly; nothing to create.
 
-**`group-upload.csv`** (2.3 bulk upload; rows 3 and 4 are deliberately bad):
-
-```csv
-Name,Email,Department
-Test Officer One,test.one@example.gov.sg,QA
-Bad Email Person,not-an-email,QA
-Test Officer One Again,TEST.ONE@example.gov.sg,QA
-Test Officer Two,test.two@example.gov.sg,QA
-```
-
-**`prefill-bad.csv`** (2.7 rejection; every row has a problem):
-
-```csv
-PMC,Uptime %,Open tickets,Trend
-Sarah Tan,abc,1,Up
-,99,1,Up
-Sarah Tan,98,2,Down
-```
-
-**`prefill-partial.csv`** (2.7 warnings; valid, but has an unknown column and no Trend column):
-
-```csv
-PMC,Uptime %,Open tickets,Colour
-Sarah Tan,99.1,5,Blue
-Aisha Rahman,98.7,2,Green
-```
-
-**`worksheet-import.csv`** (6.1 officer import; row 2 is invalid, row 4 is surplus):
-
-```csv
-Uptime %,Open tickets,Trend,Risk level
-abc,1,Up,Low
-99.5,4,Up,Medium
-97,9,Down,High
-```
-
-**`evidence.pdf`**: any small file (under 10 MB) to use as a File Upload.
+| File                   | Used in         |
+| ---------------------- | --------------- |
+| `template-import.csv`  | T-09, L-14–L-17 |
+| `group-upload.csv`     | G-05            |
+| `prefill-valid.csv`    | L-18            |
+| `prefill-bad.csv`      | L-19            |
+| `prefill-partial.csv`  | L-20            |
+| `worksheet-import.csv` | W-16            |
+| `evidence.pdf`         | W-17            |
 
 ---
 
@@ -181,11 +153,12 @@ abc,1,Up,Low
 
 ### L-D: Pre-fill from Excel with a saved template (2.7)
 
-| ID   | Steps                                                                                                                | Expected                                                                                                                                                                                                                                        |
-| ---- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| L-18 | **New Request → Use existing → Metrics**. Under **Pre-fill data (optional)** → **Upload Excel** → `prefill-bad.csv`. | "prefill-bad.csv can't be used" listing every problem: Uptime % not a number, Row 2 has no PMC, "Sarah Tan" on more than one row. Nothing is loaded.                                                                                            |
-| L-19 | **Upload Excel** → `prefill-partial.csv`.                                                                            | Accepted: "Read 2 rows". Warning: `Colour` skipped, no column for `Trend`.                                                                                                                                                                      |
-| L-20 | **Next**, _Project Reporting_.                                                                                       | Sarah and Aisha are ticked. Other members ticked by you produce "Not in prefill-partial.csv"; the pre-fill needs exactly Sarah and Aisha. Reload the page: the browser asks you to confirm leaving (in-app links don't ask). Nothing was saved. |
+| ID   | Steps                                                                                                                  | Expected                                                                                                                                                                                                                                        |
+| ---- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L-18 | **New Request → Use existing → Metrics**. Under **Pre-fill data (optional)** → **Upload Excel** → `prefill-valid.csv`. | Accepted: "Read 5 rows from prefill-valid.csv", no warnings. **Next**, _Project Reporting_: all five officers are ticked and the Worksheets table shows five **Pre-filled** rows (e.g. Bryan Koh: 96.5, 35, Down).                              |
+| L-19 | **New Request → Use existing → Metrics**. Under **Pre-fill data (optional)** → **Upload Excel** → `prefill-bad.csv`.   | "prefill-bad.csv can't be used" listing every problem: Uptime % not a number, Row 2 has no PMC, "Sarah Tan" on more than one row. Nothing is loaded.                                                                                            |
+| L-20 | **Upload Excel** → `prefill-partial.csv`.                                                                              | Accepted: "Read 2 rows". Warning: `Colour` skipped, no column for `Trend`.                                                                                                                                                                      |
+| L-21 | **Next**, _Project Reporting_.                                                                                         | Sarah and Aisha are ticked. Other members ticked by you produce "Not in prefill-partial.csv"; the pre-fill needs exactly Sarah and Aisha. Reload the page: the browser asks you to confirm leaving (in-app links don't ask). Nothing was saved. |
 
 ---
 
@@ -367,7 +340,7 @@ npm test         # tests only
 | 2.3 / 2.11 Groups                        | G-01 – G-08, X-03              |
 | 2.4 / 2.5 Cover page, tracking           | R-01 – R-06, M-05              |
 | 2.6 Fields from Excel headers            | T-09, L-14, L-17               |
-| 2.7 Pre-fill from Excel                  | L-14 – L-20                    |
+| 2.7 Pre-fill from Excel                  | L-14 – L-21                    |
 | 2.8 / 2.9 Master Worksheet, download     | M-01 – M-04, D-03              |
 | 2.10 Pre-fill from earlier request       | L-07, L-08                     |
 | 2.12 Delete a request                    | X-01, X-02, X-04               |
