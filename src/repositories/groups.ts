@@ -4,6 +4,8 @@ import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 
 import { groupMembers, groups, people } from "@/db/schema";
 import { type Db, getDb, type Tx } from "@/lib/db";
+import { AppError, isAppError } from "@/lib/errors/app-error";
+import { type ActionFailure, failure } from "@/lib/errors/result";
 
 import { type Actor, recordAudit } from "./audit";
 import { upsertPersonInTx } from "./people";
@@ -108,9 +110,6 @@ type PersonRef =
 
 export type NewGroupMember = { person: PersonRef };
 
-/** A rule the group's people break once they're resolved (the form can't know it up front). */
-class GroupRuleError extends Error {}
-
 async function resolvePerson(tx: Tx, ref: PersonRef): Promise<string> {
   return "personId" in ref ? ref.personId : upsertPersonInTx(tx, ref);
 }
@@ -121,11 +120,12 @@ type GroupInput = {
   members: NewGroupMember[];
 };
 
-type GroupResult = { ok: true; id: string } | { ok: false; reason: string };
+type GroupResult = { ok: true; id: string } | ActionFailure;
 
 /**
  * Resolves each member's person and writes them in order; returns how many were written. A new
- * person whose email is already a member's resolves to that same person, so it is refused here.
+ * person whose email is already a member's resolves to that same person: a rule the form can't
+ * know up front, so it aborts the transaction here.
  */
 async function insertMembers(
   tx: Tx,
@@ -134,12 +134,13 @@ async function insertMembers(
 ): Promise<number> {
   const seen = new Set<string>();
   let position = 0;
-  for (const m of members) {
+  for (const [index, m] of members.entries()) {
     const personId = await resolvePerson(tx, m.person);
     if (seen.has(personId))
-      throw new GroupRuleError(
-        `${"name" in m.person ? m.person.name : "A member"} is already in the group`,
-      );
+      throw new AppError("group_member_repeated", {
+        params: { name: "name" in m.person ? m.person.name : "A member" },
+        field: `members.${index}.name`,
+      });
     seen.add(personId);
     await tx.insert(groupMembers).values({
       groupId,
@@ -150,15 +151,15 @@ async function insertMembers(
   return position;
 }
 
-/** Runs a group write, turning a broken group rule into a refusal the form can show. */
+/** Runs a group write; a broken group rule rolls it back and comes back as its failure. */
 async function groupWrite(
   run: () => Promise<GroupResult>,
 ): Promise<GroupResult> {
   try {
     return await run();
-  } catch (e) {
-    if (e instanceof GroupRuleError) return { ok: false, reason: e.message };
-    throw e;
+  } catch (error) {
+    if (isAppError(error)) return error.failure;
+    throw error;
   }
 }
 
@@ -214,7 +215,7 @@ export function updateGroup(
         })
         .where(eq(groups.id, groupId))
         .returning({ id: groups.id });
-      if (!group) return { ok: false as const, reason: "Group not found" };
+      if (!group) return failure("not_found");
       await tx.delete(groupMembers).where(eq(groupMembers.groupId, groupId));
       const count = await insertMembers(tx, groupId, input.members);
       await recordAudit(tx, {
@@ -236,13 +237,13 @@ export function updateGroup(
 export async function deleteGroup(
   actor: Actor,
   groupId: string,
-): Promise<{ ok: true } | { ok: false; reason: string }> {
+): Promise<{ ok: true } | ActionFailure> {
   return getDb().transaction(async (tx) => {
     const [group] = await tx
       .delete(groups)
       .where(eq(groups.id, groupId))
       .returning({ name: groups.name });
-    if (!group) return { ok: false as const, reason: "Group not found" };
+    if (!group) return failure("not_found");
     await recordAudit(tx, {
       actor,
       action: "group.delete",

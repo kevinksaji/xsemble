@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
 
-import type { ActionResult } from "@/lib/action-result";
+import type { ActionFailure, ActionResult } from "@/lib/errors/result";
 
 type SuccessData<R> = R extends { ok: true; data: infer D } ? D : never;
 type Failure<R> = Extract<R, { ok: false }>;
@@ -18,6 +18,16 @@ type RunOptions<R> = {
   /** Re-fetch the page's Server Components after success (default true). */
   refresh?: boolean;
 };
+
+/**
+ * What the error toast says beneath the message: the whole-form problems that came with it
+ * (e.g. why a pre-fill file was refused), and the reference for an unexpected failure.
+ */
+function failureDetail(failure: ActionFailure): string | undefined {
+  const lines = [...(failure.fieldErrors?.[""] ?? [])];
+  if (failure.ref) lines.push(`Reference: ${failure.ref}`);
+  return lines.length > 0 ? lines.join(" ") : undefined;
+}
 
 /**
  * The one way UI calls a Server Action outside a form: runs it in a transition, toasts the
@@ -35,7 +45,7 @@ export function useServerAction() {
     start(async () => {
       const res = await action();
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(res.message, { description: failureDetail(res) });
         options.onError?.(res as Failure<R>);
         return;
       }

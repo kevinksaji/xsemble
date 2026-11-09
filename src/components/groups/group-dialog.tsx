@@ -134,7 +134,9 @@ export function GroupDialog({
   const save = form.handleSubmit((values) =>
     run(
       () =>
-        group ? updateGroupAction(group.id, values) : createGroupAction(values),
+        group
+          ? updateGroupAction({ ...values, groupId: group.id })
+          : createGroupAction(values),
       {
         refresh: false,
         success: (g) => `Group "${g.name}" ${editing ? "updated" : "created"}`,

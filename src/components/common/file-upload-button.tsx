@@ -6,8 +6,8 @@ import { type ComponentProps, type ReactNode, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useServerAction } from "@/hooks/use-server-action";
-import type { ActionResult } from "@/lib/action-result";
 import type { SheetData } from "@/lib/domain/excel-import";
+import type { ActionResult } from "@/lib/errors/result";
 
 export type UploadedSheet = SheetData & { fileName: string };
 

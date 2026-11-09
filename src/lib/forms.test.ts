@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
+import { errorMessage } from "./errors/catalog";
+import { failure } from "./errors/result";
 import { errorMessages, schemaProblems, setServerErrors } from "./forms";
 
 describe("errorMessages", () => {
@@ -51,28 +53,53 @@ describe("schemaProblems", () => {
 });
 
 describe("setServerErrors", () => {
-  it("puts field errors on their paths", () => {
+  it("puts field errors on their paths, joining a field's messages", () => {
     const setError = vi.fn();
-    setServerErrors(setError, {
-      ok: false,
-      error: "Group names must be unique",
-      fieldErrors: { name: "Taken", "members.0.project": "Needs a project" },
-    });
+    setServerErrors(
+      setError,
+      failure("group_name_taken", {
+        field: "name",
+        fieldErrors: {
+          "members.0.email": ["Enter a valid email.", "Use a work email."],
+        },
+      }),
+    );
     expect(setError.mock.calls).toEqual([
-      ["name", { type: "server", message: "Taken" }],
-      ["members.0.project", { type: "server", message: "Needs a project" }],
+      [
+        "members.0.email",
+        { type: "server", message: "Enter a valid email. Use a work email." },
+      ],
+      ["name", { type: "server", message: errorMessage("group_name_taken") }],
     ]);
   });
 
   it("falls back to a root error when no field is named", () => {
     const setError = vi.fn();
-    setServerErrors(setError, {
-      ok: false,
-      error: "Someone else saved first",
-      fieldErrors: { _: "Someone else saved first" },
-    });
+    setServerErrors(setError, failure("template_stale"));
     expect(setError.mock.calls).toEqual([
-      ["root.server", { type: "server", message: "Someone else saved first" }],
+      [
+        "root.server",
+        { type: "server", message: errorMessage("template_stale") },
+      ],
+    ]);
+  });
+
+  it("puts whole-form problems at the root, after the summary", () => {
+    const setError = vi.fn();
+    setServerErrors(
+      setError,
+      failure("prefill_rejected", {
+        params: { source: "budget.xlsx" },
+        fieldErrors: { "": ["Row 2 has no PMC.", "Row 3 has no PMC."] },
+      }),
+    );
+    expect(setError.mock.calls.map(([path, e]) => [path, e.message])).toEqual([
+      [
+        "root.server",
+        errorMessage("prefill_rejected", { source: "budget.xlsx" }),
+      ],
+      ["root.server1", "Row 2 has no PMC."],
+      ["root.server2", "Row 3 has no PMC."],
     ]);
   });
 });

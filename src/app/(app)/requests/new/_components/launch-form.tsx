@@ -167,7 +167,19 @@ export function LaunchForm({
 
   const launch = form.handleSubmit((values) => {
     const newTemplate = templateFormSchema.safeParse(templateForm.getValues());
-    if (designing && !newTemplate.success) return;
+    const chosen = designing
+      ? newTemplate.success
+        ? {
+            kind: "new" as const,
+            ...newTemplate.data,
+            basedOnTemplateId: draft?.basedOn?.id ?? null,
+          }
+        : null
+      : template
+        ? { kind: "existing" as const, templateId: template.id }
+        : null;
+    // Launch is disabled until the template is chosen or valid (`problems`); this is a backstop.
+    if (!chosen) return;
     run(
       () =>
         launchRequestAction({
@@ -176,14 +188,7 @@ export function LaunchForm({
           deadlineDate: values.deadlineDate,
           groupId: values.groupId,
           memberIds: members.map((m) => m.id),
-          template:
-            designing && newTemplate.success
-              ? {
-                  kind: "new",
-                  ...newTemplate.data,
-                  basedOnTemplateId: draft?.basedOn?.id ?? null,
-                }
-              : { kind: "existing", templateId: template?.id },
+          template: chosen,
           prefill: prefill.prefill,
         }),
       {

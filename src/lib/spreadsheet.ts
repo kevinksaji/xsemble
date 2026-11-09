@@ -3,14 +3,13 @@ import "server-only";
 import { parse } from "csv-parse/sync";
 import ExcelJS from "exceljs";
 
-import { type ActionResult, fail, ok } from "@/lib/action-result";
 import type { RawCell, SheetData } from "@/lib/domain/excel-import";
+import { AppError, isAppError } from "@/lib/errors/app-error";
+import { type ActionResult, failure, ok } from "@/lib/errors/result";
 
-const MAX_SPREADSHEET_BYTES = 10 * 1024 * 1024;
+const MAX_SPREADSHEET_MB = 10;
 const MAX_ROWS = 5_000;
 const MAX_COLUMNS = 100;
-
-class SpreadsheetError extends Error {}
 
 function normaliseExcelValue(value: ExcelJS.CellValue): RawCell {
   if (value === null || value === undefined) return null;
@@ -40,16 +39,14 @@ async function readXlsx(buffer: Buffer): Promise<SheetData> {
   const wb = new ExcelJS.Workbook();
   try {
     await wb.xlsx.load(buffer as unknown as Parameters<typeof wb.xlsx.load>[0]);
-  } catch {
-    throw new SpreadsheetError(
-      "This file couldn't be read as an Excel workbook (.xlsx).",
-    );
+  } catch (cause) {
+    throw new AppError("file_unreadable", { cause });
   }
   const ws =
     wb.worksheets.find((s) => s.state === "visible") ?? wb.worksheets[0];
-  if (!ws) throw new SpreadsheetError("The workbook has no worksheets.");
+  if (!ws) throw new AppError("sheet_empty");
   if (ws.rowCount > MAX_ROWS + 1)
-    throw new SpreadsheetError(`Import at most ${MAX_ROWS} rows at a time.`);
+    throw new AppError("sheet_too_many_rows", { params: { max: MAX_ROWS } });
   const width = Math.min(ws.columnCount, MAX_COLUMNS);
   const grid: RawCell[][] = [];
   for (let r = 1; r <= ws.rowCount; r++) {
@@ -72,11 +69,11 @@ function readCsv(buffer: Buffer): SheetData {
       skip_empty_lines: false,
       trim: false,
     });
-  } catch {
-    throw new SpreadsheetError("This file couldn't be read as CSV.");
+  } catch (cause) {
+    throw new AppError("file_unreadable", { cause });
   }
   if (records.length > MAX_ROWS + 1)
-    throw new SpreadsheetError(`Import at most ${MAX_ROWS} rows at a time.`);
+    throw new AppError("sheet_too_many_rows", { params: { max: MAX_ROWS } });
   const [headers = [], ...rows] = records.map((r) =>
     r.slice(0, MAX_COLUMNS).map((c) => (c === "" ? null : c)),
   );
@@ -86,31 +83,34 @@ function readCsv(buffer: Buffer): SheetData {
 /** Reads the first visible sheet of an .xlsx, or a .csv, into header + rows. */
 async function readSpreadsheet(file: File): Promise<SheetData> {
   const name = file.name.toLowerCase();
-  if (file.size > MAX_SPREADSHEET_BYTES)
-    throw new SpreadsheetError("The file is larger than 10 MB.");
+  if (file.size > MAX_SPREADSHEET_MB * 1024 * 1024)
+    throw new AppError("file_too_large", {
+      params: { maxMb: MAX_SPREADSHEET_MB },
+    });
   const buffer = Buffer.from(await file.arrayBuffer());
   if (name.endsWith(".xlsx")) return readXlsx(buffer);
   if (name.endsWith(".csv")) return readCsv(buffer);
-  throw new SpreadsheetError("Upload an Excel (.xlsx) or CSV (.csv) file.");
+  throw new AppError("file_type_unsupported");
 }
 
-/** Server Actions: reads the `file` entry of an upload form into a sheet, with friendly errors. */
+/**
+ * Server Actions: reads the `file` entry of an upload form into a sheet. A file that can't be
+ * used comes back as a failure saying why; a reader crash counts as an unreadable file.
+ */
 export async function readSheetUpload(
   formData: FormData,
   { requireHeaders = true }: { requireHeaders?: boolean } = {},
 ): Promise<ActionResult<SheetData & { fileName: string }>> {
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0)
-    return fail("Choose a file to upload");
+    return failure("file_required");
   try {
     const sheet = await readSpreadsheet(file);
     if (requireHeaders && sheet.headers.length === 0)
-      return fail("The first row should contain the column headers");
+      return failure("sheet_needs_headers");
     return ok({ ...sheet, fileName: file.name });
-  } catch (e) {
-    return fail(
-      e instanceof SpreadsheetError ? e.message : "The file couldn't be read",
-    );
+  } catch (error) {
+    return isAppError(error) ? error.failure : failure("file_unreadable");
   }
 }
 

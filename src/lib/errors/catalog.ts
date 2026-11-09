@@ -45,6 +45,30 @@ type Definition = {
   message: string | ((params: never) => string);
 };
 
+const ONE_TO_NINE = [
+  "One",
+  "Two",
+  "Three",
+  "Four",
+  "Five",
+  "Six",
+  "Seven",
+  "Eight",
+  "Nine",
+];
+
+/** SGDS: spell out one to nine, use numerals from 10. Capitalised, for the start of a sentence. */
+function countAtStart(n: number): string {
+  return ONE_TO_NINE[n - 1] ?? n.toLocaleString("en-SG");
+}
+
+/** "Sarah Tan", "Sarah Tan and Bryan Koh", "Sarah Tan, Bryan Koh and Aisha Rahman". */
+function nameList(names: string[]): string {
+  return names.length <= 1
+    ? (names[0] ?? "")
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
 /**
  * Every error code and its message. Domain codes are added here, never written inline.
  *
@@ -54,9 +78,11 @@ type Definition = {
  * - Plain, non-technical language: no internal names, markup or system detail.
  * - Full sentences in sentence case, each ending in a full stop.
  * - No contractions ("do not", never "don't") and no "please". UK spelling, with -ise.
+ * - "Must" only for legal obligations; "need to" for steps the user has to take.
  * The mechanical rules are enforced by `errors.test.ts`.
  */
 export const ERRORS = {
+  // ─── General ──────────────────────────────────────────────────────────────────
   invalid_input: {
     kind: "invalid_input",
     message: "Some of the details are not valid. Check them and try again.",
@@ -88,6 +114,253 @@ export const ERRORS = {
     message:
       "Something went wrong on our side. Try again, and if it keeps happening, contact support with the reference shown.",
   },
+
+  // ─── Files and spreadsheets ───────────────────────────────────────────────────
+  file_required: { kind: "invalid_input", message: "Choose a file to upload." },
+  file_too_large: {
+    kind: "invalid_input",
+    message: ({ maxMb }: { maxMb: number }) =>
+      `The file is too large. Upload a file under ${maxMb} MB.`,
+  },
+  file_type_unsupported: {
+    kind: "invalid_input",
+    message:
+      "This type of file cannot be read. Upload an Excel (.xlsx) or CSV (.csv) file.",
+  },
+  file_unreadable: {
+    kind: "invalid_input",
+    message:
+      "This file could not be read. Check that it opens in Excel, then upload it again.",
+  },
+  sheet_empty: {
+    kind: "invalid_input",
+    message:
+      "The workbook has no worksheets. Upload a file with at least one sheet.",
+  },
+  sheet_too_many_rows: {
+    kind: "invalid_input",
+    message: ({ max }: { max: number }) =>
+      `The file has too many rows. Upload at most ${max.toLocaleString("en-SG")} rows at a time.`,
+  },
+  sheet_needs_headers: {
+    kind: "invalid_input",
+    message: "The first row needs to contain the column headers.",
+  },
+  upload_missing: {
+    kind: "invalid_input",
+    message: "The upload could not be found. Upload the file again.",
+  },
+  upload_failed: {
+    kind: "unexpected",
+    message: "The file could not be uploaded. Try again.",
+  },
+  file_missing: {
+    kind: "not_found",
+    message:
+      "This file is no longer in storage. Ask the officer to upload it again.",
+  },
+  worksheet_not_editable: {
+    kind: "precondition_failed",
+    message: "This worksheet can no longer be changed.",
+  },
+
+  // ─── Accounts (7.2) ───────────────────────────────────────────────────────────
+  account_exists: {
+    kind: "conflict",
+    message: "This person already has an account.",
+  },
+  email_in_directory: {
+    kind: "conflict",
+    message:
+      "Someone in the directory already has this email. Activate their account instead.",
+  },
+  account_disabled: {
+    kind: "precondition_failed",
+    message:
+      "This account is disabled. Enable it before you send a reset link.",
+  },
+  super_admin_reset_on_server: {
+    kind: "precondition_failed",
+    message:
+      "The super admin's password can only be reset on the server. Ask your system administrator.",
+  },
+  super_admin_cannot_disable: {
+    kind: "precondition_failed",
+    message: "The super admin account cannot be disabled.",
+  },
+  super_admin_not_pmo: {
+    kind: "precondition_failed",
+    message:
+      "The super admin cannot be given the PMO role. Create a separate account for PMO work.",
+  },
+
+  // ─── Groups (2.3, 2.11) ───────────────────────────────────────────────────────
+  group_name_taken: {
+    kind: "conflict",
+    message: "A group with this name already exists. Choose a different name.",
+  },
+  group_member_repeated: {
+    kind: "invalid_input",
+    message: ({ name }: { name: string }) =>
+      `${name} is in the group more than once. Remove the repeated entry.`,
+  },
+  group_deleted: {
+    kind: "not_found",
+    message: "This group has been deleted. Choose another group.",
+  },
+
+  // ─── Templates (Epic 1) ───────────────────────────────────────────────────────
+  template_name_taken: {
+    kind: "conflict",
+    message:
+      "A template with this name already exists. Choose a different name.",
+  },
+  template_stale: {
+    kind: "conflict",
+    message:
+      "Someone else saved this template while you were editing. Reload to see their changes.",
+  },
+  template_deleted: {
+    kind: "not_found",
+    message: "This template has been deleted. Choose another template.",
+  },
+  source_template_deleted: {
+    kind: "not_found",
+    message:
+      "The template you copied from has been deleted. Start again from another template.",
+  },
+
+  // ─── Launching requests (2.1, 2.7, 2.10) ──────────────────────────────────────
+  recipients_required: {
+    kind: "invalid_input",
+    message: "Select at least one recipient.",
+  },
+  recipients_not_in_group: {
+    kind: "invalid_input",
+    message:
+      "Some selected recipients are not in this group. Choose the group again and tick its members.",
+  },
+  prefill_rejected: {
+    kind: "invalid_input",
+    message: ({ source }: { source: string }) =>
+      `The pre-fill data from ${source} cannot be used. Fix the problems listed, then try again.`,
+  },
+  prefill_source_unavailable: {
+    kind: "not_found",
+    message:
+      "That earlier request cannot pre-fill this template. Choose another request.",
+  },
+  officers_after_deadline: {
+    kind: "precondition_failed",
+    message: "The deadline has passed, so officers can no longer be added.",
+  },
+  request_group_deleted: {
+    kind: "precondition_failed",
+    message: "This request's group has been deleted, so no one can be added.",
+  },
+  already_in_request: {
+    kind: "conflict",
+    message: ({ names }: { names: string[] }) =>
+      names.length === 1
+        ? `${names[0]} already has a worksheet in this request.`
+        : `${nameList(names)} already have worksheets in this request.`,
+  },
+
+  // ─── Worksheets (Epic 3) ──────────────────────────────────────────────────────
+  worksheet_deadline_passed: {
+    kind: "precondition_failed",
+    message: "The deadline has passed, so this worksheet is locked.",
+  },
+  worksheet_with_approver: {
+    kind: "precondition_failed",
+    message:
+      "This worksheet is with your Approving Officer, so it cannot be edited now.",
+  },
+  worksheet_stale: {
+    kind: "conflict",
+    message:
+      "This worksheet changed in another tab or window. Reload to continue.",
+  },
+  approver_fixed: {
+    kind: "precondition_failed",
+    message:
+      "Your Approving Officer cannot change after the worksheet has been submitted.",
+  },
+  approver_is_self: {
+    kind: "invalid_input",
+    message: "You cannot be your own Approving Officer. Choose someone else.",
+  },
+  approver_inactive: {
+    kind: "invalid_input",
+    message:
+      "This person does not have an active account. Choose another Approving Officer.",
+  },
+  file_not_from_worksheet: {
+    kind: "invalid_input",
+    message:
+      "A file in this worksheet was uploaded somewhere else. Remove it and upload it again.",
+  },
+  submission_details_missing: {
+    kind: "invalid_input",
+    message:
+      "Enter your project and choose your Approving Officer before you submit.",
+  },
+  project_required: { kind: "invalid_input", message: "Enter your project." },
+  approver_required: {
+    kind: "invalid_input",
+    message: "Choose your Approving Officer.",
+  },
+  worksheet_empty: {
+    kind: "invalid_input",
+    message: "The worksheet is empty. Fill it in before you submit.",
+  },
+  worksheet_has_issues: {
+    kind: "invalid_input",
+    message: ({ count }: { count: number }) =>
+      count === 1
+        ? "One cell needs fixing before you can submit. It is highlighted in the worksheet."
+        : `${countAtStart(count)} cells need fixing before you can submit. They are highlighted in the worksheet.`,
+  },
+  status_changed: {
+    kind: "precondition_failed",
+    message:
+      "This worksheet's status has changed. Reload to see where it is now.",
+  },
+
+  // ─── Review (Epic 4) ──────────────────────────────────────────────────────────
+  submission_auto_approved: {
+    kind: "precondition_failed",
+    message:
+      "The deadline has passed, so this submission has been auto-approved.",
+  },
+  return_needs_remark: {
+    kind: "invalid_input",
+    message: "Add a remark that explains what needs to change.",
+  },
+
+  // ─── Remarks (3.3, 4.3) ───────────────────────────────────────────────────────
+  remarks_not_participant: {
+    kind: "forbidden",
+    message: "Only the officer and their Approving Officer can add remarks.",
+  },
+  remarks_closed: {
+    kind: "precondition_failed",
+    message: "The deadline has passed, so remarks are closed.",
+  },
+  remarks_officer_turn: {
+    kind: "precondition_failed",
+    message:
+      "You can add remarks only while the worksheet is a draft or has been returned.",
+  },
+  remarks_approver_turn: {
+    kind: "precondition_failed",
+    message:
+      "You can add remarks only while the worksheet is waiting for your review.",
+  },
+  remark_locked: {
+    kind: "precondition_failed",
+    message: "This remark can no longer be changed.",
+  },
 } as const satisfies Record<string, Definition>;
 
 export type ErrorCode = keyof typeof ERRORS;
@@ -101,6 +374,8 @@ export type ErrorParams<C extends ErrorCode> =
 type ErrorOptions = {
   /** Field path ("members.0.email") → every message for that field. */
   fieldErrors?: Record<string, string[]>;
+  /** Also show the code's own message on this field (e.g. "name" for a taken name). */
+  field?: string;
   cause?: unknown;
 };
 

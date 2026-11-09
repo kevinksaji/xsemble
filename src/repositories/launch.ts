@@ -26,6 +26,8 @@ import {
   pickFieldValues,
   type WorksheetValues,
 } from "@/lib/domain/worksheet";
+import { AppError, isAppError } from "@/lib/errors/app-error";
+import { type ActionFailure, failure } from "@/lib/errors/result";
 
 import { type Actor, recordAudit } from "./audit";
 import { listGroupMembers } from "./groups";
@@ -39,13 +41,12 @@ import { createTemplateInTx, templateNameTaken } from "./templates";
 
 type Assignment = { personId: string; name: string };
 
-type Failure = { ok: false; reason: string };
-const fail = (reason: string): Failure => ({ ok: false, reason });
-
-/** Thrown inside a transaction to undo it (a returned failure would commit what came before). */
-class Refusal extends Error {}
-const refuse = (failure: Failure): never => {
-  throw new Refusal(failure.reason);
+/**
+ * Inside the launch transaction a refusal is thrown, not returned: a returned failure would
+ * commit what came before it (a new template, say). `launchRequest` turns it back into a result.
+ */
+const refuse = (refused: ActionFailure): never => {
+  throw new AppError(refused);
 };
 
 /**
@@ -57,12 +58,13 @@ async function resolveAssignments(
   exec: Db | Tx,
   groupId: string,
   memberIds: string[],
-): Promise<{ ok: true; assignments: Assignment[] } | Failure> {
+): Promise<{ ok: true; assignments: Assignment[] } | ActionFailure> {
   const ids = [...new Set(memberIds)];
-  if (ids.length === 0) return fail("Select at least one recipient");
+  if (ids.length === 0)
+    return failure("recipients_required", { field: "memberIds" });
   const members = await listGroupMembers(exec, groupId, ids);
   if (members.length !== ids.length)
-    return fail("Some selected recipients aren't in this group");
+    return failure("recipients_not_in_group", { field: "memberIds" });
   return {
     ok: true,
     assignments: members.map((m) => ({ personId: m.personId, name: m.name })),
@@ -121,9 +123,13 @@ function loadExcelSource(
   fileName: string,
   rows: PrefillRow[],
   fields: TemplateField[],
-): { ok: true; source: PrefillSource } | Failure {
+): { ok: true; source: PrefillSource } | ActionFailure {
   const problems = checkPrefillRows(fields, rows);
-  if (problems.length > 0) return fail(`${fileName}: ${problems.join("; ")}`);
+  if (problems.length > 0)
+    return failure("prefill_rejected", {
+      params: { source: fileName },
+      fieldErrors: { "": problems },
+    });
   const byName = new Map(
     rows.map((r) => [nameKey(r.officer), pickFieldValues(r.values, fields)]),
   );
@@ -268,25 +274,25 @@ async function resolveTemplate(
   tx: Tx,
   actor: Actor,
   choice: LaunchTemplate,
-): Promise<{ ok: true; template: typeof templates.$inferSelect } | Failure> {
+): Promise<
+  { ok: true; template: typeof templates.$inferSelect } | ActionFailure
+> {
   if (choice.kind === "existing") {
     const [template] = await tx
       .select()
       .from(templates)
       .where(eq(templates.id, choice.templateId));
-    return template
-      ? { ok: true, template }
-      : fail("The template no longer exists");
+    return template ? { ok: true, template } : failure("template_deleted");
   }
   if (await templateNameTaken(choice.name, undefined, tx))
-    return fail("A template with this name already exists");
+    return failure("template_name_taken");
   let basedOn: { id: string; name: string } | null = null;
   if (choice.basedOnTemplateId) {
     const [source] = await tx
       .select({ id: templates.id, name: templates.name })
       .from(templates)
       .where(eq(templates.id, choice.basedOnTemplateId));
-    if (!source) return fail("The source template no longer exists");
+    if (!source) return failure("source_template_deleted");
     basedOn = source;
   }
   const template = await createTemplateInTx(tx, actor, {
@@ -303,7 +309,7 @@ async function loadPrefillSource(
   template: { fields: TemplateField[] },
   /** The saved template whose earlier requests may pre-fill: the one launched, or the one copied. */
   sourceTemplateId: string | null,
-): Promise<{ ok: true; source: PrefillSource | null } | Failure> {
+): Promise<{ ok: true; source: PrefillSource | null } | ActionFailure> {
   if (!prefill) return { ok: true, source: null };
   if (prefill.kind === "excel")
     return loadExcelSource(prefill.fileName, prefill.rows, template.fields);
@@ -315,9 +321,7 @@ async function loadPrefillSource(
         template.fields,
       )
     : null;
-  return source
-    ? { ok: true, source }
-    : fail("That request isn't available as a pre-fill for this template");
+  return source ? { ok: true, source } : failure("prefill_source_unavailable");
 }
 
 // ─── Launch ───────────────────────────────────────────────────────────────────
@@ -340,11 +344,11 @@ export async function launchRequest(
     template: LaunchTemplate;
     prefill: LaunchPrefill | null;
   },
-): Promise<{ ok: true; ref: string } | Failure> {
+): Promise<{ ok: true; ref: string } | ActionFailure> {
   try {
     return await getDb().transaction((tx) => launchInTx(tx, actor, input));
   } catch (error) {
-    if (error instanceof Refusal) return fail(error.message);
+    if (isAppError(error)) return error.failure;
     throw error;
   }
 }
@@ -358,7 +362,7 @@ async function launchInTx(
     .select({ id: groups.id, name: groups.name })
     .from(groups)
     .where(eq(groups.id, input.groupId));
-  if (!group) return refuse(fail("The group no longer exists"));
+  if (!group) return refuse(failure("group_deleted"));
   const resolved = await resolveAssignments(tx, group.id, input.memberIds);
   if (!resolved.ok) return refuse(resolved);
   const { assignments } = resolved;
@@ -383,7 +387,12 @@ async function launchInTx(
       assignments.map((a) => a.name),
     );
     if (!comparison.exact)
-      refuse(fail(mismatchProblems(source.name, comparison).join(" ")));
+      refuse(
+        failure("prefill_rejected", {
+          params: { source: source.name },
+          fieldErrors: { "": mismatchProblems(source.name, comparison) },
+        }),
+      );
   }
 
   const ref = await uniqueRef(tx);
@@ -445,7 +454,7 @@ export async function addOfficers(
   actor: Actor,
   requestId: string,
   memberIds: string[],
-): Promise<{ ok: true; added: number } | Failure> {
+): Promise<{ ok: true; added: number } | ActionFailure> {
   return getDb().transaction(async (tx) => {
     const [request] = await tx
       .select({
@@ -461,11 +470,8 @@ export async function addOfficers(
         ),
       )
       .for("update");
-    if (!request) return fail("Officers can only be added before the deadline");
-    if (!request.groupId)
-      return fail(
-        "This request's group no longer exists, so no one can be added",
-      );
+    if (!request) return failure("officers_after_deadline");
+    if (!request.groupId) return failure("request_group_deleted");
     const resolved = await resolveAssignments(tx, request.groupId, memberIds);
     if (!resolved.ok) return resolved;
 
@@ -481,7 +487,7 @@ export async function addOfficers(
       .filter((a) => present.has(a.personId))
       .map((a) => a.name);
     if (already.length)
-      return fail(`Already in this request: ${already.join(", ")}`);
+      return failure("already_in_request", { params: { names: already } });
 
     const added = await insertSubmissions(
       tx,

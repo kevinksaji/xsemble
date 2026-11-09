@@ -3,12 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { type ActionResult, fail, ok, zodFail } from "@/lib/action-result";
 import { actorOf, requirePmo } from "@/lib/auth/dal";
-import {
-  type GroupUploadRow,
-  parseGroupUpload,
-} from "@/lib/domain/group-upload";
+import { defineAction } from "@/lib/define-action";
+import { parseGroupUpload } from "@/lib/domain/group-upload";
+import { failure, ok } from "@/lib/errors/result";
 import { groupSchema } from "@/lib/schemas/groups";
 import { readSheetUpload } from "@/lib/spreadsheet";
 import {
@@ -34,74 +32,74 @@ function toNewMembers(
 }
 
 /** The saved group, reloaded for the dialog's caller; shared by create and update. */
-async function savedGroup(id: string): Promise<ActionResult<GroupWithMembers>> {
+async function savedGroup(id: string): Promise<GroupWithMembers> {
   const group = await getGroupWithMembers(id);
+  // Just written in a committed transaction: missing now is a bug, not a user error.
+  if (!group)
+    throw new Error(`Group ${id} was saved but could not be reloaded`);
   revalidatePath("/groups");
-  return group ? ok(group) : fail("Group saved, but couldn't be reloaded");
+  return group;
 }
+
+const nameTaken = () => failure("group_name_taken", { field: "name" });
 
 /** 2.3 — create a group; it's immediately available in the current request and kept for later. */
-export async function createGroupAction(
-  input: unknown,
-): Promise<ActionResult<GroupWithMembers>> {
-  const user = await requirePmo();
-  const parsed = groupSchema.safeParse(input);
-  if (!parsed.success) return zodFail(parsed.error);
-  if (await groupNameTaken(parsed.data.name)) return nameTaken();
-  const created = await createGroup(actorOf(user), {
-    ...parsed.data,
-    members: toNewMembers(parsed.data.members),
-  });
-  return created.ok ? savedGroup(created.id) : fail(created.reason);
-}
+export const createGroupAction = defineAction(
+  { name: "groups.create", auth: requirePmo, input: groupSchema },
+  async (group, { user }) => {
+    if (await groupNameTaken(group.name)) return nameTaken();
+    const created = await createGroup(actorOf(user), {
+      ...group,
+      members: toNewMembers(group.members),
+    });
+    return created.ok ? ok(await savedGroup(created.id)) : created;
+  },
+);
 
 /** 2.11 — rename a group and replace its members. Launched requests are not changed. */
-export async function updateGroupAction(
-  groupId: string,
-  input: unknown,
-): Promise<ActionResult<GroupWithMembers>> {
-  const user = await requirePmo();
-  const id = z.uuid().safeParse(groupId);
-  if (!id.success) return fail("Group not found");
-  const parsed = groupSchema.safeParse(input);
-  if (!parsed.success) return zodFail(parsed.error);
-  if (await groupNameTaken(parsed.data.name, id.data)) return nameTaken();
-  const updated = await updateGroup(actorOf(user), id.data, {
-    ...parsed.data,
-    members: toNewMembers(parsed.data.members),
-  });
-  return updated.ok ? savedGroup(updated.id) : fail(updated.reason);
-}
+export const updateGroupAction = defineAction(
+  {
+    name: "groups.update",
+    auth: requirePmo,
+    input: groupSchema.extend({ groupId: z.uuid() }),
+  },
+  async ({ groupId, ...group }, { user }) => {
+    if (await groupNameTaken(group.name, groupId)) return nameTaken();
+    const updated = await updateGroup(actorOf(user), groupId, {
+      ...group,
+      members: toNewMembers(group.members),
+    });
+    return updated.ok ? ok(await savedGroup(updated.id)) : updated;
+  },
+);
 
 /** 2.11 — delete a group. Requests already launched from it keep their worksheets. */
-export async function deleteGroupAction(
-  groupId: string,
-): Promise<ActionResult> {
-  const user = await requirePmo();
-  const id = z.uuid().safeParse(groupId);
-  if (!id.success) return fail("Group not found");
-  const deleted = await deleteGroup(actorOf(user), id.data);
-  if (!deleted.ok) return fail(deleted.reason);
-  revalidatePath("/groups");
-  return ok();
-}
-
-const nameTaken = () =>
-  fail("A group with this name already exists", {
-    name: "Group names must be unique",
-  });
+export const deleteGroupAction = defineAction(
+  { name: "groups.delete", auth: requirePmo, input: z.uuid() },
+  async (groupId, { user }) => {
+    const deleted = await deleteGroup(actorOf(user), groupId);
+    if (!deleted.ok) return deleted;
+    revalidatePath("/groups");
+    return ok();
+  },
+);
 
 /** 2.3 — bulk upload of officers from CSV or Excel (Name, Email, Department). */
-export async function parseGroupFileAction(
-  formData: FormData,
-): Promise<ActionResult<{ members: GroupUploadRow[]; errors: string[] }>> {
-  await requirePmo();
-  const sheet = await readSheetUpload(formData, { requireHeaders: false });
-  return sheet.ok
-    ? ok(parseGroupUpload(sheet.data.headers, sheet.data.rows))
-    : sheet;
-}
+export const parseGroupFileAction = defineAction(
+  {
+    name: "groups.parse_file",
+    auth: requirePmo,
+    input: z.instanceof(FormData),
+  },
+  async (formData) => {
+    const sheet = await readSheetUpload(formData, { requireHeaders: false });
+    return sheet.ok
+      ? ok(parseGroupUpload(sheet.data.headers, sheet.data.rows))
+      : sheet;
+  },
+);
 
+/** A read for the person picker, so it returns data rather than a result. */
 export async function searchPeopleAction(q: string): Promise<PersonSummary[]> {
   await requirePmo();
   return searchPeople(z.string().max(100).catch("").parse(q), 15);

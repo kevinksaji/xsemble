@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { env } from "@/env";
-import { type ActionResult, fail, ok, zodFail } from "@/lib/action-result";
 import { actorOf, requireSuperAdmin } from "@/lib/auth/dal";
 import { generateToken, hashToken } from "@/lib/auth/tokens";
+import { defineAction } from "@/lib/define-action";
+import { failure, ok } from "@/lib/errors/result";
 import { accountFormSchema } from "@/lib/schemas/accounts";
 import {
   auditResetLink,
@@ -40,80 +41,90 @@ async function issueLink(
   };
 }
 
-export async function createAccountAction(
-  input: unknown,
-): Promise<ActionResult<SetupLink>> {
-  const admin = await requireSuperAdmin();
-  const parsed = accountFormSchema.safeParse(input);
-  if (!parsed.success) return zodFail(parsed.error);
-  const data = parsed.data;
-  const created = await createAccount(actorOf(admin), {
-    ...(data.personId
-      ? { personId: data.personId }
-      : {
-          person: {
-            name: data.name,
-            email: data.email,
-            department: data.department || null,
-          },
-        }),
-    isPmo: data.isPmo,
-  });
-  if (!created.ok) return fail(created.reason, { email: created.reason });
-  const link = await issueLink(
-    created.userId,
-    created.email,
-    "setup",
-    admin.id,
-  );
-  revalidatePath("/admin/accounts");
-  return ok(link);
-}
+/** 7.2 — create an account, or activate one for a person already in the directory. */
+export const createAccountAction = defineAction(
+  {
+    name: "accounts.create",
+    auth: requireSuperAdmin,
+    input: accountFormSchema,
+  },
+  async (data, { user: admin }) => {
+    const created = await createAccount(actorOf(admin), {
+      ...(data.personId
+        ? { personId: data.personId }
+        : {
+            person: {
+              name: data.name,
+              email: data.email,
+              department: data.department || null,
+            },
+          }),
+      isPmo: data.isPmo,
+    });
+    if (!created.ok) return created;
+    const link = await issueLink(
+      created.userId,
+      created.email,
+      "setup",
+      admin.id,
+    );
+    revalidatePath("/admin/accounts");
+    return ok(link);
+  },
+);
 
 const userIdSchema = z.object({ userId: z.uuid() });
 
-export async function issueResetLinkAction(
-  input: unknown,
-): Promise<ActionResult<SetupLink>> {
-  const admin = await requireSuperAdmin();
-  const parsed = userIdSchema.safeParse(input);
-  if (!parsed.success) return zodFail(parsed.error);
-  const account = await findAccount(parsed.data.userId);
-  if (!account) return fail("Account not found");
-  if (account.isSuperAdmin)
-    return fail("Reset the super admin with `npm run admin:reset-password`");
-  if (account.status === "disabled") return fail("Re-enable the account first");
-  const purpose = account.status === "pending" ? "setup" : "reset";
-  const link = await issueLink(account.id, account.email, purpose, admin.id);
-  await auditResetLink(actorOf(admin), account.id, account.email, purpose);
-  revalidatePath("/admin/accounts");
-  return ok(link);
-}
+/** 7.2 — a new one-time link: setup for a pending account, reset for an active one. */
+export const issueResetLinkAction = defineAction(
+  {
+    name: "accounts.reset_link",
+    auth: requireSuperAdmin,
+    input: userIdSchema,
+  },
+  async ({ userId }, { user: admin }) => {
+    const account = await findAccount(userId);
+    if (!account) return failure("not_found");
+    if (account.isSuperAdmin) return failure("super_admin_reset_on_server");
+    if (account.status === "disabled") return failure("account_disabled");
+    const purpose = account.status === "pending" ? "setup" : "reset";
+    const link = await issueLink(account.id, account.email, purpose, admin.id);
+    await auditResetLink(actorOf(admin), account.id, account.email, purpose);
+    revalidatePath("/admin/accounts");
+    return ok(link);
+  },
+);
 
-export async function setDisabledAction(input: unknown): Promise<ActionResult> {
-  const admin = await requireSuperAdmin();
-  const parsed = userIdSchema
-    .extend({ disabled: z.boolean() })
-    .safeParse(input);
-  if (!parsed.success) return zodFail(parsed.error);
-  const account = await findAccount(parsed.data.userId);
-  if (!account) return fail("Account not found");
-  if (account.isSuperAdmin)
-    return fail("The super admin account can't be disabled");
-  await setAccountDisabled(actorOf(admin), account.id, parsed.data.disabled);
-  revalidatePath("/admin/accounts");
-  return ok();
-}
+/** 7.2 — disable or re-enable an account. */
+export const setDisabledAction = defineAction(
+  {
+    name: "accounts.set_disabled",
+    auth: requireSuperAdmin,
+    input: userIdSchema.extend({ disabled: z.boolean() }),
+  },
+  async ({ userId, disabled }, { user: admin }) => {
+    const account = await findAccount(userId);
+    if (!account) return failure("not_found");
+    if (account.isSuperAdmin) return failure("super_admin_cannot_disable");
+    await setAccountDisabled(actorOf(admin), account.id, disabled);
+    revalidatePath("/admin/accounts");
+    return ok();
+  },
+);
 
-export async function setPmoAction(input: unknown): Promise<ActionResult> {
-  const admin = await requireSuperAdmin();
-  const parsed = userIdSchema.extend({ isPmo: z.boolean() }).safeParse(input);
-  if (!parsed.success) return zodFail(parsed.error);
-  const account = await findAccount(parsed.data.userId);
-  if (!account) return fail("Account not found");
-  if (account.isSuperAdmin)
-    return fail("The super admin is a separate role from PMO");
-  await setAccountPmo(actorOf(admin), account.id, parsed.data.isPmo);
-  revalidatePath("/admin/accounts");
-  return ok();
-}
+/** 7.2 — grant or remove the PMO flag. */
+export const setPmoAction = defineAction(
+  {
+    name: "accounts.set_pmo",
+    auth: requireSuperAdmin,
+    input: userIdSchema.extend({ isPmo: z.boolean() }),
+  },
+  async ({ userId, isPmo }, { user: admin }) => {
+    const account = await findAccount(userId);
+    if (!account) return failure("not_found");
+    if (account.isSuperAdmin) return failure("super_admin_not_pmo");
+    await setAccountPmo(actorOf(admin), account.id, isPmo);
+    revalidatePath("/admin/accounts");
+    return ok();
+  },
+);

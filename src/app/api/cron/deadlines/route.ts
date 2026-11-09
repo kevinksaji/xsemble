@@ -4,6 +4,9 @@ import { NextResponse } from "next/server";
 
 import { env } from "@/env";
 import { runDeadlineSweep } from "@/lib/bootstrap";
+import { problemResponse } from "@/lib/errors/problem";
+import { failure } from "@/lib/errors/result";
+import { problemFromError } from "@/lib/errors/server";
 
 export const dynamic = "force-dynamic";
 
@@ -17,12 +20,10 @@ function authorized(request: Request): boolean {
 
 /** Epic 5 — deadline auto-approve sweep, run by Vercel Cron (or any pinger with the bearer secret). */
 export async function GET(request: Request) {
-  if (!authorized(request))
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!authorized(request)) return problemResponse(failure("unauthenticated"));
   try {
     return NextResponse.json(await runDeadlineSweep());
-  } catch (e) {
-    console.error("[xsemble] Deadline cron failed", e);
-    return NextResponse.json({ error: "Sweep failed" }, { status: 500 });
+  } catch (error) {
+    return problemFromError(error, { route: "cron.deadlines" });
   }
 }

@@ -1,6 +1,5 @@
 import type { z } from "zod";
 
-import { isAppError } from "./app-error";
 import {
   type ErrorArgs,
   type ErrorCode,
@@ -13,7 +12,8 @@ import {
 /**
  * What a Server Action returns. Next.js models expected errors as return values; a thrown error
  * is for bugs and outages, and `defineAction` turns those into an `unexpected` failure too, so a
- * caller only ever handles this one shape.
+ * caller only ever handles this one shape. Repositories return the same failure for their
+ * expected outcomes.
  */
 
 /** Field path ("members.0.email", "" for the whole form) → every message for that field. */
@@ -45,12 +45,19 @@ export function failure<C extends ErrorCode>(
   code: C,
   ...[options]: ErrorArgs<C>
 ): ActionFailure {
+  const message = errorMessage(code, paramsOf(options));
+  const fieldErrors: FieldErrors = { ...options?.fieldErrors };
+  if (options?.field)
+    fieldErrors[options.field] = [
+      ...(fieldErrors[options.field] ?? []),
+      message,
+    ];
   return {
     ok: false,
     kind: kindOf(code),
     code,
-    message: errorMessage(code, paramsOf(options)),
-    ...(options?.fieldErrors && { fieldErrors: options.fieldErrors }),
+    message,
+    ...(Object.keys(fieldErrors).length > 0 && { fieldErrors }),
   };
 }
 
@@ -70,27 +77,5 @@ export function fromZodError(error: z.ZodError): ActionFailure {
     code: "invalid_input",
     message: error.issues[0]?.message ?? errorMessage("invalid_input"),
     fieldErrors,
-  };
-}
-
-/**
- * Anything thrown, as a failure. An `AppError` keeps its code; anything else becomes
- * `unexpected` with `ref`, and its own message is never passed on (it may hold internals).
- */
-export function toFailure(error: unknown, ref?: string): ActionFailure {
-  if (isAppError(error) && error.kind !== "unexpected")
-    return {
-      ok: false,
-      kind: error.kind,
-      code: error.code,
-      message: error.message,
-      ...(error.fieldErrors && { fieldErrors: error.fieldErrors }),
-    };
-  return {
-    ok: false,
-    kind: "unexpected",
-    code: "unexpected",
-    message: errorMessage("unexpected"),
-    ...(ref && { ref }),
   };
 }

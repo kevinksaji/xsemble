@@ -19,9 +19,15 @@ import {
   isFileRef,
   pickFieldValues,
   validateValues,
-  type ValueIssue,
+  valuePath,
   type WorksheetValues,
 } from "@/lib/domain/worksheet";
+import { errorMessage } from "@/lib/errors/catalog";
+import {
+  type ActionFailure,
+  failure,
+  type FieldErrors,
+} from "@/lib/errors/result";
 
 import { type Actor, recordAudit } from "./audit";
 
@@ -36,15 +42,6 @@ export type WorksheetDraft = {
   project: string | null;
   approverPersonId: string | null;
 };
-
-type WriteFailure = {
-  ok: false;
-  reason: string;
-  code?: "stale" | "locked" | "invalid";
-};
-
-const STALE_REASON =
-  "This worksheet changed in another tab or window. Reload to continue.";
 
 /** Locks the officer's own, still-editable, pre-deadline worksheet for update. */
 async function lockOfficerWorksheet(tx: Tx, id: string, personId: string) {
@@ -69,24 +66,11 @@ async function lockOfficerWorksheet(tx: Tx, id: string, personId: string) {
       and(eq(submissions.id, id), eq(submissions.officerPersonId, personId)),
     )
     .for("update", { of: submissions });
-  if (!row)
-    return {
-      ok: false as const,
-      reason: "Worksheet not found",
-      code: "invalid" as const,
-    };
+  if (!row) return failure("not_found");
   if (row.deadlineAt.getTime() <= Date.now())
-    return {
-      ok: false as const,
-      reason: "The deadline has passed — this worksheet is locked",
-      code: "locked" as const,
-    };
+    return failure("worksheet_deadline_passed");
   if (!OFFICER_EDITABLE.includes(row.status))
-    return {
-      ok: false as const,
-      reason: "This worksheet is with your Approving Officer",
-      code: "locked" as const,
-    };
+    return failure("worksheet_with_approver");
   return { ok: true as const, row };
 }
 
@@ -124,26 +108,17 @@ async function checkDetails(
   draft: WorksheetDraft,
 ): Promise<
   | { ok: true; project: string | null; approverPersonId: string | null }
-  | WriteFailure
+  | ActionFailure
 > {
   const project = draft.project?.trim() || null;
   const approverPersonId = draft.approverPersonId;
   if (approverPersonId === row.approverPersonId)
     return { ok: true, project, approverPersonId };
   if (row.firstSubmittedAt)
-    return {
-      ok: false,
-      reason:
-        "Your Approving Officer can't change once the worksheet has been submitted",
-      code: "invalid",
-    };
+    return failure("approver_fixed", { field: "approverPersonId" });
   if (!approverPersonId) return { ok: true, project, approverPersonId };
   if (approverPersonId === officerPersonId)
-    return {
-      ok: false,
-      reason: "You can't be your own Approving Officer",
-      code: "invalid",
-    };
+    return failure("approver_is_self", { field: "approverPersonId" });
   const [account] = await tx
     .select({ id: users.id })
     .from(users)
@@ -151,11 +126,7 @@ async function checkDetails(
       and(eq(users.personId, approverPersonId), eq(users.status, "active")),
     );
   if (!account)
-    return {
-      ok: false,
-      reason: "Choose an Approving Officer who has an active account",
-      code: "invalid",
-    };
+    return failure("approver_inactive", { field: "approverPersonId" });
   return { ok: true, project, approverPersonId };
 }
 
@@ -165,21 +136,17 @@ export async function saveWorksheetValues(
   personId: string,
   draft: WorksheetDraft,
   expectedRevision: number,
-): Promise<{ ok: true; revision: number } | WriteFailure> {
+): Promise<{ ok: true; revision: number } | ActionFailure> {
   return getDb().transaction(async (tx) => {
     const locked = await lockOfficerWorksheet(tx, id, personId);
     if (!locked.ok) return locked;
     if (locked.row.revision !== expectedRevision)
-      return { ok: false, reason: STALE_REASON, code: "stale" };
+      return failure("worksheet_stale");
     const details = await checkDetails(tx, locked.row, personId, draft);
     if (!details.ok) return details;
     const clean = pickFieldValues(draft.values, locked.row.fields);
     if (!(await fileRefsBelongTo(tx, id, clean)))
-      return {
-        ok: false,
-        reason: "A file in this worksheet was not uploaded here",
-        code: "invalid",
-      };
+      return failure("file_not_from_worksheet");
     const [updated] = await tx
       .update(submissions)
       .set({
@@ -204,42 +171,36 @@ export async function submitWorksheet(
   personId: string,
   draft: WorksheetDraft,
   expectedRevision: number,
-): Promise<
-  | { ok: true; status: SubmissionStatus }
-  | (WriteFailure & { issues?: ValueIssue[] })
-> {
+): Promise<{ ok: true; status: SubmissionStatus } | ActionFailure> {
   return getDb().transaction(async (tx) => {
     const locked = await lockOfficerWorksheet(tx, id, personId);
     if (!locked.ok) return locked;
     const { row } = locked;
-    if (row.revision !== expectedRevision)
-      return { ok: false, reason: STALE_REASON, code: "stale" };
+    if (row.revision !== expectedRevision) return failure("worksheet_stale");
     const details = await checkDetails(tx, row, personId, draft);
     if (!details.ok) return details;
-    if (!details.project || !details.approverPersonId)
-      return {
-        ok: false,
-        reason:
-          "Enter your project and choose your Approving Officer before submitting",
-        code: "invalid",
-      };
+    if (!details.project || !details.approverPersonId) {
+      const missing: FieldErrors = {};
+      if (!details.project)
+        missing.project = [errorMessage("project_required")];
+      if (!details.approverPersonId)
+        missing.approverPersonId = [errorMessage("approver_required")];
+      return failure("submission_details_missing", { fieldErrors: missing });
+    }
     const clean = pickFieldValues(draft.values, row.fields);
-    if (!hasValues(clean, row.fields))
-      return {
-        ok: false,
-        reason: "Fill in the worksheet before submitting",
-        code: "invalid",
-      };
+    if (!hasValues(clean, row.fields)) return failure("worksheet_empty");
     const issues = validateValues(row.fields, clean, { requireFilled: true });
-    if (issues.length)
-      return {
-        ok: false,
-        reason: `Fix ${issues.length} issue(s) before submitting`,
-        code: "invalid",
-        issues,
-      };
+    if (issues.length) {
+      const fieldErrors: FieldErrors = {};
+      for (const issue of issues)
+        (fieldErrors[valuePath(issue.fieldId)] ??= []).push(issue.message);
+      return failure("worksheet_has_issues", {
+        params: { count: issues.length },
+        fieldErrors,
+      });
+    }
     const t = transition(row.status, "submit");
-    if (!t.ok) return { ok: false, reason: t.reason, code: "invalid" };
+    if (!t.ok) return failure("status_changed");
     await tx
       .update(submissions)
       .set({

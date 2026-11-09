@@ -4,10 +4,10 @@ import { unstable_rethrow } from "next/navigation";
 
 import { logger } from "@/lib/logger";
 
-import { isAppError } from "./app-error";
+import { isAppError, toFailure } from "./app-error";
 import { problemResponse } from "./problem";
 import { newReference } from "./reference";
-import { type ActionFailure, toFailure } from "./result";
+import type { ActionFailure } from "./result";
 
 /** Where a failure happened, for the log: e.g. `{ action: "groups.create" }`. */
 export type FailureContext = Record<string, string>;

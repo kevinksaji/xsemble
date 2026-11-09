@@ -13,6 +13,8 @@ import {
 import type { Db } from "@/lib/db";
 import { sgtToday } from "@/lib/domain/deadline";
 import type { TemplateField } from "@/lib/domain/fields";
+import { errorMessage } from "@/lib/errors/catalog";
+import { failure } from "@/lib/errors/result";
 import { createTestDb } from "@/test/db";
 
 import { createAccount } from "./accounts";
@@ -85,7 +87,7 @@ async function makeAccount(name: string, handle: string, isPmo = false) {
     person: { name, email: `${handle}@example.gov.sg`, department: "HR" },
     isPmo,
   });
-  if (!created.ok) throw new Error(created.reason);
+  if (!created.ok) throw new Error(created.message);
   const { userId } = created;
   await db
     .update(users)
@@ -127,7 +129,7 @@ describe("accounts (7.2)", () => {
   it("refuses a second account for a person, and a new person whose email is already in the directory", async () => {
     expect(
       await createAccount(null, { personId: sarah.personId, isPmo: false }),
-    ).toEqual({ ok: false, reason: "This person already has an account" });
+    ).toEqual(failure("account_exists"));
     expect(
       await createAccount(null, {
         person: { name: "Dup", email: " PAT@example.gov.sg", department: null },
@@ -153,7 +155,7 @@ describe("accounts (7.2)", () => {
       },
       isPmo: false,
     });
-    if (!created.ok) throw new Error(created.reason);
+    if (!created.ok) throw new Error(created.message);
     const { userId } = created;
     await issueSetupToken({
       userId,
@@ -257,7 +259,11 @@ describe("collation workflow", () => {
           },
         ],
       }),
-    ).toEqual({ ok: false, reason: "S. Tan is already in the group" });
+    ).toMatchObject({
+      ok: false,
+      code: "group_member_repeated",
+      message: errorMessage("group_member_repeated", { name: "S. Tan" }),
+    });
     expect((await listGroupsWithMembers()).map((g) => g.name)).toEqual([
       "PMCs",
     ]);
@@ -322,19 +328,15 @@ describe("collation workflow", () => {
       await launchOn(templateId, [], {
         memberIds: [otherGroup.members[0].id],
       }),
-    ).toEqual({
-      ok: false,
-      reason: "Some selected recipients aren't in this group",
-    });
-    expect(await launchOn(templateId, [])).toEqual({
-      ok: false,
-      reason: "Select at least one recipient",
-    });
+    ).toEqual(failure("recipients_not_in_group", { field: "memberIds" }));
+    expect(await launchOn(templateId, [])).toEqual(
+      failure("recipients_required", { field: "memberIds" }),
+    );
     expect(
       await launchOn(templateId, ["Bryan Koh"], {
         groupId: crypto.randomUUID(),
       }),
-    ).toEqual({ ok: false, reason: "The group no longer exists" });
+    ).toEqual(failure("group_deleted"));
 
     // The database refuses a second worksheet for an officer in the same request.
     const request = await getRequestByRef(ref);
@@ -391,8 +393,8 @@ describe("collation workflow", () => {
     const missing = await launchOn(budget, ["Sarah Tan", "Bryan Koh"], {
       ...excel(["Sarah Tan", "Bryan Koh", "Nobody"]),
     });
-    expect(missing).toMatchObject({ ok: false });
-    expect(!missing.ok && missing.reason).toContain(
+    expect(missing).toMatchObject({ ok: false, code: "prefill_rejected" });
+    expect(!missing.ok && missing.fieldErrors?.[""]).toContain(
       "Not a selected recipient: Nobody",
     );
 
@@ -400,7 +402,7 @@ describe("collation workflow", () => {
     const surplus = await launchOn(budget, ["Sarah Tan", "Bryan Koh"], {
       ...excel(["Sarah Tan"]),
     });
-    expect(!surplus.ok && surplus.reason).toContain(
+    expect(!surplus.ok && surplus.fieldErrors?.[""]).toContain(
       "Not in budget.xlsx: Bryan Koh",
     );
 
@@ -412,7 +414,14 @@ describe("collation workflow", () => {
         rows: [{ officer: "Sarah Tan", values: { value: "abc" } }],
       },
     });
-    expect(!bad.ok && bad.reason).toContain("budget.xlsx: Sarah Tan:");
+    expect(bad).toMatchObject({
+      ok: false,
+      code: "prefill_rejected",
+      message: errorMessage("prefill_rejected", { source: "budget.xlsx" }),
+    });
+    expect(
+      !bad.ok && bad.fieldErrors?.[""]?.some((p) => p.startsWith("Sarah Tan:")),
+    ).toBe(true);
   });
 
   it("saves a new template with the request, and leaves nothing behind when the launch is refused (2.1)", async () => {
@@ -446,10 +455,7 @@ describe("collation workflow", () => {
       name: "Another",
       template: { kind: "new", name: "FRESH", fields },
     });
-    expect(dup).toEqual({
-      ok: false,
-      reason: "A template with this name already exists",
-    });
+    expect(dup).toEqual(failure("template_name_taken"));
   });
 
   it("autosaves with a revision guard and validates on submit (3.2 / 3.4)", async () => {
@@ -472,7 +478,7 @@ describe("collation workflow", () => {
       sarahDraft(values),
       rev0,
     );
-    expect(stale).toMatchObject({ ok: false, code: "stale" });
+    expect(stale).toEqual(failure("worksheet_stale"));
 
     // 3.4 — submitting needs the project and an Approving Officer.
     const rev = await revisionOf(sarahSub);
@@ -487,20 +493,22 @@ describe("collation workflow", () => {
         ),
         rev,
       ),
-    ).toEqual({
-      ok: false,
-      reason:
-        "Enter your project and choose your Approving Officer before submitting",
-      code: "invalid",
-    });
+    ).toEqual(
+      failure("submission_details_missing", {
+        fieldErrors: {
+          project: [errorMessage("project_required")],
+          approverPersonId: [errorMessage("approver_required")],
+        },
+      }),
+    );
     // The approver can't be the officer, and must have an active account (Bryan has none).
     const bryan = (await listGroupsWithMembers())
       .find((g) => g.id === groupId)!
       .members.find((m) => m.name === "Bryan Koh")!;
-    for (const [approverPersonId, reason] of [
-      [sarah.personId, "You can't be your own Approving Officer"],
-      [bryan.personId, "Choose an Approving Officer who has an active account"],
-    ])
+    for (const [approverPersonId, code] of [
+      [sarah.personId, "approver_is_self"],
+      [bryan.personId, "approver_inactive"],
+    ] as const)
       expect(
         await saveWorksheetValues(
           sarahSub,
@@ -508,7 +516,7 @@ describe("collation workflow", () => {
           sarahDraft(values, { approverPersonId }),
           rev,
         ),
-      ).toEqual({ ok: false, reason, code: "invalid" });
+      ).toEqual(failure(code, { field: "approverPersonId" }));
 
     const bad = await submitWorksheet(
       asSarah(),
@@ -517,11 +525,12 @@ describe("collation workflow", () => {
       sarahDraft(values),
       rev,
     );
-    expect(bad).toMatchObject({
-      ok: false,
-      code: "invalid",
-      issues: [{ fieldId: "value", message: "Q4 Value is required" }],
-    });
+    expect(bad).toEqual(
+      failure("worksheet_has_issues", {
+        params: { count: 1 },
+        fieldErrors: { "values.value": ["Q4 Value is required"] },
+      }),
+    );
 
     // A draft remark is the officer's own until submitted (3.3).
     await addRemark(sarahSub, sarah.userId, "Latency is an estimate");
@@ -632,12 +641,7 @@ describe("collation workflow", () => {
         sarahDraft(sub!.values, { approverPersonId: faisal.personId }),
         sub!.revision,
       ),
-    ).toEqual({
-      ok: false,
-      reason:
-        "Your Approving Officer can't change once the worksheet has been submitted",
-      code: "invalid",
-    });
+    ).toEqual(failure("approver_fixed", { field: "approverPersonId" }));
     const res = await submitWorksheet(
       asSarah(),
       sarahSub,
@@ -706,7 +710,7 @@ describe("collation workflow", () => {
     const fewer = await launchOn(templateId, ["Sarah Tan"], {
       prefill: { kind: "request", requestId: source!.id },
     });
-    expect(!fewer.ok && fewer.reason).toContain(
+    expect(!fewer.ok && fewer.fieldErrors?.[""]).toContain(
       "Not a selected recipient: Bryan Koh",
     );
     const more = await launchOn(
@@ -714,7 +718,7 @@ describe("collation workflow", () => {
       ["Sarah Tan", "Bryan Koh", "Deputy Director Faisal"],
       { prefill: { kind: "request", requestId: source!.id } },
     );
-    expect(!more.ok && more.reason).toContain(
+    expect(!more.ok && more.fieldErrors?.[""]).toContain(
       "Not in Product Metrics Collection: Deputy Director Faisal",
     );
 
@@ -727,10 +731,7 @@ describe("collation workflow", () => {
     const wrong = await launchOn(unrelated.id, ["Sarah Tan", "Bryan Koh"], {
       prefill: { kind: "request", requestId: source!.id },
     });
-    expect(wrong).toEqual({
-      ok: false,
-      reason: "That request isn't available as a pre-fill for this template",
-    });
+    expect(wrong).toEqual(failure("prefill_source_unavailable"));
     expect(await listCopySources(unrelated.id)).toEqual([]);
   });
 
@@ -770,10 +771,7 @@ describe("collation workflow", () => {
       template: { kind: "new", name: "No history", fields },
       prefill: { kind: "request", requestId: src.id },
     });
-    expect(orphan).toEqual({
-      ok: false,
-      reason: "That request isn't available as a pre-fill for this template",
-    });
+    expect(orphan).toEqual(failure("prefill_source_unavailable"));
   });
 
   it("adds members of the request's own group before the deadline and auto-approves at the deadline (2.1 / 5.1)", async () => {
@@ -786,16 +784,15 @@ describe("collation workflow", () => {
     ).toEqual({ ok: true, added: 1 });
     expect(
       await addOfficers(pmo, request!.id, [member.get("Sarah Tan")!]),
-    ).toEqual({ ok: false, reason: "Already in this request: Sarah Tan" });
+    ).toEqual(
+      failure("already_in_request", { params: { names: ["Sarah Tan"] } }),
+    );
     const otherGroup = (await listGroupsWithMembers()).find(
       (g) => g.name === "Other",
     )!;
     expect(
       await addOfficers(pmo, request!.id, [otherGroup.members[0].id]),
-    ).toEqual({
-      ok: false,
-      reason: "Some selected recipients aren't in this group",
-    });
+    ).toEqual(failure("recipients_not_in_group", { field: "memberIds" }));
 
     // Faisal fills part of his worksheet but never names a project or an approver.
     const faisalSub = (await listTracking(request!.id)).find(
@@ -830,10 +827,7 @@ describe("collation workflow", () => {
       await addOfficers(pmo, request!.id, [
         member.get("Deputy Director Faisal")!,
       ]),
-    ).toEqual({
-      ok: false,
-      reason: "Officers can only be added before the deadline",
-    });
+    ).toEqual(failure("officers_after_deadline"));
 
     expect(await processDueDeadlines()).toEqual({
       requests: 1,
@@ -898,7 +892,7 @@ describe("managing groups (2.11)", () => {
       description: null,
       members: [person(sarah.personId), person(faisal.personId)],
     });
-    if (!created.ok) throw new Error(created.reason);
+    if (!created.ok) throw new Error(created.message);
 
     const updated = await updateGroup(pmo, created.id, {
       name: "Swapped",
@@ -955,7 +949,7 @@ describe("managing groups (2.11)", () => {
         description: null,
         members: [person(sarah.personId)],
       }),
-    ).toEqual({ ok: false, reason: "Group not found" });
+    ).toEqual(failure("not_found"));
   });
 
   it("lets a group keep its own name but not take another group's", async () => {
@@ -981,7 +975,7 @@ describe("managing groups (2.11)", () => {
       template: { kind: "existing", templateId: template.id },
       prefill: null,
     });
-    if (!launched.ok) throw new Error(launched.reason);
+    if (!launched.ok) throw new Error(launched.message);
     const request = (await getRequestByRef(launched.ref))!;
     const [worksheet] = await listTracking(request.id);
     await addRemark(worksheet.id, pmo.id, "A remark");
@@ -1025,10 +1019,9 @@ describe("managing groups (2.11)", () => {
     expect(audit.summary).toBe(
       `Deleted "To be deleted" (${launched.ref}) with ${group.members.length} worksheet(s), 0 approved`,
     );
-    expect(await deleteRequest(pmo, launched.ref)).toEqual({
-      ok: false,
-      reason: "Request not found",
-    });
+    expect(await deleteRequest(pmo, launched.ref)).toEqual(
+      failure("not_found"),
+    );
   });
 
   it("deletes a group but keeps the worksheets of a request launched from it", async () => {
@@ -1047,7 +1040,7 @@ describe("managing groups (2.11)", () => {
       template: { kind: "existing", templateId: template.id },
       prefill: null,
     });
-    if (!launched.ok) throw new Error(launched.reason);
+    if (!launched.ok) throw new Error(launched.message);
 
     expect(await deleteGroup(pmo, group.id)).toEqual({ ok: true });
     expect(await getGroupWithMembers(group.id)).toBeNull();
@@ -1055,10 +1048,7 @@ describe("managing groups (2.11)", () => {
     const request = (await getRequestByRef(launched.ref))!;
     expect(request.groupId).toBeNull();
     expect(await listTracking(request.id)).toHaveLength(3);
-    expect(await deleteGroup(pmo, group.id)).toEqual({
-      ok: false,
-      reason: "Group not found",
-    });
+    expect(await deleteGroup(pmo, group.id)).toEqual(failure("not_found"));
     const [audit] = await db
       .select()
       .from(auditEvents)

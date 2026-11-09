@@ -4,6 +4,7 @@ import { asc, eq, ilike, or, sql } from "drizzle-orm";
 
 import { people, sessions, users } from "@/db/schema";
 import { type Db, getDb, type Tx } from "@/lib/db";
+import { type ActionFailure, failure } from "@/lib/errors/result";
 
 import { type Actor, recordAudit } from "./audit";
 
@@ -70,8 +71,7 @@ export async function createAccount(
     isPmo: boolean;
   },
 ): Promise<
-  | { ok: true; userId: string; name: string; email: string }
-  | { ok: false; reason: string }
+  { ok: true; userId: string; name: string; email: string } | ActionFailure
 > {
   return getDb().transaction(async (tx) => {
     let personId = input.personId;
@@ -82,29 +82,24 @@ export async function createAccount(
         .select({ name: people.name, email: people.email })
         .from(people)
         .where(eq(people.id, personId));
-      if (!p) return { ok: false, reason: "Person not found" };
+      if (!p) return failure("not_found");
       const [existing] = await tx
         .select({ id: users.id })
         .from(users)
         .where(eq(users.personId, personId));
-      if (existing)
-        return { ok: false, reason: "This person already has an account" };
+      if (existing) return failure("account_exists");
       ({ name, email } = p);
     } else if (input.person) {
       email = input.person.email.trim();
       if (await emailTaken(email, tx))
-        return {
-          ok: false,
-          reason:
-            "Someone in the directory already has that email — activate them instead",
-        };
+        return failure("email_in_directory", { field: "email" });
       const [p] = await tx
         .insert(people)
         .values({ ...input.person, email })
         .returning({ id: people.id, name: people.name });
       personId = p.id;
       name = p.name;
-    } else return { ok: false, reason: "A person is required" };
+    } else return failure("invalid_input");
 
     const [user] = await tx
       .insert(users)

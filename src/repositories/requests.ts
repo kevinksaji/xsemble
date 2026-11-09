@@ -13,6 +13,7 @@ import {
 import { getDb } from "@/lib/db";
 import { APPROVED, type SubmissionStatus } from "@/lib/domain/status";
 import type { WorksheetValues } from "@/lib/domain/worksheet";
+import { type ActionFailure, failure } from "@/lib/errors/result";
 
 import { type Actor, recordAudit } from "./audit";
 
@@ -142,17 +143,14 @@ export async function listMasterRows(requestId: string): Promise<MasterRow[]> {
 export async function deleteRequest(
   actor: Actor,
   ref: string,
-): Promise<
-  | { ok: true; name: string; storageKeys: string[] }
-  | { ok: false; reason: string }
-> {
+): Promise<{ ok: true; name: string; storageKeys: string[] } | ActionFailure> {
   return getDb().transaction(async (tx) => {
     const [request] = await tx
       .select({ id: collationRequests.id, name: collationRequests.name })
       .from(collationRequests)
       .where(eq(collationRequests.ref, ref))
       .for("update");
-    if (!request) return { ok: false as const, reason: "Request not found" };
+    if (!request) return failure("not_found");
     const files = await tx
       .select({ storageKey: uploadedFiles.storageKey })
       .from(uploadedFiles)

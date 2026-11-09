@@ -5,16 +5,11 @@ import { and, eq, sql } from "drizzle-orm";
 import { collationRequests, people, remarks, submissions } from "@/db/schema";
 import { getDb } from "@/lib/db";
 import { type SubmissionStatus, transition } from "@/lib/domain/status";
+import { type ActionFailure, failure } from "@/lib/errors/result";
 
 import { type Actor, recordAudit } from "./audit";
 
 /** AO decisions (4.3, 4.4). */
-
-type DecisionFailure = {
-  ok: false;
-  reason: string;
-  code?: "locked" | "invalid";
-};
 
 export async function decideSubmission(
   actor: NonNullable<Actor>,
@@ -22,7 +17,7 @@ export async function decideSubmission(
   approverPersonId: string,
   decision: "return" | "approve",
   remark: string | null,
-): Promise<{ ok: true; status: SubmissionStatus } | DecisionFailure> {
+): Promise<{ ok: true; status: SubmissionStatus } | ActionFailure> {
   return getDb().transaction(async (tx) => {
     const [row] = await tx
       .select({
@@ -45,21 +40,13 @@ export async function decideSubmission(
         ),
       )
       .for("update", { of: submissions });
-    if (!row) return { ok: false, reason: "Submission not found" };
+    if (!row) return failure("not_found");
     if (row.deadlineAt.getTime() <= Date.now())
-      return {
-        ok: false,
-        reason: "The deadline has passed — this submission is auto-approved",
-        code: "locked",
-      };
+      return failure("submission_auto_approved");
     if (decision === "return" && !remark?.trim())
-      return {
-        ok: false,
-        reason: "Add a remark explaining what needs to change",
-        code: "invalid",
-      };
+      return failure("return_needs_remark", { field: "remark" });
     const t = transition(row.status, decision);
-    if (!t.ok) return { ok: false, reason: t.reason, code: "invalid" };
+    if (!t.ok) return failure("status_changed");
     if (remark?.trim())
       await tx.insert(remarks).values({
         submissionId: id,

@@ -1,9 +1,11 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { env } from "@/env";
 import { getCurrentUser } from "@/lib/auth/dal";
 import { sgtToday } from "@/lib/domain/deadline";
+import { problemResponse } from "@/lib/errors/problem";
+import { failure } from "@/lib/errors/result";
+import { problemFromError } from "@/lib/errors/server";
 import { buildMasterSheet } from "@/lib/master-export";
 import { buildXlsx } from "@/lib/spreadsheet";
 import { attachmentHeader } from "@/lib/storage";
@@ -18,36 +20,40 @@ export async function GET(
   _request: Request,
   ctx: RouteContext<"/api/requests/[ref]/export">,
 ) {
-  const user = await getCurrentUser();
-  if (!user)
-    return NextResponse.json({ error: "Sign in again" }, { status: 401 });
-  if (!user.isPmo)
-    return NextResponse.json({ error: "Not allowed" }, { status: 403 });
-  const ref = z
-    .string()
-    .regex(/^req_[a-z0-9]+$/)
-    .safeParse((await ctx.params).ref);
-  if (!ref.success)
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const request = await getRequestByRef(ref.data);
-  if (!request)
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  try {
+    const user = await getCurrentUser();
+    if (!user) return problemResponse(failure("unauthenticated"));
+    if (!user.isPmo) return problemResponse(failure("forbidden"));
+    const ref = z
+      .string()
+      .regex(/^req_[a-z0-9]+$/)
+      .safeParse((await ctx.params).ref);
+    if (!ref.success) return problemResponse(failure("not_found"));
+    const request = await getRequestByRef(ref.data);
+    if (!request) return problemResponse(failure("not_found"));
 
-  const rows = await listMasterRows(request.id);
-  const sheet = buildMasterSheet(request.fields, rows, env.APP_URL);
-  const buffer = await buildXlsx("Master Worksheet", sheet.columns, sheet.rows);
-  const stamp = sgtToday().replaceAll("-", "");
-  const base =
-    request.name
-      .replace(/[^\p{L}\p{N} _-]+/gu, "")
-      .trim()
-      .replace(/\s+/g, "_") || request.ref;
-  return new Response(new Uint8Array(buffer), {
-    headers: {
-      "Content-Type":
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": attachmentHeader(`${base}_${stamp}.xlsx`),
-      "Cache-Control": "private, no-store",
-    },
-  });
+    const rows = await listMasterRows(request.id);
+    const sheet = buildMasterSheet(request.fields, rows, env.APP_URL);
+    const buffer = await buildXlsx(
+      "Master Worksheet",
+      sheet.columns,
+      sheet.rows,
+    );
+    const stamp = sgtToday().replaceAll("-", "");
+    const base =
+      request.name
+        .replace(/[^\p{L}\p{N} _-]+/gu, "")
+        .trim()
+        .replace(/\s+/g, "_") || request.ref;
+    return new Response(new Uint8Array(buffer), {
+      headers: {
+        "Content-Type":
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": attachmentHeader(`${base}_${stamp}.xlsx`),
+        "Cache-Control": "private, no-store",
+      },
+    });
+  } catch (error) {
+    return problemFromError(error, { route: "requests.export" });
+  }
 }

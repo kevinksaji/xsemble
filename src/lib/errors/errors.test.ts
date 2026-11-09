@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { AppError, isAppError } from "./app-error";
+import { AppError, isAppError, toFailure } from "./app-error";
 import {
   ERROR_KINDS,
   type ErrorCode,
@@ -11,9 +11,21 @@ import {
 } from "./catalog";
 import { PROBLEM_CONTENT_TYPE, problemResponse, toProblem } from "./problem";
 import { newReference } from "./reference";
-import { failure, fromZodError, ok, toFailure } from "./result";
+import { failure, fromZodError, ok } from "./result";
 
 const codes = Object.keys(ERRORS) as ErrorCode[];
+const takesParams = (code: ErrorCode) =>
+  typeof ERRORS[code].message === "function";
+
+/** Realistic parameters for every message that takes them, so their copy is checked too. */
+const SAMPLE_PARAMS: Partial<Record<ErrorCode, unknown>> = {
+  file_too_large: { maxMb: 10 },
+  sheet_too_many_rows: { max: 5000 },
+  group_member_repeated: { name: "Sarah Tan" },
+  prefill_rejected: { source: "budget.xlsx" },
+  already_in_request: { names: ["Sarah Tan", "Bryan Koh"] },
+  worksheet_has_issues: { count: 2 },
+};
 
 describe("error catalog", () => {
   it("gives every code a known kind, and every kind an HTTP status", () => {
@@ -22,12 +34,15 @@ describe("error catalog", () => {
       expect(HTTP_STATUS[kind]).toBeGreaterThan(0);
   });
 
-  it.each(codes.filter((c) => typeof ERRORS[c].message === "string"))(
-    "%s follows the copy rules",
-    (code) => {
-      expect(copyProblems(errorMessage(code))).toEqual([]);
-    },
-  );
+  it("has sample parameters for every message that takes them", () => {
+    expect(codes.filter(takesParams).sort()).toEqual(
+      Object.keys(SAMPLE_PARAMS).sort(),
+    );
+  });
+
+  it.each(codes)("%s follows the copy rules", (code) => {
+    expect(copyProblems(errorMessage(code, SAMPLE_PARAMS[code]))).toEqual([]);
+  });
 
   it("has copy rules that catch what they should", () => {
     expect(copyProblems("You don't have access.")).toContain("contraction");
@@ -65,20 +80,65 @@ function copyProblems(message: string): string[] {
 }
 
 describe("AppError", () => {
-  it("takes its kind and message from the catalog", () => {
+  it("carries the failure its code describes", () => {
     const error = new AppError("conflict", {
       fieldErrors: { name: ["Taken"] },
     });
     expect(error).toBeInstanceOf(Error);
     expect(isAppError(error)).toBe(true);
-    expect(error).toMatchObject({
-      name: "AppError",
-      code: "conflict",
-      kind: "conflict",
-      message: errorMessage("conflict"),
-      fieldErrors: { name: ["Taken"] },
-    });
     expect(isAppError(new Error("x"))).toBe(false);
+    expect(error.name).toBe("AppError");
+    expect(error.message).toBe(errorMessage("conflict"));
+    expect([error.code, error.kind]).toEqual(["conflict", "conflict"]);
+    expect(error.failure).toEqual(
+      failure("conflict", { fieldErrors: { name: ["Taken"] } }),
+    );
+  });
+
+  it("can carry a failure a helper returned, unchanged", () => {
+    const returned = failure("prefill_rejected", {
+      params: { source: "budget.xlsx" },
+      fieldErrors: { "": ["Row 2 has no PMC."] },
+    });
+    const error = new AppError(returned);
+    expect(error.failure).toBe(returned);
+    expect(error.message).toBe(returned.message);
+    expect(toFailure(error)).toBe(returned);
+  });
+
+  it("keeps the cause for the log", () => {
+    const cause = new Error("parser blew up");
+    expect(new AppError("file_unreadable", { cause }).cause).toBe(cause);
+  });
+});
+
+describe("message parameters", () => {
+  it("spells out small counts and lists names (SGDS)", () => {
+    expect(errorMessage("worksheet_has_issues", { count: 1 })).toMatch(
+      /^One cell needs/,
+    );
+    expect(errorMessage("worksheet_has_issues", { count: 3 })).toMatch(
+      /^Three cells need/,
+    );
+    expect(errorMessage("worksheet_has_issues", { count: 12 })).toMatch(
+      /^12 cells need/,
+    );
+    expect(
+      errorMessage("already_in_request", {
+        names: ["Sarah Tan", "Bryan Koh", "Aisha Rahman"],
+      }),
+    ).toBe(
+      "Sarah Tan, Bryan Koh and Aisha Rahman already have worksheets in this request.",
+    );
+    expect(errorMessage("sheet_too_many_rows", { max: 5000 })).toContain(
+      "5,000 rows",
+    );
+  });
+
+  it("puts a code's own message on a named field", () => {
+    expect(failure("group_name_taken", { field: "name" }).fieldErrors).toEqual({
+      name: [errorMessage("group_name_taken")],
+    });
   });
 });
 

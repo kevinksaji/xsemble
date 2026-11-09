@@ -238,7 +238,7 @@ async function main() {
       person: { name: d.name, email, department: d.department },
       isPmo: d.isPmo,
     });
-    if (!created.ok) throw new Error(`Seeding ${email}: ${created.reason}`);
+    if (!created.ok) throw new Error(`Seeding ${email}: ${created.message}`);
     const { userId } = created;
     const [u] = await getDb()
       .select({ personId: users.personId })
@@ -290,7 +290,7 @@ async function main() {
       })),
     });
     if (!created.ok)
-      throw new Error(`Seeding group "${g.name}": ${created.reason}`);
+      throw new Error(`Seeding group "${g.name}": ${created.message}`);
   }
   const reporting = (await listGroupsWithMembers()).find(
     (g) => g.name === "Project Reporting",

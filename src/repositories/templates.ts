@@ -5,6 +5,7 @@ import { and, asc, count, eq, ilike, ne, sql } from "drizzle-orm";
 import { collationRequests, templates } from "@/db/schema";
 import { type Db, getDb, type Tx } from "@/lib/db";
 import type { TemplateField } from "@/lib/domain/fields";
+import { type ActionFailure, failure } from "@/lib/errors/result";
 
 import { type Actor, recordAudit } from "./audit";
 
@@ -157,18 +158,16 @@ export async function updateTemplate(
   actor: Actor,
   id: string,
   input: { name: string; fields: TemplateField[]; expectedVersion: number },
-): Promise<
-  { ok: true; version: number } | { ok: false; reason: "not_found" | "stale" }
-> {
+): Promise<{ ok: true; version: number } | ActionFailure> {
   return getDb().transaction(async (tx) => {
     const [current] = await tx
       .select()
       .from(templates)
       .where(eq(templates.id, id))
       .for("update");
-    if (!current) return { ok: false, reason: "not_found" };
+    if (!current) return failure("not_found");
     if (current.version !== input.expectedVersion)
-      return { ok: false, reason: "stale" };
+      return failure("template_stale");
     const nextVersion = current.version + 1;
     await tx
       .update(templates)

@@ -1,6 +1,11 @@
 import { upload } from "@vercel/blob/client";
 
+import { errorMessage } from "@/lib/errors/catalog";
+
 export type UploadedFileRef = { fileId: string; name: string };
+
+/** An upload that failed, with a message fit to show the user. */
+export class UploadError extends Error {}
 
 let direct: Promise<boolean> | null = null;
 
@@ -13,21 +18,26 @@ function isDirectUpload(): Promise<boolean> {
   return direct;
 }
 
-async function readJson(res: Response): Promise<UploadedFileRef> {
-  const json = (await res.json()) as Partial<UploadedFileRef> & {
-    error?: string;
-  };
-  if (!res.ok || !json.fileId || !json.name)
-    throw new Error(json.error ?? "Upload failed");
-  return { fileId: json.fileId, name: json.name };
+/**
+ * The uploaded file, or an `UploadError` with the server's problem `detail` (RFC 9457). A reply
+ * that isn't JSON (e.g. a proxy's own error page) gets the catalog's generic upload message.
+ */
+async function readUpload(res: Response): Promise<UploadedFileRef> {
+  const body: unknown = await res.json().catch(() => null);
+  if (res.ok && typeof body === "object" && body !== null) {
+    const { fileId, name } = body as Partial<UploadedFileRef>;
+    if (fileId && name) return { fileId, name };
+  }
+  const detail =
+    typeof body === "object" && body !== null && "detail" in body
+      ? body.detail
+      : undefined;
+  throw new UploadError(
+    typeof detail === "string" ? detail : errorMessage("upload_failed"),
+  );
 }
 
-/**
- * Upload a file into a File Upload cell (1.3). With Blob storage the browser sends the bytes
- * straight to Blob (Vercel caps request bodies at 4.5 MB) and the server then records it;
- * with local disk storage the file goes through /api/files.
- */
-export async function uploadWorksheetFile(
+async function send(
   submissionId: string,
   file: File,
 ): Promise<UploadedFileRef> {
@@ -35,7 +45,7 @@ export async function uploadWorksheetFile(
     const body = new FormData();
     body.set("submissionId", submissionId);
     body.set("file", file);
-    return readJson(await fetch("/api/files", { method: "POST", body }));
+    return readUpload(await fetch("/api/files", { method: "POST", body }));
   }
 
   const safeName = file.name.replace(/[^\w. -]/g, "_").slice(-100) || "file";
@@ -44,7 +54,7 @@ export async function uploadWorksheetFile(
     handleUploadUrl: "/api/files/token",
     clientPayload: submissionId,
   });
-  return readJson(
+  return readUpload(
     await fetch("/api/files/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -55,4 +65,23 @@ export async function uploadWorksheetFile(
       }),
     }),
   );
+}
+
+/**
+ * Upload a file into a File Upload cell (1.3). With Blob storage the browser sends the bytes
+ * straight to Blob (Vercel caps request bodies at 4.5 MB) and the server then records it;
+ * with local disk storage the file goes through /api/files. Every failure is an `UploadError`
+ * whose message can be shown as is; a network or Blob client error (whose text is technical)
+ * gets the catalog's generic upload message.
+ */
+export async function uploadWorksheetFile(
+  submissionId: string,
+  file: File,
+): Promise<UploadedFileRef> {
+  try {
+    return await send(submissionId, file);
+  } catch (error) {
+    if (error instanceof UploadError) throw error;
+    throw new UploadError(errorMessage("upload_failed"), { cause: error });
+  }
 }

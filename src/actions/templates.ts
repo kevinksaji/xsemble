@@ -1,10 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 
-import { type ActionResult, fail, ok, zodFail } from "@/lib/action-result";
 import { actorOf, requirePmo } from "@/lib/auth/dal";
-import type { SheetData } from "@/lib/domain/excel-import";
+import { defineAction } from "@/lib/define-action";
+import { failure, ok } from "@/lib/errors/result";
 import { saveTemplateSchema } from "@/lib/schemas/templates";
 import { readSheetUpload } from "@/lib/spreadsheet";
 import {
@@ -15,55 +16,49 @@ import {
 } from "@/repositories/templates";
 
 /** 1.2 / 1.4 / 1.5 / 1.6 — save a new template or an edit. */
-export async function saveTemplateAction(
-  input: unknown,
-): Promise<ActionResult<{ id: string; version: number }>> {
-  const user = await requirePmo();
-  const parsed = saveTemplateSchema.safeParse(input);
-  if (!parsed.success) return zodFail(parsed.error);
-  const { templateId, expectedVersion, name, fields, basedOnTemplateId } =
-    parsed.data;
+export const saveTemplateAction = defineAction(
+  { name: "templates.save", auth: requirePmo, input: saveTemplateSchema },
+  async (
+    { templateId, expectedVersion, name, fields, basedOnTemplateId },
+    { user },
+  ) => {
+    if (await templateNameTaken(name, templateId))
+      return failure("template_name_taken", { field: "name" });
 
-  if (await templateNameTaken(name, templateId))
-    return fail("A template with this name already exists", {
-      name: "Template names must be unique",
-    });
+    if (templateId) {
+      // The editor always sends the version it loaded; without it the save can't be checked.
+      if (!expectedVersion) return failure("invalid_input");
+      const updated = await updateTemplate(actorOf(user), templateId, {
+        name,
+        fields,
+        expectedVersion,
+      });
+      if (!updated.ok) return updated;
+      revalidatePath("/templates");
+      return ok({ id: templateId, version: updated.version });
+    }
 
-  if (templateId) {
-    if (!expectedVersion) return fail("Missing template version");
-    const result = await updateTemplate(actorOf(user), templateId, {
+    const basedOn = basedOnTemplateId
+      ? await getTemplate(basedOnTemplateId)
+      : null;
+    if (basedOnTemplateId && !basedOn)
+      return failure("source_template_deleted");
+    const created = await createTemplate(actorOf(user), {
       name,
       fields,
-      expectedVersion,
+      basedOn: basedOn ? { id: basedOn.id, name: basedOn.name } : null,
     });
-    if (!result.ok)
-      return fail(
-        result.reason === "stale"
-          ? "Someone else saved this template while you were editing. Reload to see their changes."
-          : "Template not found",
-      );
     revalidatePath("/templates");
-    return ok({ id: templateId, version: result.version });
-  }
-
-  const basedOn = basedOnTemplateId
-    ? await getTemplate(basedOnTemplateId)
-    : null;
-  if (basedOnTemplateId && !basedOn)
-    return fail("The source template no longer exists");
-  const created = await createTemplate(actorOf(user), {
-    name,
-    fields,
-    basedOn: basedOn ? { id: basedOn.id, name: basedOn.name } : null,
-  });
-  revalidatePath("/templates");
-  return ok({ ...created, version: 1 });
-}
+    return ok({ ...created, version: 1 });
+  },
+);
 
 /** 2.6 — read an uploaded .xlsx/.csv; column detection and mapping happen in the editor. */
-export async function parseSpreadsheetAction(
-  formData: FormData,
-): Promise<ActionResult<SheetData & { fileName: string }>> {
-  await requirePmo();
-  return readSheetUpload(formData);
-}
+export const parseSpreadsheetAction = defineAction(
+  {
+    name: "templates.parse_spreadsheet",
+    auth: requirePmo,
+    input: z.instanceof(FormData),
+  },
+  (formData) => readSheetUpload(formData),
+);

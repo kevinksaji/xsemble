@@ -30,7 +30,8 @@ import {
   coerceCell,
   isFileRef,
 } from "@/lib/domain/worksheet";
-import { uploadWorksheetFile } from "@/lib/upload-client";
+import { errorMessage } from "@/lib/errors/catalog";
+import { UploadError, uploadWorksheetFile } from "@/lib/upload-client";
 import { cn } from "@/lib/utils";
 
 export type CellEditorProps = {
@@ -174,7 +175,9 @@ function FileCell({
       const uploaded = await uploadWorksheetFile(submissionId, f);
       onCommit(uploaded);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Upload failed");
+      toast.error(
+        e instanceof UploadError ? e.message : errorMessage("upload_failed"),
+      );
     } finally {
       setUploading(null);
       if (input.current) input.current.value = "";

@@ -46,11 +46,15 @@ import { WorksheetGrid } from "@/components/worksheet/worksheet-grid";
 import type { WorksheetView } from "@/data/worksheets";
 import { useServerAction } from "@/hooks/use-server-action";
 import { useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes-warning";
-import type { ActionResult } from "@/lib/action-result";
 import { formatDateTime } from "@/lib/domain/deadline";
 import { AWAITING_REVIEW } from "@/lib/domain/status";
-import type { ValueIssue, WorksheetValues } from "@/lib/domain/worksheet";
+import {
+  type ValueIssue,
+  valueIssuesFrom,
+  type WorksheetValues,
+} from "@/lib/domain/worksheet";
 import type { WorksheetImport } from "@/lib/domain/worksheet-import";
+import type { ActionResult } from "@/lib/errors/result";
 import { cn } from "@/lib/utils";
 
 import { ImportValuesButton } from "./import-values";
@@ -132,7 +136,7 @@ export function OfficerWorksheet({ view }: { view: WorksheetView }) {
     setSaveState("dirty");
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(
-      () => void persist().then((res) => !res.ok && toast.error(res.error)),
+      () => void persist().then((res) => !res.ok && toast.error(res.message)),
       AUTOSAVE_MS,
     );
   };
@@ -174,8 +178,8 @@ export function OfficerWorksheet({ view }: { view: WorksheetView }) {
           d.status === "resubmitted"
             ? "Resubmitted to your Approving Officer"
             : "Submitted to your Approving Officer",
-        onError: (failure) =>
-          setIssues((failure as { issues?: ValueIssue[] }).issues ?? []),
+        // Cells that block submission come back as field errors on `values.<field id>`.
+        onError: (failure) => setIssues(valueIssuesFrom(failure.fieldErrors)),
       },
     );
 

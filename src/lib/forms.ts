@@ -1,7 +1,7 @@
 import type { FieldValues, Path, UseFormSetError } from "react-hook-form";
 import type { z } from "zod";
 
-import type { ActionFailure } from "@/lib/action-result";
+import type { ActionFailure } from "@/lib/errors/result";
 
 const META_KEYS = new Set(["message", "type", "types", "ref"]);
 
@@ -31,18 +31,24 @@ export function schemaProblems(schema: z.ZodType, values: unknown): string[] {
 }
 
 /**
- * Puts a Server Action's field errors on the matching inputs (`zodFail` keys are field paths);
- * a failure with none goes to `root.server` so `errorMessages` still shows it.
+ * Puts a Server Action's field errors on the matching inputs: actions parse the form's own
+ * schema, so their field paths are the form's. Whole-form problems (the `""` path), and the
+ * failure's message when no field is named, go to `root.server…` so `errorMessages` still
+ * shows them.
  */
 export function setServerErrors<T extends FieldValues>(
   setError: UseFormSetError<T>,
   failure: ActionFailure,
 ): void {
-  const fieldErrors = Object.entries(failure.fieldErrors ?? {}).filter(
-    ([path]) => path !== "_",
+  const { "": general = [], ...fields } = failure.fieldErrors ?? {};
+  const named = Object.entries(fields);
+  for (const [path, messages] of named)
+    setError(path as Path<T>, { type: "server", message: messages.join(" ") });
+  const rootMessages = new Set([
+    ...(named.length === 0 ? [failure.message] : []),
+    ...general,
+  ]);
+  [...rootMessages].forEach((message, i) =>
+    setError(`root.server${i === 0 ? "" : i}`, { type: "server", message }),
   );
-  for (const [path, message] of fieldErrors)
-    setError(path as Path<T>, { type: "server", message });
-  if (fieldErrors.length === 0)
-    setError("root.server", { type: "server", message: failure.error });
 }

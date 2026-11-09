@@ -112,6 +112,25 @@ export function normalizeDateText(text: string): string | null {
 
 export type ValueIssue = { fieldId: string; message: string };
 
+const VALUE_PATH_PREFIX = "values.";
+
+/** Where a cell's problems are reported in a failure's field errors: the path of its input. */
+export const valuePath = (fieldId: string) => `${VALUE_PATH_PREFIX}${fieldId}`;
+
+/** The cell problems in a failure's field errors, for highlighting the worksheet grid. */
+export function valueIssuesFrom(
+  fieldErrors: Record<string, string[]> | undefined,
+): ValueIssue[] {
+  return Object.entries(fieldErrors ?? {}).flatMap(([path, messages]) =>
+    path.startsWith(VALUE_PATH_PREFIX)
+      ? messages.map((message) => ({
+          fieldId: path.slice(VALUE_PATH_PREFIX.length),
+          message,
+        }))
+      : [],
+  );
+}
+
 /**
  * 3.2 / 3.4 — validate a worksheet's values against the frozen template fields.
  * `requireFilled` enforces required fields (submission); type checks always apply.

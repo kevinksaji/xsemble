@@ -87,21 +87,24 @@ export function AccountsTable({
     {
       id: "pmo",
       header: "PMO",
-      cell: ({ row: { original: a } }) =>
-        a.userId && !a.isSuperAdmin ? (
+      cell: ({ row: { original: a } }) => {
+        // Only people with an account have a PMO flag to toggle.
+        const { userId } = a;
+        return userId && !a.isSuperAdmin ? (
           <Switch
             checked={a.isPmo}
             disabled={pending}
             aria-label={`PMO for ${a.name}`}
             onCheckedChange={(on) =>
-              run(() => setPmoAction({ userId: a.userId, isPmo: on }), {
+              run(() => setPmoAction({ userId, isPmo: on }), {
                 success: on ? "PMO granted" : "PMO removed",
               })
             }
           />
         ) : (
           <span className="text-muted-foreground">—</span>
-        ),
+        );
+      },
     },
     {
       id: "lastLogin",
@@ -114,30 +117,34 @@ export function AccountsTable({
     {
       id: "actions",
       meta: { className: "w-10 text-right" },
-      cell: ({ row: { original: a } }) => (
-        <RowActions
-          account={a}
-          isSelf={a.userId === selfId}
-          disabled={pending}
-          onActivate={() =>
-            openDraft({
-              personId: a.personId,
-              name: a.name,
-              email: "",
-              department: "",
-              isPmo: false,
-            })
-          }
-          onIssueLink={() => issueLink(a.userId!)}
-          onDisable={() => setDisabling(a)}
-          onEnable={() =>
-            run(
-              () => setDisabledAction({ userId: a.userId, disabled: false }),
-              { success: "Account re-enabled" },
-            )
-          }
-        />
-      ),
+      cell: ({ row: { original: a } }) => {
+        // Link, disable and enable only apply to people with an account.
+        const { userId } = a;
+        return (
+          <RowActions
+            account={a}
+            isSelf={userId === selfId}
+            disabled={pending}
+            onActivate={() =>
+              openDraft({
+                personId: a.personId,
+                name: a.name,
+                email: "",
+                department: "",
+                isPmo: false,
+              })
+            }
+            onIssueLink={() => userId && issueLink(userId)}
+            onDisable={() => setDisabling(a)}
+            onEnable={() =>
+              userId &&
+              run(() => setDisabledAction({ userId, disabled: false }), {
+                success: "Account re-enabled",
+              })
+            }
+          />
+        );
+      },
     },
     // Hidden: searchable email and department.
     {
@@ -189,12 +196,11 @@ export function AccountsTable({
         destructive
         pending={pending}
         onConfirm={() => {
-          const target = disabling;
-          if (!target?.userId) return;
-          run(
-            () => setDisabledAction({ userId: target.userId, disabled: true }),
-            { success: "Account disabled" },
-          );
+          const userId = disabling?.userId;
+          if (!userId) return;
+          run(() => setDisabledAction({ userId, disabled: true }), {
+            success: "Account disabled",
+          });
           setDisabling(null);
         }}
       />

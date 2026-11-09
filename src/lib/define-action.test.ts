@@ -45,6 +45,25 @@ describe("defineAction", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it("keeps a rule's own message but replaces Zod's technical wording", async () => {
+    const action = defineAction(
+      {
+        name: "t",
+        auth: noAuth,
+        input: z.object({
+          id: z.uuid(),
+          name: z.string().min(1, "Enter a name."),
+        }),
+      },
+      async () => ok(),
+    );
+    const result = await action({ id: "not-a-uuid", name: "" });
+    expect(!result.ok && result.fieldErrors).toEqual({
+      id: [errorMessage("invalid_input")],
+      name: ["Enter a name."],
+    });
+  });
+
   it("checks the caller before reading the input", async () => {
     const parse = vi.spyOn(input, "safeParse");
     const action = defineAction(

@@ -3,6 +3,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { getCurrentUser } from "@/lib/auth/dal";
+import { AppError } from "@/lib/errors/app-error";
+import { problemResponse } from "@/lib/errors/problem";
+import { failure } from "@/lib/errors/result";
+import { problemFromError } from "@/lib/errors/server";
 import { blobEnabled, blobFolder, maxUploadBytes } from "@/lib/storage";
 import { canUploadTo } from "@/repositories/files";
 
@@ -14,23 +18,22 @@ export function GET() {
 /**
  * Issues a short-lived Vercel Blob client token so the browser can upload straight to storage
  * (Vercel functions reject request bodies over 4.5 MB). The token is scoped to the caller's own
- * editable worksheet folder and the upload size limit.
+ * editable worksheet folder and the upload size limit. The Blob client ignores this route's error
+ * body, so `upload-client.ts` shows its own message when a token is refused.
  */
 export async function POST(request: Request) {
-  const user = await getCurrentUser();
-  if (!user)
-    return NextResponse.json({ error: "Sign in again" }, { status: 401 });
-  if (!blobEnabled())
-    return NextResponse.json({ error: "Not available" }, { status: 400 });
-
-  let body: HandleUploadBody;
   try {
-    body = (await request.json()) as HandleUploadBody;
-  } catch {
-    return NextResponse.json({ error: "Invalid upload" }, { status: 400 });
-  }
+    const user = await getCurrentUser();
+    if (!user) return problemResponse(failure("unauthenticated"));
+    if (!blobEnabled()) return problemResponse(failure("invalid_input"));
 
-  try {
+    let body: HandleUploadBody;
+    try {
+      body = (await request.json()) as HandleUploadBody;
+    } catch {
+      return problemResponse(failure("invalid_input"));
+    }
+
     const result = await handleUpload({
       request,
       body,
@@ -41,7 +44,7 @@ export async function POST(request: Request) {
           !pathname.startsWith(blobFolder(submissionId.data)) ||
           !(await canUploadTo(submissionId.data, user.personId))
         )
-          throw new Error("This worksheet can't be changed");
+          throw new AppError("worksheet_not_editable");
         return {
           maximumSizeInBytes: maxUploadBytes(),
           addRandomSuffix: true,
@@ -49,10 +52,7 @@ export async function POST(request: Request) {
       },
     });
     return NextResponse.json(result);
-  } catch (e) {
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : "Upload failed" },
-      { status: 400 },
-    );
+  } catch (error) {
+    return problemFromError(error, { route: "files.token" });
   }
 }
