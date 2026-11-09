@@ -26,7 +26,7 @@ export const isRequestRef = (choice: PrefillChoice) =>
 
 /**
  * 2.7 / 2.10 — pick the pre-fill source: nothing, the Excel file read on the first step, or (for a
- * saved template) an earlier request. Shown only when there is more than "nothing" to pick.
+ * saved template or a copy of one) an earlier request on that saved template. Shown only when there is more than "nothing" to pick.
  */
 export function PrefillSourceCard({
   choice,

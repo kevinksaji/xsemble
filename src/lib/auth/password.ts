@@ -25,7 +25,7 @@ export async function verifyPassword(
   }
 }
 
-// Verified against when the username doesn't exist, so response timing doesn't reveal it.
+// Verified against when no account has that email, so response timing doesn't reveal it.
 let dummyHash: Promise<string> | undefined;
 export async function burnPasswordCheck(password: string): Promise<void> {
   dummyHash ??= hashPassword("xsemble-timing-equaliser-not-a-real-password");

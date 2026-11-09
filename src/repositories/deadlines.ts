@@ -16,7 +16,7 @@ export type SweepResult = {
 };
 
 /**
- * 5.1 + 5.1 — for every request past its deadline that hasn't been closed:
+ * 5.1 — for every request past its deadline that hasn't been closed:
  * Submitted/Resubmitted → Auto-approved; Draft/Returned with any values → Auto-approved as filled
  * (blank cells kept); empty Drafts → Not submitted. Decided worksheets are untouched.
  *

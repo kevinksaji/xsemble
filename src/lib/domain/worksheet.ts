@@ -19,8 +19,8 @@ export type CellValue = z.infer<typeof cellValueSchema>;
 
 /**
  * 3.2 — a worksheet is one officer's single set of values: one entry per template field,
- * keyed by field id. (The template editor's pre-fill sheet has many rows; those are its own
- * `SheetRow`s, one per officer.)
+ * keyed by field id. (A launch's pre-fill has many rows; those are `PrefillRow`s, one per
+ * officer.)
  */
 export const worksheetValuesSchema = z.record(z.string(), cellValueSchema);
 export type WorksheetValues = z.infer<typeof worksheetValuesSchema>;

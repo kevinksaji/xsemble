@@ -57,7 +57,8 @@ const launchPrefillSchema = z.discriminatedUnion("kind", [
 
 /**
  * 2.1 / 2.2 — what the Server Action launches. Recipients are named by group-member id only: the
- * server looks up each one's officer, project and approver from the group, never from the client.
+ * server looks up each one's officer in the group, never trusting the client. Each officer chooses
+ * their worksheet's project and Approving Officer later (3.4).
  */
 export const launchRequestSchema = z.object({
   ...requestDetails,

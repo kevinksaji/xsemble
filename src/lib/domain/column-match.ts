@@ -20,7 +20,7 @@ export type ColumnMatch = {
 /**
  * Matches a sheet's headers to a template's fields by name (ignoring case and spacing). File
  * Upload fields can't be read from a spreadsheet, so they never match. Columns in `skip` (such as
- * the one naming the project) are left out of the result altogether.
+ * the PMC column naming the officer) are left out of the result altogether.
  */
 export function matchColumns(
   fields: TemplateField[],

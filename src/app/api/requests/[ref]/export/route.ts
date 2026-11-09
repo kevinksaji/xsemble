@@ -11,7 +11,8 @@ import { getRequestByRef, listMasterRows } from "@/repositories/requests";
 
 /**
  * 2.9 — download the Master Worksheet as `<request>_<yyyymmdd>.xlsx`:
- * Project, Officer, then the template fields; Approved + Auto-approved rows only.
+ * the PMC (officer), Project, then the template fields; one line per Approved or Auto-approved
+ * worksheet.
  */
 export async function GET(
   _request: Request,

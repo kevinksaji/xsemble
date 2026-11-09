@@ -26,7 +26,7 @@ import { GroupDialog } from "./group-dialog";
 import { MemberChecklist } from "./member-checklist";
 
 /**
- * 2.1 / 2.3 — a request goes to one group (2.3): choose it, then tick the members of it
+ * 2.1 / 2.3 — a request goes to one group (2.1): choose it, then tick the members of it
  * who receive the request. "New group" creates one and chooses it.
  */
 export function GroupMemberPicker({

@@ -5,10 +5,11 @@ data-collation tool.
 
 ## Requirements — always read first
 
-- **[`docs/xsemble-user-stories.md`](docs/xsemble-user-stories.md)** is the single source of truth for
+- **[`docs/PLAN.md`](docs/PLAN.md)** (the user stories) is the single source of truth for
   what the product must do. Read the relevant epic/story before changing behaviour in that area.
-  It holds the platform, workflow and data rules too, inside the stories they apply to.
-- **[`docs/PLAN.md`](docs/PLAN.md)** — architecture, data model, route map, build order.
+  It holds the platform, workflow and data rules too, inside the stories they apply to. Tick a
+  story's acceptance criteria only once they're implemented and verified in code.
+- Architecture and layering are described below; the data model is `src/db/schema.ts`.
 - Reference story IDs (e.g. `// 2.7`, `// 7.2`) in code comments where a rule comes from the doc.
 
 ## Commands

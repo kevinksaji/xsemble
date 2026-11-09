@@ -17,7 +17,7 @@ export type ExcelPrefill = { fileName: string; rows: PrefillRow[] };
 
 /**
  * 2.7 / 2.10 — the launch page's pre-fill: which source is chosen (none, Excel rows, or an earlier
- * request on the saved template), what it has, and whether the selected recipients are exactly its
+ * request on the saved template or the one being copied), what it has, and whether the selected recipients are exactly its
  * officers (the PMC column). The Excel rows live in this hook; an earlier request is prepared by the server per
  * template, so the URL (`copyFrom`) holds that choice.
  */

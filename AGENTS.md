@@ -10,5 +10,5 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # xSemble
 
-Read [`CLAUDE.md`](./CLAUDE.md) for repo conventions and [`docs/xsemble-user-stories.md`](./docs/xsemble-user-stories.md)
+Read [`CLAUDE.md`](./CLAUDE.md) for repo conventions and [`docs/PLAN.md`](./docs/PLAN.md)
 for requirements (the user stories).

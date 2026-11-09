@@ -5,7 +5,7 @@ import { KeyValueItem } from "@/components/common/key-value-item";
 import { ItemGroup } from "@/components/ui/item";
 import { formatDate } from "@/lib/domain/deadline";
 
-/** 2.1 prototype — "Launch collation request?" confirmation. */
+/** 2.2 — the "Launch collation request?" confirmation before launching. */
 export function ConfirmLaunchDialog({
   open,
   onBack,
