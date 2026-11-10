@@ -328,7 +328,7 @@ export function RemarksPanel({
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
         title="Delete this remark?"
-        description="It hasn't been shared yet, so no one else has seen it."
+        description="It has not been shared yet, so no one else has seen it."
         confirmLabel="Delete"
         destructive
         pending={pending}

@@ -22,7 +22,6 @@ const fields: TemplateField[] = [
     options: ["Up", "Flat", "Down"],
   },
   { id: "due", name: "Due", type: "date", required: false, options: [] },
-  { id: "paper", name: "Paper", type: "file", required: false, options: [] },
 ];
 
 const sheet = (headers: SheetData["headers"], rows: SheetData["rows"]) => ({
@@ -130,13 +129,13 @@ describe("Officer Excel import (6.1)", () => {
     expect(r.problems).toEqual([]);
   });
 
-  it("reports ignored columns and fields with no column; File Upload is never imported", () => {
+  it("reports ignored columns and fields with no column", () => {
     const r = importWorksheetValues(
       fields,
-      sheet(["Metric", "Notes", "Paper"], [["x", "n", "file.pdf"]]),
+      sheet(["Metric", "Notes"], [["x", "n"]]),
     );
     expect(r.matched).toEqual(["Metric"]);
-    expect(r.ignored).toEqual(["Notes", "Paper"]);
+    expect(r.ignored).toEqual(["Notes"]);
     expect(r.missing).toEqual(["Q4 Value", "Trend", "Due"]);
     expect(r.values).toEqual({ metric: "x" });
   });

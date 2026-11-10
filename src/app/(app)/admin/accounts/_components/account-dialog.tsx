@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
 
 import { createAccountAction, type SetupLink } from "@/actions/accounts";
+import { FormErrors } from "@/components/common/form-errors";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -56,6 +57,7 @@ export function AccountDialog({
   const onSubmit = form.handleSubmit((values) =>
     run(() => createAccountAction(values), {
       onSuccess: onCreated,
+      inline: true,
       onError: (f) => setServerErrors(form.setError, f),
     }),
   );
@@ -63,7 +65,7 @@ export function AccountDialog({
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
-        <form onSubmit={onSubmit} className="contents">
+        <form onSubmit={onSubmit} noValidate className="contents">
           <DialogHeader>
             <DialogTitle>
               {isNew ? "New account" : `Activate ${initial.name}`}
@@ -73,6 +75,7 @@ export function AccountDialog({
               from a one-time link. No password is generated or shared.
             </DialogDescription>
           </DialogHeader>
+          <FormErrors errors={form.formState.errors} />
           <FieldGroup>
             {isNew && (
               <>
@@ -117,12 +120,19 @@ export function AccountDialog({
                 <Controller
                   name="department"
                   control={form.control}
-                  render={({ field }) => (
-                    <Field>
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
                       <FieldLabel htmlFor={field.name}>
                         Department (optional)
                       </FieldLabel>
-                      <Input {...field} id={field.name} />
+                      <Input
+                        {...field}
+                        id={field.name}
+                        aria-invalid={fieldState.invalid}
+                      />
+                      {fieldState.invalid && (
+                        <FieldError errors={[fieldState.error]} />
+                      )}
                     </Field>
                   )}
                 />

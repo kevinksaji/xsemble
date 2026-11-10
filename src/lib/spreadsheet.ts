@@ -3,11 +3,15 @@ import "server-only";
 import { parse } from "csv-parse/sync";
 import ExcelJS from "exceljs";
 
-import type { RawCell, SheetData } from "@/lib/domain/excel-import";
+import {
+  MAX_SPREADSHEET_MB,
+  type RawCell,
+  type SheetData,
+  spreadsheetFileProblem,
+} from "@/lib/domain/excel-import";
 import { AppError, isAppError } from "@/lib/errors/app-error";
 import { type ActionResult, failure, ok } from "@/lib/errors/result";
 
-const MAX_SPREADSHEET_MB = 10;
 const MAX_ROWS = 5_000;
 const MAX_COLUMNS = 100;
 
@@ -82,15 +86,14 @@ function readCsv(buffer: Buffer): SheetData {
 
 /** Reads the first visible sheet of an .xlsx, or a .csv, into header + rows. */
 async function readSpreadsheet(file: File): Promise<SheetData> {
-  const name = file.name.toLowerCase();
-  if (file.size > MAX_SPREADSHEET_MB * 1024 * 1024)
-    throw new AppError("file_too_large", {
-      params: { maxMb: MAX_SPREADSHEET_MB },
-    });
+  const problem = spreadsheetFileProblem(file);
+  if (problem === "file_too_large")
+    throw new AppError(problem, { params: { maxMb: MAX_SPREADSHEET_MB } });
+  if (problem) throw new AppError(problem);
   const buffer = Buffer.from(await file.arrayBuffer());
-  if (name.endsWith(".xlsx")) return readXlsx(buffer);
-  if (name.endsWith(".csv")) return readCsv(buffer);
-  throw new AppError("file_type_unsupported");
+  return file.name.toLowerCase().endsWith(".xlsx")
+    ? readXlsx(buffer)
+    : readCsv(buffer);
 }
 
 /**
@@ -115,8 +118,13 @@ export async function readSheetUpload(
 }
 
 export type XlsxColumn = { header: string; width?: number };
-export type XlsxCell =
-  string | number | null | { text: string; hyperlink: string };
+export type XlsxCell = string | number | null;
+
+/** RFC 6266 attachment header with a UTF-8 filename, for downloads. */
+export function attachmentHeader(fileName: string): string {
+  const ascii = fileName.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "'");
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+}
 
 /** Builds a single-sheet .xlsx with a bold, frozen header row. */
 export async function buildXlsx(
@@ -138,21 +146,6 @@ export async function buildXlsx(
     width: c.width ?? Math.min(48, Math.max(12, c.header.length + 4)),
   }));
   ws.getRow(1).font = { bold: true };
-  for (const row of rows) {
-    const added = ws.addRow(
-      row.map((cell) =>
-        cell && typeof cell === "object"
-          ? { text: cell.text, hyperlink: cell.hyperlink }
-          : cell,
-      ),
-    );
-    row.forEach((cell, i) => {
-      if (cell && typeof cell === "object")
-        added.getCell(i + 1).font = {
-          color: { argb: "FF0563C1" },
-          underline: true,
-        };
-    });
-  }
+  ws.addRows(rows);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

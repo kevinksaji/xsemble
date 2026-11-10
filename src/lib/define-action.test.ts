@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { defineAction, noAuth } from "./define-action";
+import { defineAction, defineFormAction, noAuth } from "./define-action";
 import { AppError } from "./errors/app-error";
 import { errorMessage } from "./errors/catalog";
 import { failure, ok } from "./errors/result";
@@ -164,5 +164,76 @@ describe("problemFromError", () => {
       thrown = error;
     }
     expect(() => problemFromError(thrown, { route: "r" })).toThrow();
+  });
+});
+
+describe("defineFormAction", () => {
+  const form = (entries: Record<string, string>) => {
+    const data = new FormData();
+    for (const [k, v] of Object.entries(entries)) data.set(k, v);
+    return data;
+  };
+  const signIn = z.object({
+    email: z.string().trim().min(1, "Enter your email."),
+    password: z.string().min(1, "Enter your password."),
+  });
+
+  it("returns field errors with only the values it may keep, never the password", async () => {
+    const action = defineFormAction(
+      { name: "t", auth: noAuth, input: signIn, keep: ["email"] },
+      async () => undefined,
+    );
+    expect(
+      await action(undefined, form({ email: "ann@x.sg", password: "" })),
+    ).toEqual({
+      ok: false,
+      kind: "invalid_input",
+      code: "invalid_input",
+      message: "Enter your password.",
+      fieldErrors: { password: ["Enter your password."] },
+      values: { email: "ann@x.sg" },
+    });
+  });
+
+  it("returns the handler's refusal with the kept values, and nothing on success", async () => {
+    const refused = defineFormAction(
+      { name: "t", auth: noAuth, input: signIn, keep: ["email"] },
+      async () => failure("sign_in_failed"),
+    );
+    expect(
+      await refused(undefined, form({ email: "ann@x.sg", password: "pw" })),
+    ).toEqual({ ...failure("sign_in_failed"), values: { email: "ann@x.sg" } });
+
+    const accepted = defineFormAction(
+      { name: "t", auth: noAuth, input: signIn },
+      async () => undefined,
+    );
+    expect(
+      await accepted(undefined, form({ email: "a", password: "b" })),
+    ).toBeUndefined();
+  });
+
+  it("lets a redirect on success through to Next.js", async () => {
+    const action = defineFormAction(
+      { name: "t", auth: noAuth, input: signIn },
+      async () => redirect("/home"),
+    );
+    await expect(
+      action(undefined, form({ email: "a", password: "b" })),
+    ).rejects.toMatchObject({ digest: expect.stringContaining("/home") });
+  });
+
+  it("hides an unexpected error behind a reference", async () => {
+    vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    const action = defineFormAction(
+      { name: "t", auth: noAuth, input: signIn },
+      async () => {
+        throw new Error("db password=secret");
+      },
+    );
+    const state = await action(undefined, form({ email: "a", password: "b" }));
+    expect(state).toMatchObject({ kind: "unexpected", values: {} });
+    expect(state?.ref).toMatch(/^\w{5}-\w{5}$/);
+    expect(JSON.stringify(state)).not.toContain("secret");
   });
 });

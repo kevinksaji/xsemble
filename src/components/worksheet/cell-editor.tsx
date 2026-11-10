@@ -1,19 +1,8 @@
 "use client";
 
-import { FileIcon, UploadIcon, XIcon } from "lucide-react";
-import { type KeyboardEvent, useRef, useState } from "react";
-import { toast } from "sonner";
+import { type KeyboardEvent, useState } from "react";
 
 import { DatePicker } from "@/components/common/date-picker";
-import {
-  Attachment,
-  AttachmentAction,
-  AttachmentActions,
-  AttachmentContent,
-  AttachmentMedia,
-  AttachmentTitle,
-  AttachmentTrigger,
-} from "@/components/ui/attachment";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -22,16 +11,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Spinner } from "@/components/ui/spinner";
 import type { TemplateField } from "@/lib/domain/fields";
-import {
-  cellText,
-  type CellValue,
-  coerceCell,
-  isFileRef,
-} from "@/lib/domain/worksheet";
-import { errorMessage } from "@/lib/errors/catalog";
-import { UploadError, uploadWorksheetFile } from "@/lib/upload-client";
+import { cellText, type CellValue, coerceCell } from "@/lib/domain/worksheet";
 import { cn } from "@/lib/utils";
 
 export type CellEditorProps = {
@@ -39,11 +20,11 @@ export type CellEditorProps = {
   value: CellValue | undefined;
   onCommit: (value: CellValue) => void;
   invalid?: boolean;
+  /** The id of the element describing this cell's problem (`aria-describedby`). */
+  errorId?: string;
   /** Marks the cell so the grid's paste can find the column it landed on. */
   cellId: string;
   onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void;
-  /** Enables File Upload. */
-  submissionId?: string;
 };
 
 /** Borderless, so the control reads as a spreadsheet cell inside the grid. */
@@ -56,6 +37,7 @@ function TextCell({
   value,
   cellId,
   invalid,
+  errorId,
   onCommit,
   onKeyDown,
 }: CellEditorProps) {
@@ -70,6 +52,7 @@ function TextCell({
       value={draft}
       inputMode={field.type === "number" ? "decimal" : undefined}
       aria-invalid={invalid || undefined}
+      aria-describedby={errorId}
       aria-label={field.name}
       className={cn(
         CELL_CLASS,
@@ -93,6 +76,7 @@ function DropdownCell({
   value,
   cellId,
   invalid,
+  errorId,
   onCommit,
   onKeyDown,
 }: CellEditorProps) {
@@ -110,6 +94,7 @@ function DropdownCell({
       <SelectTrigger
         data-cell={cellId}
         aria-invalid={invalid || unknown || undefined}
+        aria-describedby={errorId}
         aria-label={field.name}
         className={cn(CELL_CLASS, "justify-between")}
         onKeyDown={onKeyDown}
@@ -137,6 +122,7 @@ function DateCell({
   value,
   cellId,
   invalid,
+  errorId,
   onCommit,
   onKeyDown,
 }: CellEditorProps) {
@@ -148,6 +134,7 @@ function DateCell({
       clearable
       data-cell={cellId}
       aria-invalid={invalid || undefined}
+      aria-describedby={errorId}
       aria-label={field.name}
       className={CELL_CLASS}
       onKeyDown={onKeyDown}
@@ -155,117 +142,9 @@ function DateCell({
   );
 }
 
-function FileCell({
-  field,
-  value,
-  cellId,
-  invalid,
-  onCommit,
-  onKeyDown,
-  submissionId,
-}: CellEditorProps) {
-  const input = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState<string | null>(null);
-  const file = isFileRef(value) ? value : null;
-
-  async function upload(f: File) {
-    if (!submissionId) return;
-    setUploading(f.name);
-    try {
-      const uploaded = await uploadWorksheetFile(submissionId, f);
-      onCommit(uploaded);
-    } catch (e) {
-      toast.error(
-        e instanceof UploadError ? e.message : errorMessage("upload_failed"),
-      );
-    } finally {
-      setUploading(null);
-      if (input.current) input.current.value = "";
-    }
-  }
-
-  // shadcn Attachment: idle (dashed, click to upload) → uploading → done (download / remove).
-  const state = uploading ? "uploading" : file ? "done" : "idle";
-  return (
-    <div className="flex h-9 min-w-44 items-center px-1">
-      <input
-        ref={input}
-        type="file"
-        hidden
-        aria-label={`Upload ${field.name}`}
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) void upload(f);
-        }}
-      />
-      <Attachment
-        size="xs"
-        state={state}
-        className="w-full min-w-0"
-        aria-invalid={invalid || undefined}
-      >
-        <AttachmentMedia>
-          {state === "uploading" ? (
-            <Spinner />
-          ) : state === "done" ? (
-            <FileIcon />
-          ) : (
-            <UploadIcon />
-          )}
-        </AttachmentMedia>
-        <AttachmentContent>
-          <AttachmentTitle
-            className={cn(
-              state === "idle" && "font-normal text-muted-foreground",
-            )}
-          >
-            {file?.name ??
-              uploading ??
-              (submissionId ? "Upload file" : "File upload")}
-          </AttachmentTitle>
-        </AttachmentContent>
-        {file ? (
-          <AttachmentTrigger
-            render={
-              <a
-                href={`/api/files/${file.fileId}`}
-                aria-label={`Download ${file.name}`}
-                data-cell={cellId}
-                onKeyDown={onKeyDown}
-              />
-            }
-          />
-        ) : (
-          state === "idle" &&
-          submissionId && (
-            <AttachmentTrigger
-              aria-label={`Upload ${field.name}`}
-              data-cell={cellId}
-              onClick={() => input.current?.click()}
-              onKeyDown={onKeyDown}
-            />
-          )
-        )}
-        {file && (
-          <AttachmentActions>
-            <AttachmentAction
-              aria-label={`Remove ${file.name}`}
-              onClick={() => onCommit(null)}
-            >
-              <XIcon />
-            </AttachmentAction>
-          </AttachmentActions>
-        )}
-      </Attachment>
-    </div>
-  );
-}
-
 /** The editor for one cell, chosen by the field's type. */
 export function CellEditor(props: CellEditorProps) {
   switch (props.field.type) {
-    case "file":
-      return <FileCell {...props} />;
     case "dropdown":
       return <DropdownCell {...props} />;
     case "date":

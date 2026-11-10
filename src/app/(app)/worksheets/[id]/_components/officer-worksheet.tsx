@@ -2,6 +2,7 @@
 
 import {
   CheckIcon,
+  CircleAlertIcon,
   CloudIcon,
   SendIcon,
   TriangleAlertIcon,
@@ -36,15 +37,19 @@ import {
 import {
   Field,
   FieldDescription,
+  FieldError,
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { RemarksPanel } from "@/components/worksheet/remarks-panel";
-import { WorksheetGrid } from "@/components/worksheet/worksheet-grid";
+import {
+  focusCell,
+  WorksheetGrid,
+} from "@/components/worksheet/worksheet-grid";
 import type { WorksheetView } from "@/data/worksheets";
-import { useServerAction } from "@/hooks/use-server-action";
+import { callAction, useServerAction } from "@/hooks/use-server-action";
 import { useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes-warning";
 import { formatDateTime } from "@/lib/domain/deadline";
 import { AWAITING_REVIEW } from "@/lib/domain/status";
@@ -54,7 +59,8 @@ import {
   type WorksheetValues,
 } from "@/lib/domain/worksheet";
 import type { WorksheetImport } from "@/lib/domain/worksheet-import";
-import type { ActionResult } from "@/lib/errors/result";
+import type { ActionFailure, ActionResult } from "@/lib/errors/result";
+import type { Problem } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 
 import { ImportValuesButton } from "./import-values";
@@ -71,6 +77,11 @@ type Draft = {
 };
 
 const AUTOSAVE_MS = 1200;
+
+const PROJECT_INPUT_ID = "worksheet-project";
+const APPROVER_INPUT_ID = "worksheet-approver";
+
+const focusById = (id: string) => () => document.getElementById(id)?.focus();
 
 /** A draft as the save and submit actions take it. */
 const payload = (d: Draft) => ({
@@ -93,10 +104,14 @@ export function OfficerWorksheet({ view }: { view: WorksheetView }) {
   });
   // 3.4 — the AO is fixed once the worksheet has been submitted; a returned one goes back to them.
   const approverLocked = s.lastSubmittedAt !== null;
-  const [issues, setIssues] = useState<ValueIssue[]>([]);
+  // Why the last submit was refused, shown above the grid until the officer edits again (3.4).
+  const [refusal, setRefusal] = useState<ActionFailure | null>(null);
+  const issues: ValueIssue[] = valueIssuesFrom(refusal?.fieldErrors);
+  const detailError = (path: "project" | "approverPersonId") =>
+    refusal?.fieldErrors?.[path]?.join(" ");
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [report, setReport] = useState<ImportReport | null>(null);
-  const { pending: submitting, run } = useServerAction();
+  const { pending: submitting, run, report: reportFailure } = useServerAction();
   const revision = useRef(s.revision);
   const latest = useRef(draft);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -110,11 +125,13 @@ export function OfficerWorksheet({ view }: { view: WorksheetView }) {
     if (inflight.current) await inflight.current;
     const snapshot = latest.current;
     setSaveState("saving");
-    const saving = saveWorksheetAction({
-      submissionId: s.id,
-      ...payload(snapshot),
-      revision: revision.current,
-    }).then((res) => {
+    const saving = callAction(() =>
+      saveWorksheetAction({
+        submissionId: s.id,
+        ...payload(snapshot),
+        revision: revision.current,
+      }),
+    ).then((res) => {
       if (!res.ok) setSaveState("error");
       else {
         revision.current = res.data.revision;
@@ -136,15 +153,15 @@ export function OfficerWorksheet({ view }: { view: WorksheetView }) {
     setSaveState("dirty");
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(
-      () => void persist().then((res) => !res.ok && toast.error(res.message)),
+      () => void persist().then((res) => !res.ok && reportFailure(res)),
       AUTOSAVE_MS,
     );
+    setRefusal(null);
   };
 
   const onValuesChange = (values: WorksheetValues) => {
     change({ values });
     setReport(null);
-    if (issues.length) setIssues([]);
   };
 
   // 6.1 — the imported values fill the worksheet as an ordinary draft, to review and edit.
@@ -178,10 +195,37 @@ export function OfficerWorksheet({ view }: { view: WorksheetView }) {
           d.status === "resubmitted"
             ? "Resubmitted to your Approving Officer"
             : "Submitted to your Approving Officer",
-        // Cells that block submission come back as field errors on `values.<field id>`.
-        onError: (failure) => setIssues(valueIssuesFrom(failure.fieldErrors)),
+        // Missing details and cells that block submission come back as field errors (on
+        // `project`, `approverPersonId` and `values.<field id>`), shown in the summary below.
+        inline: true,
+        onError: (failure) => {
+          if (failure.kind !== "invalid_input") return;
+          setRefusal(failure);
+          const first = failure.fieldErrors?.project
+            ? PROJECT_INPUT_ID
+            : failure.fieldErrors?.approverPersonId
+              ? APPROVER_INPUT_ID
+              : null;
+          const firstCell = valueIssuesFrom(failure.fieldErrors)[0];
+          if (first) focusById(first)();
+          else if (firstCell) focusCell(s.fields, firstCell.fieldId);
+        },
       },
     );
+
+  const refusalProblems: Problem[] = refusal
+    ? [
+        ...(["project", "approverPersonId"] as const).flatMap((path) => {
+          const message = detailError(path);
+          const id = path === "project" ? PROJECT_INPUT_ID : APPROVER_INPUT_ID;
+          return message ? [{ message, focus: focusById(id) }] : [];
+        }),
+        ...issues.map((issue) => ({
+          message: issue.message,
+          focus: () => focusCell(s.fields, issue.fieldId),
+        })),
+      ]
+    : [];
 
   const lastAoRemark = [...view.remarks]
     .reverse()
@@ -277,30 +321,30 @@ export function OfficerWorksheet({ view }: { view: WorksheetView }) {
                   </Alert>
                 )}
                 <ErrorSummary
-                  title="Some of the file wasn't imported"
+                  title="Some of the file was not imported"
                   problems={report.problems}
                   limit={8}
                 />
               </>
             )}
-            {issues.length > 0 && (
-              <Alert variant="destructive">
-                <AlertTitle>
-                  Fix {issues.length} issue{issues.length === 1 ? "" : "s"}{" "}
-                  before submitting
-                </AlertTitle>
-                <AlertDescription>
-                  Highlighted cells: hover one to see what&apos;s wrong.
-                </AlertDescription>
-              </Alert>
-            )}
+            {refusal &&
+              (refusalProblems.length > 0 ? (
+                <ErrorSummary
+                  title={refusal.message}
+                  problems={refusalProblems}
+                />
+              ) : (
+                <Alert variant="destructive">
+                  <CircleAlertIcon />
+                  <AlertDescription>{refusal.message}</AlertDescription>
+                </Alert>
+              ))}
             <WorksheetGrid
               fields={s.fields}
               values={draft.values}
               officer={{ name: s.officerName }}
               onChange={editable ? onValuesChange : undefined}
               issues={issues}
-              submissionId={editable ? s.id : undefined}
             />
           </CardContent>
         </Card>
@@ -317,33 +361,57 @@ export function OfficerWorksheet({ view }: { view: WorksheetView }) {
             </CardHeader>
             <CardContent>
               <FieldGroup>
-                <Field>
-                  <FieldLabel htmlFor="worksheet-project">Project</FieldLabel>
+                <Field data-invalid={Boolean(detailError("project"))}>
+                  <FieldLabel htmlFor={PROJECT_INPUT_ID}>Project</FieldLabel>
                   <Input
-                    id="worksheet-project"
+                    id={PROJECT_INPUT_ID}
                     value={draft.project}
                     maxLength={300}
-                    placeholder="e.g. HR Portal 2"
+                    placeholder="For example, HR Portal 2"
+                    aria-invalid={Boolean(detailError("project")) || undefined}
+                    aria-describedby={
+                      detailError("project")
+                        ? `${PROJECT_INPUT_ID}-error`
+                        : undefined
+                    }
                     onChange={(e) => change({ project: e.target.value })}
                   />
+                  {detailError("project") && (
+                    <FieldError id={`${PROJECT_INPUT_ID}-error`}>
+                      {detailError("project")}
+                    </FieldError>
+                  )}
                 </Field>
-                <Field>
-                  <FieldLabel>Approving Officer</FieldLabel>
+                <Field data-invalid={Boolean(detailError("approverPersonId"))}>
+                  <FieldLabel htmlFor={APPROVER_INPUT_ID}>
+                    Approving Officer
+                  </FieldLabel>
                   <PersonPicker
+                    id={APPROVER_INPUT_ID}
                     search={searchApproversAction}
                     value={draft.approver}
                     placeholder="Search by name or email"
-                    aria-label="Approving Officer"
                     disabled={approverLocked}
+                    aria-invalid={Boolean(detailError("approverPersonId"))}
+                    aria-describedby={`${APPROVER_INPUT_ID}-description${
+                      detailError("approverPersonId")
+                        ? ` ${APPROVER_INPUT_ID}-error`
+                        : ""
+                    }`}
                     onPick={(p) =>
                       change({ approver: { id: p.id, name: p.name } })
                     }
                   />
-                  <FieldDescription>
+                  <FieldDescription id={`${APPROVER_INPUT_ID}-description`}>
                     {approverLocked
                       ? "Fixed after your first submission, so your worksheet goes back to the same Approving Officer."
                       : "Who reviews your worksheet. Fixed once you submit."}
                   </FieldDescription>
+                  {detailError("approverPersonId") && (
+                    <FieldError id={`${APPROVER_INPUT_ID}-error`}>
+                      {detailError("approverPersonId")}
+                    </FieldError>
+                  )}
                 </Field>
               </FieldGroup>
             </CardContent>

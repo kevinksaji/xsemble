@@ -7,7 +7,6 @@ import {
   people,
   remarks,
   submissions,
-  uploadedFiles,
   users,
 } from "@/db/schema";
 import type { Db } from "@/lib/db";
@@ -959,7 +958,7 @@ describe("managing groups (2.11)", () => {
     expect(await groupNameTaken("Swapped", crypto.randomUUID())).toBe(true);
   });
 
-  it("deletes a request with its worksheets, remarks and file records, and returns the files to remove (2.12)", async () => {
+  it("deletes a request with its worksheets and remarks (2.12)", async () => {
     const group = await byName("Swapped");
     const template = await createTemplate(pmo, {
       name: "Request delete test",
@@ -979,20 +978,9 @@ describe("managing groups (2.11)", () => {
     const request = (await getRequestByRef(launched.ref))!;
     const [worksheet] = await listTracking(request.id);
     await addRemark(worksheet.id, pmo.id, "A remark");
-    await db.insert(uploadedFiles).values({
-      submissionId: worksheet.id,
-      originalName: "evidence.pdf",
-      storageKey: "2099/12/evidence.pdf",
-      contentType: "application/pdf",
-      sizeBytes: 10,
-    });
 
     const deleted = await deleteRequest(pmo, launched.ref);
-    expect(deleted).toEqual({
-      ok: true,
-      name: "To be deleted",
-      storageKeys: ["2099/12/evidence.pdf"],
-    });
+    expect(deleted).toEqual({ ok: true, name: "To be deleted" });
     expect(await getRequestByRef(launched.ref)).toBeNull();
     const worksheets = await db
       .select()
@@ -1004,12 +992,6 @@ describe("managing groups (2.11)", () => {
         .select()
         .from(remarks)
         .where(eq(remarks.submissionId, worksheet.id)),
-    ).toHaveLength(0);
-    expect(
-      await db
-        .select()
-        .from(uploadedFiles)
-        .where(eq(uploadedFiles.submissionId, worksheet.id)),
     ).toHaveLength(0);
     expect(await getTemplate(template.id)).not.toBeNull();
     const [audit] = await db

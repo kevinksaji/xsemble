@@ -63,7 +63,8 @@ describe("error catalog", () => {
  */
 function copyProblems(message: string): string[] {
   const problems: string[] = [];
-  if (!/^[A-Z]/.test(message)) problems.push("sentence case");
+  // The product name keeps its own spelling at the start of a sentence.
+  if (!/^([A-Z]|xSemble\b)/.test(message)) problems.push("sentence case");
   if (!message.endsWith(".")) problems.push("full stop");
   // n't, 're, 've, 'll, 'd, 'm, and the common "it's"-type forms; straight or curly apostrophe.
   if (

@@ -191,7 +191,7 @@ export function AccountsTable({
         open={disabling !== null}
         onOpenChange={(o) => !o && setDisabling(null)}
         title={`Disable ${disabling?.name ?? "this account"}?`}
-        description="They're signed out immediately and can't sign in until the account is re-enabled. Their worksheets and history are kept."
+        description="They are signed out immediately and cannot sign in until the account is re-enabled. Their worksheets and history are kept."
         confirmLabel="Disable account"
         destructive
         pending={pending}

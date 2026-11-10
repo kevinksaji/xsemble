@@ -26,7 +26,7 @@ export default async function NewTemplatePage({
         title={source ? "Copy template" : "New template"}
         description={
           source
-            ? "You're editing a separate copy. The original template stays unchanged."
+            ? "You are editing a separate copy. The original template stays unchanged."
             : "Define the columns officers will fill in, or import them from an Excel file."
         }
       />

@@ -12,12 +12,10 @@ export const env = createEnv({
     SUPER_ADMIN_NAME: z.string().trim().optional(),
     SUPER_ADMIN_EMAIL: z.email().optional(),
     SUPER_ADMIN_PASSWORD: z.string().optional(),
-    UPLOAD_DIR: z.string().default("./uploads"),
-    MAX_UPLOAD_MB: z.coerce.number().int().positive().default(10),
-    // Set on Vercel (Blob store connected): File Upload cells go to Vercel Blob instead of disk.
-    BLOB_READ_WRITE_TOKEN: z.string().optional(),
-    // Bearer secret Vercel Cron sends to /api/cron/deadlines (also set it on any external pinger).
-    CRON_SECRET: z.string().min(16).optional(),
+    // How many proxies in front of the app append to X-Forwarded-For (7.1 sign-in limits). 1 for
+    // `next dev` / `next start` alone, or behind one ingress; 2 with a load balancer in front of it.
+    TRUSTED_PROXY_COUNT: z.coerce.number().int().min(1).max(10).default(1),
+    // In-app scheduled jobs (development / Docker Compose); 0 on Kubernetes, which uses a CronJob.
     DEADLINE_SWEEP_INTERVAL_SECONDS: z.coerce.number().int().min(0).default(60),
     LOG_LEVEL: z
       .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])

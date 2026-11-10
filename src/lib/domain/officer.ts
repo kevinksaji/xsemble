@@ -98,7 +98,7 @@ export function mismatchProblems(
       : []),
     ...(comparison.ambiguous.length
       ? [
-          `More than one recipient is called ${comparison.ambiguous.join(", ")}, so ${sourceName}'s rows can't be matched to them`,
+          `More than one recipient is called ${comparison.ambiguous.join(", ")}, so ${sourceName}'s rows cannot be matched to them`,
         ]
       : []),
   ];

@@ -25,7 +25,7 @@ export default async function SetupPage({
     return (
       <Card>
         <CardHeader>
-          <CardTitle>This link can&apos;t be used</CardTitle>
+          <CardTitle>This link cannot be used</CardTitle>
           <CardDescription>
             Setup links work once and expire after 72 hours. Ask your
             administrator for a new one.

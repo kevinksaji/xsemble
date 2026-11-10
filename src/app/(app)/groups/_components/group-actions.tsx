@@ -50,7 +50,7 @@ export function GroupActions({ group }: { group: GroupWithMembers }) {
         open={deleting}
         onOpenChange={setDeleting}
         title={`Delete ${group.name}?`}
-        description="Requests already launched from this group keep their worksheets, but you can no longer add officers to them from it. This can't be undone."
+        description="Requests already launched from this group keep their worksheets, but you can no longer add officers to them from it. This cannot be undone."
         confirmLabel="Delete group"
         destructive
         pending={pending}

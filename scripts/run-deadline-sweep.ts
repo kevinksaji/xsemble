@@ -1,20 +1,17 @@
 /**
- * Runs the deadline auto-approve sweep once (Epic 5). Use from a scheduler (e.g. a Kubernetes
- * CronJob) when DEADLINE_SWEEP_INTERVAL_SECONDS=0 disables the in-app interval.
+ * Runs the scheduled jobs once (Epic 5): closes requests past their deadline and prunes old
+ * sign-in attempts. Production runs this from a Kubernetes CronJob (its
+ * manifest is in the infra repo); exits non-zero on failure so the Job is retried and alerted.
  */
 import "dotenv/config";
 
 import { closeDb } from "@/lib/db";
-import { processDueDeadlines } from "@/repositories/deadlines";
+import { runScheduledJobs } from "@/lib/jobs/scheduled";
+import { logger } from "@/lib/logger";
 
-processDueDeadlines()
-  .then((r) =>
-    console.info(
-      `Closed ${r.requests} request(s): ${r.autoApproved} auto-approved, ${r.notSubmitted} not submitted.`,
-    ),
-  )
-  .catch((e) => {
-    console.error(e);
+runScheduledJobs()
+  .catch((err: unknown) => {
+    logger.error({ err, job: "deadlines" }, "Deadline sweep failed");
     process.exitCode = 1;
   })
   .finally(() => closeDb());

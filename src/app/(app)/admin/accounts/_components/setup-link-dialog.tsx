@@ -36,8 +36,8 @@ export function SetupLinkDialog({
           <DialogTitle>One-time link for {link.email}</DialogTitle>
           <DialogDescription>
             Pass this on securely. It works once and expires{" "}
-            {formatDateTime(new Date(link.expiresAt))} (72 hours). It won&apos;t
-            be shown again — issue a new one if it&apos;s lost.
+            {formatDateTime(new Date(link.expiresAt))} (72 hours). It will not
+            be shown again, so issue a new one if it is lost.
           </DialogDescription>
         </DialogHeader>
         <InputGroup>

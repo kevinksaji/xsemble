@@ -34,6 +34,14 @@ export type ActionFailure = {
 
 export type ActionResult<T = void> = ActionSuccess<T> | ActionFailure;
 
+/**
+ * What a native form's Server Action (`defineFormAction`, `useActionState`) returns: `undefined`
+ * before the first submit, or why the submit was refused, with the values the user typed so the
+ * form can keep them. Passwords are never sent back. Success redirects instead of returning.
+ */
+export type FormState =
+  (ActionFailure & { values?: Record<string, string> }) | undefined;
+
 export function ok(): ActionSuccess<void>;
 export function ok<T>(data: T): ActionSuccess<T>;
 export function ok(data?: unknown): ActionSuccess<unknown> {

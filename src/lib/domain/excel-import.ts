@@ -10,6 +10,26 @@ import { PMC_COLUMN } from "./officer";
 import { normalizeDateText } from "./worksheet";
 
 /** A normalised spreadsheet cell, independent of the reader (exceljs / csv-parse). */
+/**
+ * Spreadsheets the app reads: .xlsx or .csv, at most 10 MB. Checked in the browser before upload
+ * (DSS WU-12, error prevention) and again by the server; next.config.ts allows request bodies a
+ * little larger, so an oversized file gets this message rather than a framework error.
+ */
+export const MAX_SPREADSHEET_MB = 10;
+const SPREADSHEET_EXTENSIONS = [".xlsx", ".csv"];
+
+/** Why a file cannot be read as a spreadsheet, as an error code; null when it can. */
+export function spreadsheetFileProblem(file: {
+  name: string;
+  size: number;
+}): "file_type_unsupported" | "file_too_large" | null {
+  const name = file.name.toLowerCase();
+  if (!SPREADSHEET_EXTENSIONS.some((ext) => name.endsWith(ext)))
+    return "file_type_unsupported";
+  if (file.size > MAX_SPREADSHEET_MB * 1024 * 1024) return "file_too_large";
+  return null;
+}
+
 export type RawCell = string | number | boolean | Date | null;
 
 export type SheetData = { headers: RawCell[]; rows: RawCell[][] };

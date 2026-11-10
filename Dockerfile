@@ -17,7 +17,8 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 
-# Migrations, seed and the deadline job (`npm run migrate | seed | jobs:deadlines`).
+# Migrations and the scheduled jobs (`npm run migrate | jobs:deadlines`): the image for the
+# Kubernetes migrate Job and deadline CronJob (manifests in the infra repo).
 FROM node:26-alpine AS tools
 WORKDIR /app
 ENV NODE_ENV=production
@@ -26,7 +27,8 @@ COPY package.json tsconfig.json drizzle.config.ts ./
 COPY drizzle ./drizzle
 COPY scripts ./scripts
 COPY src ./src
-USER node
+# Numeric (the image's `node` user), so Kubernetes can verify runAsNonRoot.
+USER 1000:1000
 CMD ["npm", "run", "migrate"]
 
 FROM node:26-alpine AS runner
@@ -35,12 +37,11 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
-ENV UPLOAD_DIR=/app/uploads
-RUN addgroup -S nodejs && adduser -S nextjs -G nodejs && mkdir -p /app/uploads && chown nextjs:nodejs /app/uploads
+RUN addgroup -S -g 1001 nodejs && adduser -S -u 1001 -G nodejs nextjs
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
-USER nextjs
+# Numeric, so Kubernetes can verify runAsNonRoot.
+USER 1001:1001
 EXPOSE 3000
-VOLUME ["/app/uploads"]
 CMD ["node", "server.js"]

@@ -78,7 +78,12 @@ const eslintConfig = defineConfig([
   {
     // Repositories, pure domain rules and scripts also run outside Next.js: the seed, migrate and
     // deadline-sweep scripts load them with plain Node, where Next-only modules crash on import.
-    files: ["src/repositories/**", "src/lib/domain/**", "scripts/**"],
+    files: [
+      "src/repositories/**",
+      "src/lib/domain/**",
+      "src/lib/jobs/**",
+      "scripts/**",
+    ],
     rules: {
       "no-restricted-imports": [
         "error",

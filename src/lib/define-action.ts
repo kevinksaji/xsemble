@@ -4,7 +4,12 @@ import { unstable_rethrow } from "next/navigation";
 import type { z } from "zod";
 
 import { errorMessage } from "@/lib/errors/catalog";
-import { type ActionResult, fromZodError } from "@/lib/errors/result";
+import {
+  type ActionFailure,
+  type ActionResult,
+  type FormState,
+  fromZodError,
+} from "@/lib/errors/result";
 import { reportFailure } from "@/lib/errors/server";
 
 type ActionConfig<U, S extends z.ZodType> = {
@@ -63,6 +68,52 @@ export function defineAction<U, S extends z.ZodType, T>(
     } catch (error) {
       unstable_rethrow(error);
       return reportFailure(error, { action: config.name });
+    }
+  };
+}
+
+/**
+ * Defines the Server Action of a native `<form action>` used with `useActionState` (sign-in,
+ * setup link, change password: simple forms the server decides). The same steps as
+ * `defineAction`, taking the form's `FormData`:
+ *
+ * - On a refusal it returns the failure plus the submitted values named in `keep`, so the form
+ *   can show them again. Never list a password there.
+ * - On success the handler redirects (`redirect()` passes through to Next.js).
+ */
+export function defineFormAction<U, S extends z.ZodType>(
+  config: ActionConfig<U, S> & {
+    /** Fields sent back on a refusal so the form keeps them. Never passwords. */
+    keep?: readonly string[];
+  },
+  handler: (
+    input: z.output<S>,
+    context: { user: U },
+  ) => Promise<ActionFailure | void>,
+): (previous: FormState, formData: FormData) => Promise<FormState> {
+  return async (_previous, formData) => {
+    const fields: Record<string, string> = {};
+    for (const [key, value] of formData)
+      if (typeof value === "string") fields[key] = value;
+    const refuse = (failure: ActionFailure): FormState => ({
+      ...failure,
+      values: Object.fromEntries(
+        (config.keep ?? []).flatMap((k) =>
+          k in fields ? [[k, fields[k]]] : [],
+        ),
+      ),
+    });
+    try {
+      const user = await config.auth();
+      const parsed = config.input.safeParse(fields, {
+        error: () => errorMessage("invalid_input"),
+      });
+      if (!parsed.success) return refuse(fromZodError(parsed.error));
+      const refused = await handler(parsed.data, { user });
+      return refused ? refuse(refused) : undefined;
+    } catch (error) {
+      unstable_rethrow(error);
+      return refuse(reportFailure(error, { action: config.name }));
     }
   };
 }

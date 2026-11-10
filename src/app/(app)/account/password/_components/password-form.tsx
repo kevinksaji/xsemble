@@ -3,6 +3,12 @@
 import { useActionState } from "react";
 
 import { changePasswordAction } from "@/actions/auth";
+import {
+  fieldErrorOf,
+  FormAlert,
+  invalidProps,
+  useFocusOnRefusal,
+} from "@/components/auth/form-state";
 import { PasswordFields } from "@/components/auth/password-fields";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,14 +20,19 @@ import {
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 
+const FIELDS = ["current", "password", "confirm"] as const;
+
+/** 7.1 — change your own password. */
 export function PasswordForm({ email }: { email: string }) {
   const [state, action, pending] = useActionState(
     changePasswordAction,
     undefined,
   );
-  const errors = state?.fieldErrors;
+  const alert = useFocusOnRefusal(state, FIELDS);
+  const current = fieldErrorOf(state, "current");
   return (
-    <form action={action}>
+    <form action={action} noValidate>
+      {/* Lets password managers update the credential for the right account. */}
       <input
         type="text"
         name="email"
@@ -31,7 +42,8 @@ export function PasswordForm({ email }: { email: string }) {
         hidden
       />
       <FieldGroup>
-        <Field data-invalid={Boolean(errors?.current) || undefined}>
+        <FormAlert state={state} fields={FIELDS} ref={alert} />
+        <Field data-invalid={Boolean(current) || undefined}>
           <FieldLabel htmlFor="current">Current password</FieldLabel>
           <Input
             id="current"
@@ -39,10 +51,11 @@ export function PasswordForm({ email }: { email: string }) {
             type="password"
             autoComplete="current-password"
             required
+            {...invalidProps(state, "current")}
           />
-          {errors?.current && <FieldError>{errors.current}</FieldError>}
+          {current && <FieldError id="current-error">{current}</FieldError>}
         </Field>
-        <PasswordFields errors={errors} />
+        <PasswordFields state={state} />
         <Button type="submit" disabled={pending}>
           {pending && <Spinner />}
           Change password

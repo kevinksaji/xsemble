@@ -77,28 +77,32 @@ src/lib/          auth/, domain/, db, env helpers, spreadsheet + storage I/O
     (`useFieldArray` for row lists), with the Zod schema in `src/lib/schemas/` shared with the
     Server Action — one set of rules and messages. Schemas must re-parse their own output (the form
     sends parsed values; the action parses again). Submit with
-    `form.handleSubmit(values => run(...))` and `onError: (f) => setServerErrors(form.setError, f)`
-    (`src/lib/forms.ts`). Small forms show `FieldError` inline; editors show
-    `ErrorSummary problems={errorMessages(formState.errors)}` plus `aria-invalid` on inputs; live
-    checklists use `schemaProblems(schema, values)`. Field rules for templates live once in
+    `form.handleSubmit(values => run(..., { inline: true, onError: (f) =>
+setServerErrors(form.setError, f) }))` (`src/lib/forms.ts`), and `noValidate` on the `<form>`.
+    Small forms show `FieldError` per field plus `<FormErrors errors={formState.errors} />`;
+    editors show `ErrorSummary problems={problemsFrom(formState.errors, form.setFocus)}` plus
+    `aria-invalid` on inputs (spread `{...field}` so the summary can focus them); live checklists
+    use `schemaProblems(schema, values)` with `live={false}`. Field rules for templates live once in
     `fieldRuleIssues` (`src/lib/domain/fields.ts`).
   - **Simple forms the server decides** (sign-in, setup link, change password) use a native
-    `<form action>` with `useActionState`, no React Hook Form. The Server Action validates with Zod
-    and is the source of truth. Don't use `useActionState` for a form with row lists, live derived
+    `<form action noValidate>` with `useActionState`, no React Hook Form. The Server Action is a
+    `defineFormAction`, validates with Zod and is the source of truth; the form uses
+    `src/components/auth/form-state.tsx` (`FormAlert`, `invalidProps`, `useFocusOnRefusal`). Don't use `useActionState` for a form with row lists, live derived
     state or nested data: it is not a form-state manager.
-- **Shared pieces** (reuse these; don't rebuild them): `ErrorSummary` for lists of problems,
+- **Shared pieces** (reuse these; don't rebuild them): `ErrorSummary` for lists of problems
+  (each linked to its input, via `problemsFrom`), `FormErrors` for a form's whole-form errors,
   `ActionBar` for sticky page footers, `ConfirmDialog` for confirmations, `SearchInput` /
   `FilterSelect` for list filters, `DatePicker` for dates, `FileUploadButton` /
-  `SpreadsheetUploadButton` for uploads read by a Server Action, `RowActionsMenu` for a row's "⋯"
-  menu, `PaginationBar` for table footers, `MessagePage` for full-page messages,
+  `SpreadsheetUploadButton` for spreadsheets read by a Server Action, `RowActionsMenu` for a row's "⋯"
+  menu, `PaginationBar` for table footers, `MessagePage` for full-page messages (`ErrorFallback`,
+  `NotFoundMessage`, `ForbiddenMessage` for the error, not-found and forbidden pages),
   `KeyValueItem` / `FactItem` for label–value pairs, `MemberChecklist` for ticking a group's members, `ItemList` for a bordered list of Items, and
   `common/tone.tsx` (`Tone`, `ToneBadge`, `TONE_TEXT_CLASSES`, `TONE_SURFACE_CLASSES`) for every
   status / semantic colour.
 - **shadcn first.** Before writing any UI markup, check the registry
   (`npx shadcn search @shadcn`) and add the component (`npx shadcn add <name>`). In use here:
   `item` for row lists, `empty` for empty states, `combobox` for searchable pickers,
-  `message`/`bubble`/`message-scroller` for the remarks thread, `attachment` for File Upload
-  cells, `alert-dialog` (via `common/confirm-dialog`) for every confirmation, `switch` for
+  `message`/`bubble`/`message-scroller` for the remarks thread, `alert-dialog` (via `common/confirm-dialog`) for every confirmation, `switch` for
   immediate on/off settings, `toggle-group` for filter chips, `scroll-area`, `collapsible`,
   `progress`, `pagination`, `kbd`, `button-group`, `navigation-menu`, `field`
   (`orientation="horizontal"` for checkbox/switch + label, `FieldSeparator` for "or"
@@ -115,9 +119,56 @@ src/lib/          auth/, domain/, db, env helpers, spreadsheet + storage I/O
   `<Button render={<Link href="/x" />} nativeButton={false}>`).
 - Strict TypeScript, prefer `type`, no `any`. Validate every action input with Zod.
 - Env vars only through `src/env.ts` (t3-env); keep `.env.sample` in sync.
-- Dates: `date-fns`. Deadlines close at 23:59 SGT (`src/lib/domain/deadline.ts`).
+- Dates: `date-fns`. Deadlines close at 23:59 SGT (`src/lib/domain/deadline.ts`). Show dates
+  and times only through `formatDate` / `formatDateTime` ("1 January 2026", "3:30pm").
 - Record audit events for every workflow and account transition (7.4).
 - Run `npm run check` before finishing.
+
+## Error handling
+
+One failure contract, from the database to the screen. Read `src/lib/errors/catalog.ts` first.
+
+- **Catalog.** Every expected failure is a `code` in `ERRORS` with a coarse `kind` and its
+  message, written once. Never write an error message inline: add a code. Copy follows the
+  Singapore Government Design System (SGDS) writing guide and the Digital Service Standards: say
+  what happened, then what to do; no blame, no jargon; full sentences, no contractions, no
+  "please". `errors.test.ts` checks every message, and `src/lib/copy.test.ts` checks all UI text
+  for contractions and "please".
+- **Kinds decide behaviour** (`src/lib/errors/present.ts`): `invalid_input` / `already_exists`
+  show in the form; `conflict` (changed in another tab or by someone else) offers Reload;
+  `precondition_failed` / `not_found` refresh the page; `unauthenticated` goes to sign-in;
+  `unavailable` / `unexpected` stay on screen with a reference. Pick the kind by what the user
+  can do about it.
+- **Repositories** return `{ ok: true, … } | ActionFailure` via `failure(code, { field?, params?,
+fieldErrors? })`. Throw `AppError` only inside a transaction that must roll back, and catch it
+  at the transaction's edge. Repositories, `src/lib/domain` and `src/lib/jobs` import only
+  `errors/app-error`, `errors/catalog` and `errors/result` (never `errors/server` or
+  `define-action`): scripts load them in plain Node, where Next-only modules crash. ESLint
+  enforces this.
+- **Server Actions** are `defineAction({ name, auth, input }, handler)`; native forms use
+  `defineFormAction` (returns `FormState`, keeps the listed values, never passwords). Both check
+  the caller, parse with Zod, let `redirect()` / `notFound()` / `forbidden()` through, and turn
+  anything unexpected into an `unexpected` failure with a logged reference.
+- **Route Handlers** answer failures as RFC 9457 problem details: `problemResponse(failure(…))`,
+  and `problemFromError(error, { route })` in the `catch`.
+- **UI.** `useServerAction().run` presents failures by kind; pass `inline: true` when the form
+  shows field errors itself, and `setServerErrors(form.setError, failure)` in `onError` (it
+  focuses the first field). Use `report(failure)` for calls made outside `run` (autosave), and
+  `callAction` to turn a thrown call into a failure. Every invalid input gets `aria-invalid` and
+  a `FieldError` linked with `aria-describedby`; focus moves to the first problem (DSS WU-10).
+  Check a file's type and size in the browser before uploading (`spreadsheetFileProblem`).
+- **Pages.** `error.tsx` boundaries use `ErrorFallback` with `retry()` (not `reset()`) and show
+  the error's `digest` as the reference; `(app)/` has its own error, not-found and forbidden
+  pages so the header stays. Logs are JSON via `src/lib/logger.ts` (pino); log `{ err, ref }`,
+  never request URLs (setup links carry tokens).
+
+## Deployment
+
+Kubernetes manifests live in the separate infra repo; README lists what they must run. The app is stateless: no file storage,
+no shared volume. Scheduled work (deadline auto-approve, pruning sign-in attempts) is
+`runScheduledJobs` (`src/lib/jobs/scheduled.ts`), run by a CronJob (`npm run jobs:deadlines`) on
+Kubernetes and by the in-app interval locally. Health probes: `/api/health` (live) and
+`/api/health/ready` (database).
 
 ## Hard rules
 

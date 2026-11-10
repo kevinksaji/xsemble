@@ -4,7 +4,6 @@ import {
   cellText,
   type CellValue,
   coerceCell,
-  isFileRef,
   validateValues,
   type WorksheetValues,
 } from "./worksheet";
@@ -14,7 +13,7 @@ import {
  * template. Fields are matched by name, ignoring case and spacing, as an Excel file's headers are.
  * A value is read as text and coerced to the new field's type, and kept only if it fits: a number
  * stays a number, "12" becomes 12 in a number field, and "abc" in a number field is dropped, as
- * is a Dropdown value that is no longer an option. File Upload values aren't copied.
+ * is a Dropdown value that is no longer an option.
  */
 export function mapValuesToFields(
   values: WorksheetValues,
@@ -25,9 +24,9 @@ export function mapValuesToFields(
   const mapped: Record<string, CellValue> = {};
   for (const target of to) {
     const source = sources.get(headerKey(target.name));
-    if (!source || source.type === "file" || target.type === "file") continue;
+    if (!source) continue;
     const value = values[source.id];
-    if (value === undefined || value === null || isFileRef(value)) continue;
+    if (value === undefined || value === null) continue;
     const coerced = coerceCell(target, cellText(value));
     if (
       coerced !== null &&

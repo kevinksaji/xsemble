@@ -3,16 +3,9 @@ import { z } from "zod";
 
 import type { TemplateField } from "./fields";
 
-const fileRefSchema = z.object({
-  fileId: z.uuid(),
-  name: z.string().min(1).max(255),
-});
-export type FileRef = z.infer<typeof fileRefSchema>;
-
 export const cellValueSchema = z.union([
   z.string().max(10_000),
   z.number(),
-  fileRefSchema,
   z.null(),
 ]);
 export type CellValue = z.infer<typeof cellValueSchema>;
@@ -24,10 +17,6 @@ export type CellValue = z.infer<typeof cellValueSchema>;
  */
 export const worksheetValuesSchema = z.record(z.string(), cellValueSchema);
 export type WorksheetValues = z.infer<typeof worksheetValuesSchema>;
-
-export function isFileRef(value: unknown): value is FileRef {
-  return typeof value === "object" && value !== null && "fileId" in value;
-}
 
 export function isBlank(value: CellValue | undefined): boolean {
   return (
@@ -58,7 +47,6 @@ export function pickFieldValues(
 /** Plain-text rendering of a cell (grid display, search, export fallbacks). */
 export function cellText(value: CellValue | undefined): string {
   if (value === null || value === undefined) return "";
-  if (isFileRef(value)) return value.name;
   return String(value);
 }
 
@@ -82,8 +70,6 @@ export function coerceCell(field: TemplateField, raw: string): CellValue {
       );
       return match ?? text;
     }
-    case "file":
-      return null;
     default:
       return raw;
   }
@@ -160,9 +146,6 @@ export function validateValues(
       case "dropdown":
         if (typeof value !== "string" || !field.options.includes(value))
           push(`${field.name} must be one of: ${field.options.join(", ")}`);
-        break;
-      case "file":
-        if (!isFileRef(value)) push(`${field.name} must be an uploaded file`);
         break;
       case "text":
         if (typeof value !== "string") push(`${field.name} must be text`);

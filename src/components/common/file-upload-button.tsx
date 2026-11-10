@@ -6,8 +6,12 @@ import { type ComponentProps, type ReactNode, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useServerAction } from "@/hooks/use-server-action";
-import type { SheetData } from "@/lib/domain/excel-import";
-import type { ActionResult } from "@/lib/errors/result";
+import {
+  MAX_SPREADSHEET_MB,
+  type SheetData,
+  spreadsheetFileProblem,
+} from "@/lib/domain/excel-import";
+import { type ActionResult, failure } from "@/lib/errors/result";
 
 export type UploadedSheet = SheetData & { fileName: string };
 
@@ -15,9 +19,10 @@ export const SPREADSHEET_ACCEPT =
   ".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv";
 
 /**
- * Picks a file and has the server read it: `parse` is a Server Action that takes the file in a
- * FormData and returns what was read. The button shows a spinner while that runs, and what to do
- * with the result is the caller's business.
+ * Picks a spreadsheet and has the server read it: `parse` is a Server Action that takes the file
+ * in a FormData and returns what was read. A file of the wrong type or size is refused before it
+ * is sent. The button shows a spinner while the server reads it, and what to do with the result is
+ * the caller's business.
  */
 export function FileUploadButton<T>({
   parse,
@@ -38,12 +43,18 @@ export function FileUploadButton<T>({
   children: ReactNode;
 } & Omit<ComponentProps<typeof Button>, "onClick" | "disabled" | "children">) {
   const input = useRef<HTMLInputElement>(null);
-  const { pending, run } = useServerAction();
+  const { pending, run, report } = useServerAction();
 
   const pick = (file: File) => {
+    if (input.current) input.current.value = "";
+    const problem = spreadsheetFileProblem(file);
+    if (problem === "file_too_large")
+      return report(
+        failure(problem, { params: { maxMb: MAX_SPREADSHEET_MB } }),
+      );
+    if (problem) return report(failure(problem));
     const body = new FormData();
     body.set("file", file);
-    if (input.current) input.current.value = "";
     run(() => parse(body), {
       refresh: false,
       success: success && ((data) => success(data, file)),

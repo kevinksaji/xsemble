@@ -99,6 +99,7 @@ export function TemplateDetailsStep({
         variant="default"
         title="Before you continue"
         problems={problems}
+        live={false}
       />
 
       <ActionBar className="justify-end">

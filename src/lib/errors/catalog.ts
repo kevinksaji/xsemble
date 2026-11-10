@@ -16,12 +16,16 @@ export const ERROR_KINDS = [
   "forbidden",
   /** It doesn't exist, or the caller may not know it exists. */
   "not_found",
-  /** Clashes with a change someone else made (a stale edit, a name already taken). */
+  /** Clashes with something that already exists (a name taken); the user changes their input. */
+  "already_exists",
+  /** It changed while the user was working (another tab, another person); they need to reload. */
   "conflict",
   /** Not possible in the current state (deadline passed, wrong workflow status). */
   "precondition_failed",
   /** Too many attempts. */
   "rate_limited",
+  /** A dependency (the database) is down for now; trying later may work. */
+  "unavailable",
   /** A bug or an outage. The details stay in the server log; the user sees a reference. */
   "unexpected",
 ] as const;
@@ -33,9 +37,11 @@ export const HTTP_STATUS: Record<ErrorKind, number> = {
   unauthenticated: 401,
   forbidden: 403,
   not_found: 404,
+  already_exists: 409,
   conflict: 409,
   precondition_failed: 409,
   rate_limited: 429,
+  unavailable: 503,
   unexpected: 500,
 };
 
@@ -109,13 +115,38 @@ export const ERRORS = {
     kind: "rate_limited",
     message: "Too many attempts. Wait a few minutes and try again.",
   },
+  unavailable: {
+    kind: "unavailable",
+    message: "xSemble is not available right now. Try again in a few minutes.",
+  },
+  connection_failed: {
+    kind: "unavailable",
+    message:
+      "xSemble could not be reached. Check your connection, then try again.",
+  },
   unexpected: {
     kind: "unexpected",
     message:
       "Something went wrong on our side. Try again, and if it keeps happening, contact support with the reference shown.",
   },
 
-  // ─── Files and spreadsheets ───────────────────────────────────────────────────
+  // ─── Signing in ────────────────────────────────────────────────────────────────
+  sign_in_failed: {
+    kind: "unauthenticated",
+    // 7.1 — the same reply for an unknown email, a wrong password, a locked or disabled account.
+    message: "The email or password is not correct. Check them and try again.",
+  },
+  current_password_wrong: {
+    kind: "invalid_input",
+    message: "This is not your current password. Check it and try again.",
+  },
+  setup_link_invalid: {
+    kind: "precondition_failed",
+    message:
+      "This link has expired or has already been used. Ask your administrator for a new one.",
+  },
+
+  // ─── Spreadsheets ───────────────────────────────────────────────────
   file_required: { kind: "invalid_input", message: "Choose a file to upload." },
   file_too_large: {
     kind: "invalid_input",
@@ -146,31 +177,14 @@ export const ERRORS = {
     kind: "invalid_input",
     message: "The first row needs to contain the column headers.",
   },
-  upload_missing: {
-    kind: "invalid_input",
-    message: "The upload could not be found. Upload the file again.",
-  },
-  upload_failed: {
-    kind: "unexpected",
-    message: "The file could not be uploaded. Try again.",
-  },
-  file_missing: {
-    kind: "not_found",
-    message:
-      "This file is no longer in storage. Ask the officer to upload it again.",
-  },
-  worksheet_not_editable: {
-    kind: "precondition_failed",
-    message: "This worksheet can no longer be changed.",
-  },
 
   // ─── Accounts (7.2) ───────────────────────────────────────────────────────────
   account_exists: {
-    kind: "conflict",
+    kind: "already_exists",
     message: "This person already has an account.",
   },
   email_in_directory: {
-    kind: "conflict",
+    kind: "already_exists",
     message:
       "Someone in the directory already has this email. Activate their account instead.",
   },
@@ -196,7 +210,7 @@ export const ERRORS = {
 
   // ─── Groups (2.3, 2.11) ───────────────────────────────────────────────────────
   group_name_taken: {
-    kind: "conflict",
+    kind: "already_exists",
     message: "A group with this name already exists. Choose a different name.",
   },
   group_member_repeated: {
@@ -211,7 +225,7 @@ export const ERRORS = {
 
   // ─── Templates (Epic 1) ───────────────────────────────────────────────────────
   template_name_taken: {
-    kind: "conflict",
+    kind: "already_exists",
     message:
       "A template with this name already exists. Choose a different name.",
   },
@@ -259,7 +273,7 @@ export const ERRORS = {
     message: "This request's group has been deleted, so no one can be added.",
   },
   already_in_request: {
-    kind: "conflict",
+    kind: "already_exists",
     message: ({ names }: { names: string[] }) =>
       names.length === 1
         ? `${names[0]} already has a worksheet in this request.`
@@ -295,11 +309,6 @@ export const ERRORS = {
     message:
       "This person does not have an active account. Choose another Approving Officer.",
   },
-  file_not_from_worksheet: {
-    kind: "invalid_input",
-    message:
-      "A file in this worksheet was uploaded somewhere else. Remove it and upload it again.",
-  },
   submission_details_missing: {
     kind: "invalid_input",
     message:
@@ -322,7 +331,7 @@ export const ERRORS = {
         : `${countAtStart(count)} cells need fixing before you can submit. They are highlighted in the worksheet.`,
   },
   status_changed: {
-    kind: "precondition_failed",
+    kind: "conflict",
     message:
       "This worksheet's status has changed. Reload to see where it is now.",
   },

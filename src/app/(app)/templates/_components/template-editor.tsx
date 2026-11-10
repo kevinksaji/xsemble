@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 
 import { saveTemplateAction } from "@/actions/templates";
 import {
@@ -13,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useServerAction } from "@/hooks/use-server-action";
 import { type TemplateField } from "@/lib/domain/fields";
-import { errorMessages, setServerErrors } from "@/lib/forms";
+import { setServerErrors } from "@/lib/forms";
 
 /** 1.2 / 1.4 / 1.5 / 1.6 — create, copy or edit a template: its columns only. */
 export function TemplateEditor({
@@ -35,25 +34,25 @@ export function TemplateEditor({
   const form = useTemplateForm({ name: initialName, fields: initialFields });
   const { pending, run } = useServerAction();
 
-  const save = form.handleSubmit(
-    ({ name, fields }) =>
-      run(
-        () =>
-          saveTemplateAction({
-            templateId,
-            expectedVersion: version,
-            name,
-            fields,
-            basedOnTemplateId: mode === "create" ? basedOn?.id : undefined,
-          }),
-        {
-          success: mode === "edit" ? "Template updated" : "Template saved",
-          onError: (f) => setServerErrors(form.setError, f),
-          onSuccess: () => router.push("/templates"),
-          refresh: false,
-        },
-      ),
-    (errors) => toast.error(errorMessages(errors)[0]),
+  // Invalid columns are listed in the builder's error summary; focus goes to the first one.
+  const save = form.handleSubmit(({ name, fields }) =>
+    run(
+      () =>
+        saveTemplateAction({
+          templateId,
+          expectedVersion: version,
+          name,
+          fields,
+          basedOnTemplateId: mode === "create" ? basedOn?.id : undefined,
+        }),
+      {
+        success: mode === "edit" ? "Template updated" : "Template saved",
+        inline: true,
+        onError: (f) => setServerErrors(form.setError, f),
+        onSuccess: () => router.push("/templates"),
+        refresh: false,
+      },
+    ),
   );
 
   return (

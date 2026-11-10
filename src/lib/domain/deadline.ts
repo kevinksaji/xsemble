@@ -35,12 +35,15 @@ export function isPastDeadline(
   return now.getTime() > deadlineAt.getTime();
 }
 
-/** "29 Oct 2026" */
+/** "29 October 2026" (SGDS date format). */
 export function formatDate(date: string | Date): string {
-  return format(typeof date === "string" ? parseISO(date) : date, "d MMM yyyy");
+  return format(
+    typeof date === "string" ? parseISO(date) : date,
+    "d MMMM yyyy",
+  );
 }
 
-/** "13 Oct 2026, 4:05 pm" in SGT, for timestamps (remarks, audit). */
+/** "13 October 2026, 4:05pm" in SGT (SGDS date and time formats), for remarks and audit. */
 export function formatDateTime(at: Date): string {
   const sgt = new Date(at.getTime() + SGT_OFFSET_MS);
   const iso = sgt.toISOString();
@@ -51,10 +54,10 @@ export function formatDateTime(at: Date): string {
     Number(iso.slice(11, 13)),
     Number(iso.slice(14, 16)),
   );
-  return format(local, "d MMM yyyy, h:mm a");
+  return format(local, "d MMMM yyyy, h:mmaaa");
 }
 
-/** "Due 29 Oct 2026", or "Closed 29 Oct 2026" once the deadline has passed. */
+/** "Due 29 October 2026", or "Closed 29 October 2026" once the deadline has passed. */
 export function describeDeadline(
   date: string,
   deadlineAt: Date,

@@ -4,7 +4,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
-import { getCurrentUser, homePathFor } from "@/lib/auth/dal";
+import { env } from "@/env";
+import { getCurrentUser, homePathFor, requireUser } from "@/lib/auth/dal";
 import {
   burnPasswordCheck,
   hashPassword,
@@ -20,6 +21,10 @@ import {
   startSession,
 } from "@/lib/auth/session";
 import { hashToken } from "@/lib/auth/tokens";
+import { clientIpFrom } from "@/lib/client-ip";
+import { defineFormAction, noAuth } from "@/lib/define-action";
+import { failure } from "@/lib/errors/result";
+import { logger } from "@/lib/logger";
 import { audit } from "@/repositories/audit";
 import {
   consumeSetupToken,
@@ -33,66 +38,71 @@ import {
   updatePassword,
 } from "@/repositories/auth";
 
-export type FormState =
-  { error?: string; fieldErrors?: Record<string, string> } | undefined;
+/**
+ * Sign-in, setup link and change password: native forms with `useActionState`, so every action
+ * here is a `defineFormAction` that redirects on success and otherwise returns a `FormState`.
+ */
 
-// 7.1 — logins are rate-limited, with lockout after repeated failures.
+// 7.1 — sign-in is rate-limited per client IP, and an account locks after repeated failures.
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILURES_PER_IP = 20;
 const MAX_FAILURES_PER_ACCOUNT = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
-const GENERIC_LOGIN_ERROR = "Incorrect email or password.";
 
-async function clientIp(): Promise<string> {
-  const h = await headers();
-  return (
-    h.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    h.get("x-real-ip") ||
-    "unknown"
+/**
+ * The client's IP from the entries the trusted proxies added to X-Forwarded-For (see
+ * `clientIpFrom`). Null when the proxies are not set up as TRUSTED_PROXY_COUNT says: the per-IP
+ * limit is then skipped rather than putting every user in one shared bucket, and the account
+ * lockout still applies.
+ */
+async function clientIp(): Promise<string | null> {
+  const ip = clientIpFrom(
+    (await headers()).get("x-forwarded-for"),
+    env.TRUSTED_PROXY_COUNT,
   );
+  if (!ip)
+    logger.warn(
+      { trustedProxies: env.TRUSTED_PROXY_COUNT },
+      "No client IP in X-Forwarded-For; check TRUSTED_PROXY_COUNT and the ingress",
+    );
+  return ip;
 }
 
 const loginSchema = z.object({
-  email: z.string().trim().min(1, "Enter your email").max(254),
-  password: z.string().min(1, "Enter your password").max(256),
+  email: z.string().trim().min(1, "Enter your email.").max(254),
+  password: z.string().min(1, "Enter your password.").max(256),
 });
 
-export async function loginAction(
-  _prev: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const parsed = loginSchema.safeParse({
-    email: formData.get("email"),
-    password: formData.get("password"),
-  });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const { email, password } = parsed.data;
+/**
+ * 7.1 — an unknown email, a wrong password, a locked account and a disabled one all get the same
+ * reply (`sign_in_failed`) after the same work (a password hash is always checked), so the
+ * response never reveals whether an account exists or what state it is in.
+ */
+export const loginAction = defineFormAction(
+  { name: "auth.login", auth: noAuth, input: loginSchema, keep: ["email"] },
+  async ({ email, password }) => {
+    const ip = await clientIp();
+    const ipKey = ip && `ip:${ip}`;
+    if (
+      ipKey &&
+      (await countRecentFailures(ipKey, new Date(Date.now() - WINDOW_MS))) >=
+        MAX_FAILURES_PER_IP
+    )
+      return failure("rate_limited");
 
-  const ipKey = `ip:${await clientIp()}`;
-  if (
-    (await countRecentFailures(ipKey, new Date(Date.now() - WINDOW_MS))) >=
-    MAX_FAILURES_PER_IP
-  )
-    return { error: "Too many sign-in attempts. Try again in 15 minutes." };
-
-  const user = await findUserForLogin(email);
-  if (!user || !user.passwordHash) {
-    await burnPasswordCheck(password);
-    await recordLoginAttempt(ipKey, false);
-    return { error: GENERIC_LOGIN_ERROR };
-  }
-  if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
-    await recordLoginAttempt(ipKey, false);
-    return {
-      error:
-        "This account is temporarily locked after repeated failed attempts. Try again later.",
+    const refuse = async () => {
+      if (ipKey) await recordLoginAttempt(ipKey, false);
+      return failure("sign_in_failed");
     };
-  }
-  const valid = await verifyPassword(user.passwordHash, password);
-  if (!valid || user.status !== "active") {
-    await recordLoginAttempt(ipKey, false);
-    if (!valid) {
-      const { locked } = await registerFailedLogin(
+
+    const user = await findUserForLogin(email);
+    const locked = (user?.lockedUntil?.getTime() ?? 0) > Date.now();
+    if (!user?.passwordHash || locked) {
+      await burnPasswordCheck(password);
+      return refuse();
+    }
+    if (!(await verifyPassword(user.passwordHash, password))) {
+      await registerFailedLogin(
         user.id,
         user.name,
         MAX_FAILURES_PER_ACCOUNT,
@@ -105,27 +115,23 @@ export async function loginAction(
         entityId: user.id,
         summary: `Failed sign-in for ${user.email}`,
       });
-      if (locked)
-        return {
-          error:
-            "Too many failed attempts. This account is locked for 15 minutes.",
-        };
+      return refuse();
     }
-    return { error: GENERIC_LOGIN_ERROR };
-  }
+    if (user.status !== "active") return refuse();
 
-  await registerSuccessfulLogin(user.id);
-  await recordLoginAttempt(ipKey, true);
-  await startSession(user.id);
-  await audit({
-    actor: { id: user.id, label: user.name },
-    action: "account.login",
-    entityType: "account",
-    entityId: user.id,
-    summary: `${user.name} signed in`,
-  });
-  redirect(await homePathFor(user));
-}
+    await registerSuccessfulLogin(user.id);
+    if (ipKey) await recordLoginAttempt(ipKey, true);
+    await startSession(user.id);
+    await audit({
+      actor: { id: user.id, label: user.name },
+      action: "account.login",
+      entityType: "account",
+      entityId: user.id,
+      summary: `${user.name} signed in`,
+    });
+    redirect(await homePathFor(user));
+  },
+);
 
 export async function logoutAction(): Promise<void> {
   const user = await getCurrentUser();
@@ -143,75 +149,58 @@ export async function logoutAction(): Promise<void> {
 
 const changePasswordSchema = z
   .object({
-    current: z.string().min(1, "Enter your current password"),
+    current: z.string().min(1, "Enter your current password."),
     password: passwordSchema,
     confirm: z.string(),
   })
   .refine((v) => v.password === v.confirm, {
     path: ["confirm"],
-    message: "Passwords don't match",
+    message: "The passwords do not match. Enter the same password twice.",
   })
   .refine((v) => v.password !== v.current, {
     path: ["password"],
-    message: "Choose a different password",
+    message: "Your new password needs to be different from your current one.",
   });
 
-export async function changePasswordAction(
-  _prev: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  const parsed = changePasswordSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success)
-    return {
-      fieldErrors: Object.fromEntries(
-        parsed.error.issues.map((i) => [String(i.path[0]), i.message]),
-      ),
-    };
-  const current = await getPasswordHash(user.id);
-  if (!current || !(await verifyPassword(current, parsed.data.current)))
-    return { fieldErrors: { current: "That isn't your current password" } };
-  await updatePassword(
-    user.id,
-    await hashPassword(parsed.data.password),
-    user.name,
-  );
-  // Sign out other sessions after a password change.
-  await deleteSessionsForUser(
-    user.id,
-    (await currentSessionTokenHash()) ?? undefined,
-  );
-  redirect(await homePathFor(user));
-}
+/** 7.1 — change your own password; your other sessions are signed out. */
+export const changePasswordAction = defineFormAction(
+  {
+    name: "auth.change_password",
+    auth: requireUser,
+    input: changePasswordSchema,
+  },
+  async ({ current, password }, { user }) => {
+    const hash = await getPasswordHash(user.id);
+    if (!hash || !(await verifyPassword(hash, current)))
+      return failure("current_password_wrong", { field: "current" });
+    await updatePassword(user.id, await hashPassword(password), user.name);
+    await deleteSessionsForUser(
+      user.id,
+      (await currentSessionTokenHash()) ?? undefined,
+    );
+    redirect(await homePathFor(user));
+  },
+);
 
-export async function completeSetupAction(
-  _prev: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const token = z.string().min(20).max(200).safeParse(formData.get("token"));
-  if (!token.success) return { error: "This link is invalid." };
-  const parsed = newPasswordFormSchema.safeParse({
-    password: formData.get("password"),
-    confirm: formData.get("confirm"),
-  });
-  if (!parsed.success)
-    return {
-      fieldErrors: Object.fromEntries(
-        parsed.error.issues.map((i) => [String(i.path[0]), i.message]),
-      ),
-    };
-  const user = await consumeSetupToken(
-    hashToken(token.data),
-    await hashPassword(parsed.data.password),
-  );
-  if (!user)
-    return {
-      error:
-        "This link has expired or was already used. Ask your administrator for a new one.",
-    };
-  // Whoever is signed in on this browser is not the person who just set a password: end that
-  // session so /login shows the form instead of bouncing back to the previous user.
-  await endSession();
-  redirect("/login?setup=done");
-}
+const setupSchema = z
+  .object({ token: z.string().max(200) })
+  .and(newPasswordFormSchema);
+
+/** 7.2 — set a first password from a one-time setup link. */
+export const completeSetupAction = defineFormAction(
+  { name: "auth.complete_setup", auth: noAuth, input: setupSchema },
+  async ({ token, password }) => {
+    const user =
+      token.length >= 20
+        ? await consumeSetupToken(
+            hashToken(token),
+            await hashPassword(password),
+          )
+        : null;
+    if (!user) return failure("setup_link_invalid");
+    // Whoever is signed in on this browser is not the person who just set a password: end that
+    // session so /login shows the form instead of bouncing back to the previous user.
+    await endSession();
+    redirect("/login?setup=done");
+  },
+);

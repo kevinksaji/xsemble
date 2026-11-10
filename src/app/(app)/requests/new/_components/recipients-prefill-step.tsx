@@ -74,6 +74,7 @@ export function RecipientsPrefillStep({
         variant="default"
         title="Before you launch"
         problems={problems}
+        live={false}
       />
 
       <WorksheetsTable fields={fields} rows={rows} />

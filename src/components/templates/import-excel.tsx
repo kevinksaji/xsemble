@@ -213,7 +213,6 @@ function ImportDialog({
               value={field.value}
               onChange={field.onChange}
               disabled={!mappings[col.index].include}
-              allowFile={false}
             />
           )}
         />
@@ -297,7 +296,11 @@ function ImportDialog({
             }
           />
 
-          <ErrorSummary title="Resolve these first" problems={problems} />
+          <ErrorSummary
+            title="Resolve these first"
+            problems={problems}
+            live={false}
+          />
         </DialogBody>
 
         <DialogFooter>

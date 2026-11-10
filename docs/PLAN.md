@@ -10,7 +10,7 @@ Phase 1 optimises the existing collation process. The PMO creates a request from
 
 In the longer term, the goal is to reduce repeated collation by keeping product information current, so the PMO can retrieve it when needed.
 
-It is built with Next.js, Drizzle ORM, PostgreSQL and shadcn/ui. It runs on Docker Compose (app and Postgres containers), structured so it can move to Kubernetes later, and can also be deployed to Vercel, which then runs the deadline sweep as a Vercel Cron job and stores File Upload cells on Vercel Blob. The header shows the app name **xSemble** with an orange logo of two sheets merging into one (the Lucide "combine" icon, also the favicon). Phase 1 sends no notifications: each inbox shows badges and counts in the app.
+It is built with Next.js, Drizzle ORM, PostgreSQL and shadcn/ui. It runs on Docker Compose (app and Postgres containers), and is deployed on premises to Kubernetes (Nutanix), with the manifests in the infra repo: stateless app replicas with no file storage, and a CronJob that runs the deadline sweep. The header shows the app name **xSemble** with an orange logo of two sheets merging into one (the Lucide "combine" icon, also the favicon). Phase 1 sends no notifications: each inbox shows badges and counts in the app.
 
 Use shadcn/ui components and patterns wherever possible, and keep custom components to a minimum. The worksheet grid (3.2) is the only custom component.
 
@@ -25,14 +25,14 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 ## Glossary
 
-| Term                         | Meaning                                                                          |
-| ---------------------------- | -------------------------------------------------------------------------------- |
-| Template                     | Reusable field structure (name, type, required flag, dropdown values, order)     |
-| Collation request / exercise | A launched instance of a template with recipients and a deadline                 |
+| Term                         | Meaning                                                                                                                                                                                                               |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Template                     | Reusable field structure (name, type, required flag, dropdown values, order)                                                                                                                                          |
+| Collation request / exercise | A launched instance of a template with recipients and a deadline                                                                                                                                                      |
 | Submission / worksheet       | One Officer's (PMC's) worksheet in a request: a single set of values, one per template field, after a locked PMC column with the Officer's name. The Officer sets its project and Approving Officer before submitting |
-| Master Worksheet             | Consolidated view of all Approved and Auto-approved worksheets for a request, one line per Officer |
-| Group                        | Saved, reusable set of Officers for assigning requests                           |
-| PMG                          | The organisation across which product data is collated                           |
+| Master Worksheet             | Consolidated view of all Approved and Auto-approved worksheets for a request, one line per Officer                                                                                                                    |
+| Group                        | Saved, reusable set of Officers for assigning requests                                                                                                                                                                |
+| PMG                          | The organisation across which product data is collated                                                                                                                                                                |
 
 ---
 
@@ -64,7 +64,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [x] Start with an empty template workspace.
 - [x] Add one or more fields.
 - [x] Define the name or label for each field.
-- [x] Select a field type: Text, Number, Date, Dropdown or File Upload.
+- [x] Select a field type: Text, Number, Date or Dropdown.
 - [x] Configure field-specific settings, such as allowed values for Dropdown fields.
 - [x] Mark each field as required or optional.
 - [x] Reorder fields before saving.
@@ -81,14 +81,13 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 **Acceptance criteria**
 
 - [x] Configure each field independently.
-- [x] Select an input type for each field: Text, Number, Date, Dropdown or File Upload.
+- [x] Select an input type for each field: Text, Number, Date or Dropdown. There is no File Upload type: the app stores no files, only values (existing File Upload columns became Text columns holding the file name).
 - [x] For a Dropdown field, add, edit, reorder and remove the selectable options.
 - [x] Mark each field as required or optional.
 - [x] Preview how each configured field will appear to the Officer.
 - [x] Start every worksheet with a built-in PMC column before the template's fields: the Officer's name, filled in and locked. It isn't a template field and can't be removed.
 - [x] Prevent saving when a Dropdown field has no selectable options.
 - [x] Retain the configured input type and settings when the template is saved, duplicated or used to launch a request.
-- [x] A File Upload field stores each file on Vercel Blob when it is configured, otherwise on the server's local disk or volume, up to `MAX_UPLOAD_MB` per file (10 MB by default).
 
 ## 1.4 Create a template from an existing template
 
@@ -258,7 +257,6 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [x] Open the Master Worksheet from a request.
 - [x] Include only Approved or Auto-approved worksheets, one line each.
 - [x] Show the PMC (the Officer), then the project, then all fields from the selected template.
-- [x] A File Upload cell shows the file name with a link.
 
 ## 2.9 Download the Master Worksheet
 
@@ -282,7 +280,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [x] List the earlier requests that used that template.
 - [x] Select that request's group and its Officers when it is chosen, if the group still exists.
 - [x] Require the selected recipients to be exactly the earlier request's Officers. Otherwise warn that a group must be created first, and disable Launch.
-- [x] Copy each Officer's approved values into their new worksheet, matching fields by name (ignoring case and spacing), as Excel headers are. Convert a value to the new field's type when it fits, and drop it when it doesn't. Do not copy File Upload fields, and drop a Dropdown value that is no longer an option.
+- [x] Copy each Officer's approved values into their new worksheet, matching fields by name (ignoring case and spacing), as Excel headers are. Convert a value to the new field's type when it fits, and drop it when it doesn't. Drop a Dropdown value that is no longer an option.
 - [x] Preview which worksheets will be pre-filled before launching.
 - [x] Create the copied values as an ordinary Draft worksheet that the Officer can edit. Nothing is auto-approved.
 - [x] Record the source request in the audit history.
@@ -459,7 +457,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [x] Auto-approve Draft and Returned worksheets that have any values filled in, as filled, keeping blank cells.
 - [x] Mark Drafts with no values as Not submitted and exclude them from the Master Worksheet.
 - [x] Lock worksheets after the deadline. The deadline is a calendar date that closes at 23:59 SGT.
-- [x] Lock at the deadline itself, whenever the sweep runs: every save, submit, decision and remark checks the deadline. The status changes on the sweep's next run: every minute inside the app by default (`DEADLINE_SWEEP_INTERVAL_SECONDS`), from `npm run jobs:deadlines`, or from the Vercel Cron job, which runs once a day at 00:00 UTC (08:00 SGT).
+- [x] Lock at the deadline itself, whenever the sweep runs: every save, submit, decision and remark checks the deadline. The status changes on the sweep's next run: on Kubernetes, the `xsemble-deadlines` CronJob runs `npm run jobs:deadlines` every five minutes (Singapore time); locally and in Docker Compose, the app runs it every minute (`DEADLINE_SWEEP_INTERVAL_SECONDS`).
 - [x] Record the status as Auto-approved, distinct from Approved by AO.
 - [x] Include Auto-approved worksheets in the Master Worksheet.
 
@@ -476,7 +474,7 @@ _Built as part of Phase 1._
 **Acceptance criteria**
 
 - [x] Select **Import Excel** from the worksheet toolbar.
-- [x] Match columns to the template fields by header name, ignoring case and spacing. File Upload fields cannot be imported.
+- [x] Match columns to the template fields by header name, ignoring case and spacing.
 - [x] Coerce and type-check values like typed or pasted cells. Skip and report a row with an invalid value, and drop blank rows.
 - [x] Fill the worksheet as a draft from the first valid imported row, and report any further rows in the file.
 - [x] Review and edit imported data before submission. Required fields are still enforced on submit.
@@ -496,7 +494,9 @@ _Built as part of Phase 1._
 - [x] Sign in with the email held in the people directory and a password. The super admin is a person too, with their own email.
 - [x] One account per person. The PMO flag, and any Officer or AO assignments, decide what the account sees.
 - [x] Hash passwords with argon2id, with a minimum length of 12.
-- [x] Rate-limit logins, and lock the account after repeated failures.
+- [x] Rate-limit logins per client IP, and lock the account after repeated failures. The client IP is the `X-Forwarded-For` entry added by the app's own proxies (`TRUSTED_PROXY_COUNT`), never one the client can forge.
+- [x] Give the same reply for an unknown email, a wrong password, and a locked or disabled account ("The email or password is not correct. Check them and try again."), so the reply never reveals whether an account exists.
+- [x] Keep the email after a refused sign-in, never the password.
 - [x] Keep sessions on the server, in httpOnly cookies, for 12 hours.
 - [x] Signing in replaces any session the browser already had. Setting a password from a setup link signs that browser out, and changing a password signs out every other session.
 
@@ -530,18 +530,32 @@ _Built as part of Phase 1._
 - [x] Record account events: creation, activation, disabling, password resets and PMO flag changes.
 - [x] Show who did it and when, filterable and paged.
 
+## 7.5 Understand and recover from errors
+
+> **As any user,** I want every error to say what happened and what to do next, so that I can fix it or get help without guessing.
+
+**Acceptance criteria**
+
+- [x] Word every error message to the SGDS writing guide: what happened, then what to do; plain language, no blame; full sentences without contractions or "please". Every message lives once in the error catalog, and tests check the wording.
+- [x] Show a form's errors beside each field, linked to its input, with a summary at the top whose items go to the field, and move focus to the first problem (DSS WU-10, WU-11).
+- [x] Check a spreadsheet's type and size before uploading it, and say what to upload instead (DSS WU-12).
+- [x] When a worksheet or template changed in another tab or by someone else, keep the message on screen with a Reload button. When the deadline passed or the item was deleted, refresh the page to show where things are now.
+- [x] When something unexpected fails, or the app cannot be reached, keep the message on screen until it is closed and show a reference that support can match to the server log. Never show internal error details.
+- [x] Show a page-level error, not-found or no-access page inside the app with the header still there, and a Try again button that reloads the failed part of the page.
+- [x] Show dates as "1 January 2026" and times as "3:30pm" (SGDS).
+
 ---
 
 # Workflow status model
 
-| Status        | Primary owner    | Meaning                                                              |
-| ------------- | ---------------- | -------------------------------------------------------------------- |
-| Draft         | Officer          | Worksheet is still being prepared.                                   |
-| Submitted     | Approving Officer | Officer has submitted the worksheet for review.                     |
-| Returned      | Officer          | AO has returned the worksheet with remarks.                          |
-| Resubmitted   | Approving Officer | Officer has corrected and resubmitted the worksheet.                |
-| Approved      | PMO / System     | AO has approved the submission; the worksheet is available for consolidation. |
-| Auto-approved | PMO / System     | System approved an eligible undecided submission after the deadline. |
-| Not submitted | PMO / System     | Deadline passed with no values; excluded from the Master Worksheet.    |
+| Status        | Primary owner     | Meaning                                                                       |
+| ------------- | ----------------- | ----------------------------------------------------------------------------- |
+| Draft         | Officer           | Worksheet is still being prepared.                                            |
+| Submitted     | Approving Officer | Officer has submitted the worksheet for review.                               |
+| Returned      | Officer           | AO has returned the worksheet with remarks.                                   |
+| Resubmitted   | Approving Officer | Officer has corrected and resubmitted the worksheet.                          |
+| Approved      | PMO / System      | AO has approved the submission; the worksheet is available for consolidation. |
+| Auto-approved | PMO / System      | System approved an eligible undecided submission after the deadline.          |
+| Not submitted | PMO / System      | Deadline passed with no values; excluded from the Master Worksheet.           |
 
 Submitted and Resubmitted both display as "Awaiting review", with a "Resubmitted" tag on the second. These are the stored statuses, plus Not submitted.

@@ -47,7 +47,7 @@ export function DeadlineField({
         </Field>
       </div>
       <FieldDescription>
-        Closes at 23:59 SGT on {formatDate(value)}. After the deadline,
+        Closes at 11:59pm SGT on {formatDate(value)}. After the deadline,
         undecided submissions are auto-approved.
       </FieldDescription>
     </div>

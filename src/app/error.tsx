@@ -1,20 +1,18 @@
 "use client";
 
-import { MessagePage } from "@/components/common/message-page";
-import { Button } from "@/components/ui/button";
+import { ErrorFallback } from "@/components/common/error-fallback";
 
-export default function ErrorPage({
+/**
+ * Errors outside the signed-in app (sign-in and setup pages), and in the app's own layout, such
+ * as the database being down while checking the session. Errors in app pages are caught by
+ * `(app)/error.tsx`, which keeps the header.
+ */
+export default function RootError({
   error,
-  reset,
+  retry,
 }: {
-  error: Error & { digest?: string };
-  reset: () => void;
+  error: unknown;
+  retry: () => void;
 }) {
-  return (
-    <MessagePage
-      title="Something went wrong"
-      description={`Try again. If it keeps happening, share this reference with support: ${error.digest ?? "n/a"}`}
-      action={<Button onClick={reset}>Try again</Button>}
-    />
-  );
+  return <ErrorFallback error={error} retry={retry} main />;
 }

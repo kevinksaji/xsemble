@@ -43,7 +43,10 @@ export function PersonPicker({
   className,
   excludeIds = [],
   disabled = false,
+  id,
   "aria-label": ariaLabel,
+  "aria-invalid": ariaInvalid,
+  "aria-describedby": ariaDescribedBy,
 }: {
   /** A Server Action that finds people matching the typed text. */
   search: (query: string) => Promise<PickedPerson[]>;
@@ -55,18 +58,32 @@ export function PersonPicker({
   className?: string;
   excludeIds?: string[];
   disabled?: boolean;
+  /** For a `FieldLabel htmlFor`, and for focusing the input from an error summary. */
+  id?: string;
   "aria-label"?: string;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState<PickedPerson[]>([]);
+  const [searchFailed, setSearchFailed] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     let live = true;
     const t = setTimeout(async () => {
-      const found = await search(query);
-      if (live) setResults(found);
+      try {
+        const found = await search(query);
+        if (!live) return;
+        setResults(found);
+        setSearchFailed(false);
+      } catch {
+        // Offline or the server failed: say so in the list rather than "No one found".
+        if (!live) return;
+        setResults([]);
+        setSearchFailed(true);
+      }
     }, 150);
     return () => {
       live = false;
@@ -106,13 +123,18 @@ export function PersonPicker({
       }}
     >
       <ComboboxInput
+        id={id}
         aria-label={ariaLabel}
+        aria-invalid={ariaInvalid || undefined}
+        aria-describedby={ariaDescribedBy}
         placeholder={placeholder}
         className={className ?? "w-full"}
       />
       <ComboboxContent>
         <ComboboxEmpty>
-          {allExcluded ? (
+          {searchFailed ? (
+            "Search is not available right now. Try again."
+          ) : allExcluded ? (
             "Already added."
           ) : onCreateNew && typed ? (
             <Button

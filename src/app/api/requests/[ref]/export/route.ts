@@ -1,14 +1,12 @@
 import { z } from "zod";
 
-import { env } from "@/env";
 import { getCurrentUser } from "@/lib/auth/dal";
 import { sgtToday } from "@/lib/domain/deadline";
 import { problemResponse } from "@/lib/errors/problem";
 import { failure } from "@/lib/errors/result";
 import { problemFromError } from "@/lib/errors/server";
 import { buildMasterSheet } from "@/lib/master-export";
-import { buildXlsx } from "@/lib/spreadsheet";
-import { attachmentHeader } from "@/lib/storage";
+import { attachmentHeader, buildXlsx } from "@/lib/spreadsheet";
 import { getRequestByRef, listMasterRows } from "@/repositories/requests";
 
 /**
@@ -33,7 +31,7 @@ export async function GET(
     if (!request) return problemResponse(failure("not_found"));
 
     const rows = await listMasterRows(request.id);
-    const sheet = buildMasterSheet(request.fields, rows, env.APP_URL);
+    const sheet = buildMasterSheet(request.fields, rows);
     const buffer = await buildXlsx(
       "Master Worksheet",
       sheet.columns,

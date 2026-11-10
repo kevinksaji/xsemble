@@ -10,7 +10,6 @@ import { prefillFromSheet } from "@/lib/domain/prefill-rows";
 import { failure, fromZodError, ok } from "@/lib/errors/result";
 import { launchRequestSchema } from "@/lib/schemas/requests";
 import { readSheetUpload } from "@/lib/spreadsheet";
-import { deleteUploads } from "@/lib/storage";
 import { addOfficers, launchRequest } from "@/repositories/launch";
 import { deleteRequest } from "@/repositories/requests";
 
@@ -55,8 +54,6 @@ export const deleteRequestAction = defineAction(
   async (ref, { user }) => {
     const deleted = await deleteRequest(actorOf(user), ref);
     if (!deleted.ok) return deleted;
-    // The rows are gone (committed); the stored files are removed after, best effort.
-    await deleteUploads(deleted.storageKeys);
     revalidatePath("/requests");
     return ok();
   },

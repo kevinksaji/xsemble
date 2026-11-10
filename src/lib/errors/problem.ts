@@ -20,6 +20,7 @@ const STATUS_TITLES: Record<number, string> = {
   422: "Unprocessable Content",
   429: "Too Many Requests",
   500: "Internal Server Error",
+  503: "Service Unavailable",
 };
 
 export type ProblemDetails = {

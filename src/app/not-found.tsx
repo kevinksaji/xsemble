@@ -1,18 +1,10 @@
-import Link from "next/link";
+import type { Metadata } from "next";
 
-import { MessagePage } from "@/components/common/message-page";
-import { Button } from "@/components/ui/button";
+import { NotFoundMessage } from "@/components/common/status-messages";
 
+export const metadata: Metadata = { title: "Page not found" };
+
+/** An address that matches no route. Inside the app, `notFound()` uses `(app)/not-found.tsx`. */
 export default function NotFound() {
-  return (
-    <MessagePage
-      title="Not found"
-      description="This page doesn't exist, or you don't have access to it."
-      action={
-        <Button render={<Link href="/" />} nativeButton={false}>
-          Go to my home page
-        </Button>
-      }
-    />
-  );
+  return <NotFoundMessage main />;
 }

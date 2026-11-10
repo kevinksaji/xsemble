@@ -41,7 +41,7 @@ export function ConfirmLaunchDialog({
         <KeyValueItem label="Request">{name}</KeyValueItem>
         <KeyValueItem label="Recipients">{recipients} selected</KeyValueItem>
         <KeyValueItem label="Deadline">
-          {formatDate(deadline)}, 23:59 SGT
+          {formatDate(deadline)}, 11:59pm SGT
         </KeyValueItem>
       </ItemGroup>
     </ConfirmDialog>

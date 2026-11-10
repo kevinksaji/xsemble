@@ -103,20 +103,6 @@ describe("checking pre-fill rows the server was sent", () => {
     ).toEqual([]);
   });
 
-  it("refuses file values, which are never pre-filled", () => {
-    expect(
-      checkPrefillRows(fields, [
-        {
-          officer: "A",
-          values: { a: { fileId: crypto.randomUUID(), name: "x" } },
-        },
-      ]),
-    ).toEqual([
-      "A: Budget must be a number",
-      "A: File Upload values can't be pre-filled",
-    ]);
-  });
-
   it("extracts only the columns it is given", () => {
     const rows = extractPrefillRows(
       fields,

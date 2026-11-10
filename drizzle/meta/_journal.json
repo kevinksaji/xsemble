@@ -57,6 +57,13 @@
       "when": 1793462359723,
       "tag": "0007_officer_first",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1794220190365,
+      "tag": "0008_drop_file_uploads",
+      "breakpoints": true
     }
   ]
 }

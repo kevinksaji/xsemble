@@ -9,7 +9,10 @@ import { templateFormSchema } from "./templates";
 const deadlineDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a deadline date")
-  .refine((d) => d >= sgtToday(), "The deadline can't be in the past");
+  .refine(
+    (d) => d >= sgtToday(),
+    "The deadline cannot be in the past. Choose today or a later date.",
+  );
 
 const requestDetails = {
   name: z.string().trim().min(1, "Enter an exercise name").max(200),

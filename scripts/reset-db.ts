@@ -1,12 +1,9 @@
 /**
- * Local development only: wipes the Docker Postgres volume (and the local uploads folder),
- * then recreates it, migrates and seeds demo data. Refuses any non-local DATABASE_URL.
+ * Local development only: wipes the Docker Postgres volume, then recreates it, migrates and seeds demo data. Refuses any non-local DATABASE_URL.
  */
 import "dotenv/config";
 
 import { spawnSync } from "node:child_process";
-import { existsSync, rmSync } from "node:fs";
-import path from "node:path";
 
 function run(command: string, args: string[]) {
   // One fixed string through the shell: `npm` is `npm.cmd` on Windows. Args are constants.
@@ -70,13 +67,6 @@ function main() {
   assertLocal();
   stopDevServer();
   run("docker", ["compose", "down", "-v"]);
-
-  const uploads = path.resolve(process.env.UPLOAD_DIR ?? "./uploads");
-  // Only ever delete an uploads folder inside this project.
-  if (uploads.startsWith(process.cwd() + path.sep) && existsSync(uploads)) {
-    rmSync(uploads, { recursive: true, force: true });
-    console.info(`\nRemoved ${uploads}`);
-  }
 
   run("npm", ["run", "db:up"]);
   run("npm", ["run", "migrate"]);

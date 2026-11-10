@@ -23,8 +23,7 @@ export type WorksheetImport = {
 
 /**
  * 6.1 — turn an uploaded sheet into the values of an Officer's worksheet. Columns are matched to
- * the frozen template fields by header name (ignoring case and spacing); File Upload fields can't
- * be imported. Values are coerced and type-checked like typed ones. A worksheet is one set of
+ * the frozen template fields by header name (ignoring case and spacing). Values are coerced and type-checked like typed ones. A worksheet is one set of
  * values (3.2), so the first valid row fills it and the rest of the file is reported.
  * A row with an invalid value is skipped whole and reported; blank rows are dropped, blank cells
  * stay blank, and required fields are only enforced on submit.
@@ -33,7 +32,6 @@ export function importWorksheetValues(
   fields: TemplateField[],
   sheet: SheetData,
 ): WorksheetImport {
-  const importable = fields.filter((f) => f.type !== "file");
   const { columns, matched, ignored, missing } = matchColumns(
     fields,
     sheet.headers,
@@ -42,7 +40,7 @@ export function importWorksheetValues(
     return {
       values: null,
       problems: [
-        `No column headers match this worksheet. Use these headers in the first row: ${importable.map((f) => f.name).join(", ")}`,
+        `No column headers match this worksheet. Use these headers in the first row: ${fields.map((f) => f.name).join(", ")}`,
       ],
       matched,
       ignored,

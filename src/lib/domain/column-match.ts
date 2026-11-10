@@ -18,17 +18,15 @@ export type ColumnMatch = {
 };
 
 /**
- * Matches a sheet's headers to a template's fields by name (ignoring case and spacing). File
- * Upload fields can't be read from a spreadsheet, so they never match. Columns in `skip` (such as
- * the PMC column naming the officer) are left out of the result altogether.
+ * Matches a sheet's headers to a template's fields by name (ignoring case and spacing). Columns in
+ * `skip` (such as the PMC column naming the officer) are left out of the result altogether.
  */
 export function matchColumns(
   fields: TemplateField[],
   headers: RawCell[],
   { skip = [] }: { skip?: readonly number[] } = {},
 ): ColumnMatch {
-  const importable = fields.filter((f) => f.type !== "file");
-  const byName = new Map(importable.map((f) => [headerKey(f.name), f]));
+  const byName = new Map(fields.map((f) => [headerKey(f.name), f]));
   const columns = new Map<number, string>();
   const claimed = new Set<string>();
   const matched: string[] = [];
@@ -44,8 +42,6 @@ export function matchColumns(
       matched.push(header);
     } else ignored.push(header);
   });
-  const missing = importable
-    .filter((f) => !claimed.has(f.id))
-    .map((f) => f.name);
+  const missing = fields.filter((f) => !claimed.has(f.id)).map((f) => f.name);
   return { columns, matched, ignored, missing };
 }

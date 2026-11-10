@@ -7,12 +7,7 @@ import {
 } from "./excel-import";
 import type { TemplateField } from "./fields";
 import { PMC_COLUMN, repeatedNames } from "./officer";
-import {
-  coerceCell,
-  isFileRef,
-  validateValues,
-  type WorksheetValues,
-} from "./worksheet";
+import { coerceCell, validateValues, type WorksheetValues } from "./worksheet";
 
 /**
  * 2.7 — one officer's pre-fill: the officer (PMC) it names and the values for their worksheet. In
@@ -45,7 +40,7 @@ export function extractPrefillRows(
 /**
  * The problems that stop pre-fill rows being used for `fields`: a row with no PMC, an officer on
  * two rows (2.7), or a value that doesn't suit its field. The server runs this on every
- * set of rows it is sent, whoever built them. File Upload values never carry over.
+ * set of rows it is sent, whoever built them.
  */
 export function checkPrefillRows(
   fields: TemplateField[],
@@ -59,8 +54,6 @@ export function checkPrefillRows(
       requireFilled: false,
     }))
       problems.push(`${label}: ${issue.message}`);
-    if (Object.values(row.values).some(isFileRef))
-      problems.push(`${label}: File Upload values can't be pre-filled`);
   });
   for (const officer of repeatedNames(rows.map((r) => r.officer)))
     problems.push(
@@ -92,10 +85,7 @@ export function prefillFromSheet(
     return {
       rows: [],
       problems: [
-        `No column headers match this template's fields. After the PMC column, use these headers: ${fields
-          .filter((f) => f.type !== "file")
-          .map((f) => f.name)
-          .join(", ")}`,
+        `No column headers match this template's fields. After the PMC column, use these headers: ${fields.map((f) => f.name).join(", ")}`,
       ],
       notes,
     };

@@ -61,7 +61,6 @@ there directly; nothing to create.
 | `prefill-bad.csv`      | L-19            |
 | `prefill-partial.csv`  | L-20            |
 | `worksheet-import.csv` | W-16            |
-| `evidence.pdf`         | W-17            |
 
 ---
 
@@ -70,7 +69,7 @@ there directly; nothing to create.
 | ID   | Steps                                                                                                | Expected                                                                                                                      |
 | ---- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | B-01 | Open http://localhost:3000 signed out.                                                               | Redirected to `/login`.                                                                                                       |
-| B-02 | Sign in as Pat with a wrong password.                                                                | "Incorrect email or password." No hint whether the email exists.                                                              |
+| B-02 | Sign in as Pat with a wrong password; then with an email that has no account.                        | Both: "The email or password is not correct. Check them and try again." The email stays filled in, the password is cleared.   |
 | B-03 | Sign in as Pat correctly.                                                                            | Lands on **Requests**. Header: Requests, Templates, Groups, Audit.                                                            |
 | B-04 | User menu (top right).                                                                               | Shows Pat's roles, **Change password** and **Sign out**.                                                                      |
 | B-05 | Sign out, sign in as Sarah.                                                                          | Lands on **Worksheets**. Header has Worksheets and Reviews, no PMO items.                                                     |
@@ -125,22 +124,22 @@ there directly; nothing to create.
 | ---- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | L-01 | **Requests → New Request ▾**.                                              | Three options: Use existing template, Copy existing template, Start from blank.                                                                                                                                                 |
 | L-02 | **Use existing template**, pick _Metrics_.                                 | "What officers will see" preview: read-only grid, PMC column first. Exercise name defaults to `Metrics`.                                                                                                                        |
-| L-03 | Rename to `Product Metrics Q4`. Set **Deadline (days from today)** to `7`. | The date picker moves to 7 days from today; "Closes at 23:59 SGT on …". Past dates can't be picked.                                                                                                                             |
+| L-03 | Rename to `Product Metrics Q4`. Set **Deadline (days from today)** to `7`. | The date picker moves to 7 days from today; "Closes at 11:59pm SGT on …" with the full month (e.g. "16 November 2026"). Past dates can't be picked.                                                                             |
 | L-04 | Clear the exercise name.                                                   | "Before you continue" lists the problem; **Next** is disabled. Restore the name.                                                                                                                                                |
 | L-05 | **Next: recipients and pre-fill**.                                         | Step 2. The breadcrumb's first-step link goes back with nothing lost (try it, then return).                                                                                                                                     |
 | L-06 | Choose _Project Reporting_.                                                | All members listed; none ticked yet. Worksheets table empty → ticks fill it.                                                                                                                                                    |
 | L-07 | **Pre-fill from** → _Product Metrics Q3_.                                  | All five officers are ticked automatically. The Worksheets table shows five rows (PMC, **Pre-filled**, Uptime %, Open tickets, Trend) with Q3's values. Search the table for `bryan`.                                           |
 | L-08 | Untick Nicole.                                                             | "Before you launch": pre-fill needs the recipients to be exactly its officers, create a group first; "Not a selected recipient: Nicole Chua". Nicole's row shows **No recipient**. **Launch request** disabled. Re-tick Nicole. |
-| L-09 | **Launch request**.                                                        | Confirmation: request name, "5 selected", deadline with 23:59 SGT. **Confirm & launch** → lands on the new request's page.                                                                                                      |
+| L-09 | **Launch request**.                                                        | Confirmation: request name, "5 selected", deadline with 11:59pm SGT. **Confirm & launch** → lands on the new request's page.                                                                                                    |
 
-### L-B: Copy existing template, add a File Upload column, launch to 4 of 5
+### L-B: Copy existing template, add a column, launch to 4 of 5
 
-| ID   | Steps                                                                                                                       | Expected                                                                                                                                |
-| ---- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| L-10 | **New Request → Copy existing template**, pick _Metrics_.                                                                   | The builder opens with a copy, name `Metrics (copy)`, **Based on Metrics** badge.                                                       |
-| L-11 | Name the template `Metrics + Risk`. Add `Risk level` (Dropdown `Low, Medium, High`) and `Evidence` (File Upload, optional). | The preview shows both new columns. The exercise name follows the template name until you edit it.                                      |
-| L-12 | **Next**. _Project Reporting_. Pre-fill dropdown: leave **Blank worksheet**. Tick everyone **except Nicole**. Launch.       | Request launched with 4 worksheets. **Templates** now lists _Metrics + Risk_ (saved together with the request). _Metrics_ is unchanged. |
-| L-13 | Start another Copy of _Metrics_, rename the template to `Metrics` (taken), go to step 2 and launch.                         | Refused: "A template with this name already exists", and **no template** is saved (check Templates).                                    |
+| ID   | Steps                                                                                                                 | Expected                                                                                                                                                            |
+| ---- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L-10 | **New Request → Copy existing template**, pick _Metrics_.                                                             | The builder opens with a copy, name `Metrics (copy)`, **Based on Metrics** badge.                                                                                   |
+| L-11 | Name the template `Metrics + Risk`. Add `Risk level` (Dropdown `Low, Medium, High`) and `Notes` (Text, optional).     | The preview shows both new columns. The field type list offers Text, Number, Date and Dropdown only. The exercise name follows the template name until you edit it. |
+| L-12 | **Next**. _Project Reporting_. Pre-fill dropdown: leave **Blank worksheet**. Tick everyone **except Nicole**. Launch. | Request launched with 4 worksheets. **Templates** now lists _Metrics + Risk_ (saved together with the request). _Metrics_ is unchanged.                             |
+| L-13 | Start another Copy of _Metrics_, rename the template to `Metrics` (taken), go to step 2 and launch.                   | Refused: "A template with this name already exists", and **no template** is saved (check Templates).                                                                |
 
 ### L-C: Start from blank with Import Excel (2.6, 2.7)
 
@@ -205,13 +204,13 @@ there directly; nothing to create.
 
 ### Rahim and Bryan: other paths
 
-| ID   | Steps                                                                                               | Expected                                                                                                                                                                                                                  |
-| ---- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| W-15 | As Rahim, open _Metrics + Risk_ (blank). **Submit to AO** with no values.                           | "Fill in the worksheet before submitting" (after project/AO are set).                                                                                                                                                     |
-| W-16 | **Import Excel** → `worksheet-import.csv`.                                                          | Worksheet filled from row 3 (99.5, 4, Up, Medium). "Some of the file wasn't imported" lists Row 2's invalid value and that a worksheet holds one set of values. Evidence (File Upload) can't be imported and stays empty. |
-| W-17 | In the **Evidence** cell, upload `evidence.pdf`.                                                    | Shows uploading, then the file name with download / remove. Downloading works. A file over 10 MB is refused.                                                                                                              |
-| W-18 | Set project `Payroll Modernisation`, AO **Deputy Director Faisal**, submit.                         | Awaiting review.                                                                                                                                                                                                          |
-| W-19 | As Bryan, open _Product Metrics Q4_ in **two tabs**. Edit in tab 1 (autosaves), then edit in tab 2. | Tab 2: "This worksheet changed in another tab or window. Reload to continue." Leave Bryan's worksheet as a pre-filled Draft (used in D-02).                                                                               |
+| ID   | Steps                                                                                               | Expected                                                                                                                                                                                              |
+| ---- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| W-15 | As Rahim, open _Metrics + Risk_ (blank). **Submit to AO** with no values.                           | "The worksheet is empty. Fill it in before you submit." shown above the grid (after project/AO are set).                                                                                              |
+| W-16 | **Import Excel** → `worksheet-import.csv`.                                                          | Worksheet filled from row 3 (99.5, 4, Up, Medium). "Some of the file was not imported" lists Row 2's invalid value and that a worksheet holds one set of values. Notes has no column and stays empty. |
+| W-17 | **Import Excel** again and pick a file that is not .xlsx or .csv (any PDF), then one over 10 MB.    | Refused at once, before uploading: "This type of file cannot be read. Upload an Excel (.xlsx) or CSV (.csv) file." and "The file is too large. Upload a file under 10 MB."                            |
+| W-18 | Set project `Payroll Modernisation`, AO **Deputy Director Faisal**, submit.                         | Awaiting review.                                                                                                                                                                                      |
+| W-19 | As Bryan, open _Product Metrics Q4_ in **two tabs**. Edit in tab 1 (autosaves), then edit in tab 2. | Tab 2: "This worksheet changed in another tab or window. Reload to continue." stays on screen with a **Reload** button. Leave Bryan's worksheet as a pre-filled Draft (used in D-02).                 |
 
 ---
 
@@ -229,7 +228,7 @@ there directly; nothing to create.
 | V-08 | Open it.                                                           | "Changes requested" alert quoting Director Chen's remark; the badge clears. Grid editable again; AO picker locked to Director Chen.                                         |
 | V-09 | Change Open tickets, add a remark replying, **Resubmit to AO**.    | "Resubmitted to your Approving Officer".                                                                                                                                    |
 | V-10 | As **Director Chen**, open Aisha's again.                          | Shows Awaiting review with a **Resubmitted** tag; full remark history in order. Approve.                                                                                    |
-| V-11 | As **Deputy Director Faisal**, Reviews.                            | Only Rahim's _Metrics + Risk_ worksheet. Open: the Evidence cell is a link that downloads `evidence.pdf`. Approve.                                                          |
+| V-11 | As **Deputy Director Faisal**, Reviews.                            | Only Rahim's _Metrics + Risk_ worksheet. Open it and approve.                                                                                                               |
 
 ---
 
@@ -240,7 +239,7 @@ there directly; nothing to create.
 | M-01 | **Requests** → _Product Metrics Q4_.   | Progress 2/5 approved, "2 submitted".                                                                                                     |
 | M-02 | **Master Worksheet** tab.              | Two lines (Sarah, Aisha): `#`, PMC, Project, Uptime %, Open tickets, Trend. Only approved worksheets. Search `Portal 3`.                  |
 | M-03 | **Download**.                          | `Product_Metrics_Q4_<yyyymmdd>.xlsx`. Opens with columns PMC, Project, then the fields in template order; one row per approved worksheet. |
-| M-04 | _Metrics + Risk_ → Master → Download.  | Rahim's row; the Evidence cell is the file name, hyperlinked to the app (opening it needs a signed-in session).                           |
+| M-04 | _Metrics + Risk_ → Master → Download.  | Rahim's row with his Risk level; Notes is blank.                                                                                          |
 | M-05 | Tracking tab → open Sarah's worksheet. | Title is her project "HR Portal 2"; Approving Officer, Last submitted and **Approved** time shown.                                        |
 
 ---
@@ -289,38 +288,55 @@ npm run jobs:deadlines    # or just wait up to a minute
 
 ## Part 12 — Accounts and passwords (7.2, 7.3), as the super admin
 
-| ID   | Steps                                                                                                               | Expected                                                                                                                                                                 |
-| ---- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| S-01 | **Accounts**.                                                                                                       | Everyone in the people directory: the seeded users **Active**, and Zed / Test Officer One / Two (from G-04, G-05) with no account.                                       |
-| S-02 | ⋯ on Test Officer One → **Activate account**.                                                                       | Dialog prefilled with their name and email. Tick **PMO** if you like. Creates a **one-time setup link** (72 h), shown once with a copy button. Status **Setup pending**. |
-| S-03 | Open the link in a private window. Enter an 11-character password.                                                  | Refused: at least 12 characters. Enter a valid one twice.                                                                                                                |
-| S-04 |                                                                                                                     | Redirected to sign-in ("password set"). Sign in as `test.one@example.gov.sg`. If granted PMO, lands on Requests. Now selectable as an Approving Officer (W-08 search).   |
-| S-05 | Re-open the same setup link.                                                                                        | "This link has expired or was already used."                                                                                                                             |
-| S-06 | **New account**: a new name and email, no PMO.                                                                      | New person + pending account + setup link.                                                                                                                               |
-| S-07 | Toggle **PMO** on Sarah, then off.                                                                                  | "PMO granted" / "PMO removed". While on, Sarah sees the PMO screens after reloading.                                                                                     |
-| S-08 | ⋯ on Bryan → **Disable account** → confirm.                                                                         | Status Disabled. Bryan's open sessions end; signing in as Bryan fails. ⋯ → **Enable account** restores him.                                                              |
-| S-09 | ⋯ on an active user → **Reset link**.                                                                               | A one-time reset link; using it sets a new password and signs that user's other sessions out.                                                                            |
-| S-10 | ⋯ on the super admin.                                                                                               | Can't be disabled or given PMO.                                                                                                                                          |
-| S-11 | In a terminal: `npm run admin:reset-password`.                                                                      | Prints a one-time reset link for the super admin (7.3).                                                                                                                  |
-| S-12 | As Sarah, user menu → **Change password**. Wrong current password; then a new one equal to the current; then valid. | "That isn't your current password"; "Choose a different password"; success, and Sarah's other sessions (other browser) are signed out.                                   |
+| ID   | Steps                                                                                                               | Expected                                                                                                                                                                                                                                           |
+| ---- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S-01 | **Accounts**.                                                                                                       | Everyone in the people directory: the seeded users **Active**, and Zed / Test Officer One / Two (from G-04, G-05) with no account.                                                                                                                 |
+| S-02 | ⋯ on Test Officer One → **Activate account**.                                                                       | Dialog prefilled with their name and email. Tick **PMO** if you like. Creates a **one-time setup link** (72 h), shown once with a copy button. Status **Setup pending**.                                                                           |
+| S-03 | Open the link in a private window. Enter an 11-character password.                                                  | Refused: at least 12 characters. Enter a valid one twice.                                                                                                                                                                                          |
+| S-04 |                                                                                                                     | Redirected to sign-in ("password set"). Sign in as `test.one@example.gov.sg`. If granted PMO, lands on Requests. Now selectable as an Approving Officer (W-08 search).                                                                             |
+| S-05 | Re-open the same setup link.                                                                                        | "This link has expired or has already been used. Ask your administrator for a new one."                                                                                                                                                            |
+| S-06 | **New account**: a new name and email, no PMO.                                                                      | New person + pending account + setup link.                                                                                                                                                                                                         |
+| S-07 | Toggle **PMO** on Sarah, then off.                                                                                  | "PMO granted" / "PMO removed". While on, Sarah sees the PMO screens after reloading.                                                                                                                                                               |
+| S-08 | ⋯ on Bryan → **Disable account** → confirm.                                                                         | Status Disabled. Bryan's open sessions end; signing in as Bryan fails. ⋯ → **Enable account** restores him.                                                                                                                                        |
+| S-09 | ⋯ on an active user → **Reset link**.                                                                               | A one-time reset link; using it sets a new password and signs that user's other sessions out.                                                                                                                                                      |
+| S-10 | ⋯ on the super admin.                                                                                               | Can't be disabled or given PMO.                                                                                                                                                                                                                    |
+| S-11 | In a terminal: `npm run admin:reset-password`.                                                                      | Prints a one-time reset link for the super admin (7.3).                                                                                                                                                                                            |
+| S-12 | As Sarah, user menu → **Change password**. Wrong current password; then a new one equal to the current; then valid. | "This is not your current password. Check it and try again." under Current password, with focus moved there; "Your new password needs to be different from your current one."; success, and Sarah's other sessions (other browser) are signed out. |
 
 ---
 
 ## Part 13 — Security and access checks
 
-| ID   | Steps                                                                                                                          | Expected                                                                                                                                                                                        |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S-20 | As Aisha, take the URL of Sarah's worksheet (`/worksheets/<id>`, e.g. from Pat's tracking view → change the path) and open it. | Not found: officers only see their own worksheets.                                                                                                                                              |
-| S-21 | As Sarah, open `/reviews/<id of her own worksheet>`.                                                                           | Not found: she isn't its AO.                                                                                                                                                                    |
-| S-22 | Signed out, open `/api/requests/<ref>/export` or `/api/files/<id>`.                                                            | 401 / redirected to sign in. As Sarah (not PMO), the export returns 403.                                                                                                                        |
-| S-23 | Sign in as **Deputy Director Faisal** with a wrong password 5 times.                                                           | The 5th says the account is locked for 15 minutes; a correct password is refused until then. Event "account locked" in the super admin's Audit. (Run last, or `npm run dev:seeded` afterwards.) |
+| ID   | Steps                                                                                                                          | Expected                                                                                                                                                                                                                                |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S-20 | As Aisha, take the URL of Sarah's worksheet (`/worksheets/<id>`, e.g. from Pat's tracking view → change the path) and open it. | Not found: officers only see their own worksheets.                                                                                                                                                                                      |
+| S-21 | As Sarah, open `/reviews/<id of her own worksheet>`.                                                                           | Not found: she isn't its AO.                                                                                                                                                                                                            |
+| S-22 | Signed out, open `/api/requests/<ref>/export`.                                                                                 | 401 with an `application/problem+json` body (`"code": "unauthenticated"`). As Sarah (not PMO), the export returns 403 (`"code": "forbidden"`).                                                                                          |
+| S-23 | Sign in as **Deputy Director Faisal** with a wrong password 5 times, then with the correct one.                                | Every attempt, including the correct one while locked, says "The email or password is not correct…": the reply never reveals the lock. Event "account locked" in the super admin's Audit. Run last, or `npm run dev:seeded` afterwards. |
+| S-24 | `curl -s localhost:3000/api/health` and `/api/health/ready`; then `npm run db:down` and repeat.                                | Both `{"status":"ok"}`. With the database down, `/api/health` is still ok and `/ready` returns 503 (`"code": "unavailable"`).                                                                                                           |
+
+---
+
+## Part 13b — Errors and recovery (7.5)
+
+| ID   | Steps                                                                                                 | Expected                                                                                                                                                    |
+| ---- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E-01 | As Pat, **Templates → New**: leave a column unnamed and give a Dropdown no values. **Save template**. | Errors under each input, a summary "Fix these before saving" whose items move focus to the input, and focus on the first problem. No toast.                 |
+| E-02 | As Sarah, open a Draft worksheet. Clear Project, **Submit to AO**.                                    | "Enter your project and choose your Approving Officer before you submit." above the grid; "Enter your project." under Project, which takes focus.           |
+| E-03 | Type `abc` in a Number cell, fill the rest, submit.                                                   | The summary lists the cell's problem as a link that focuses the cell; a screen reader reads the message on the cell.                                        |
+| E-04 | As Pat, **Groups → New group** with an existing group's name.                                         | "A group with this name already exists. Choose a different name." under Group name, with focus there. No toast.                                             |
+| E-05 | Open a Draft worksheet, turn the network off (browser dev tools → Offline), edit a cell.              | "xSemble could not be reached. Check your connection, then try again." stays until closed; the status shows Not saved. Back online, the next edit saves.    |
+| E-06 | Open `/requests/req_doesnotexist`.                                                                    | "Page not found" under the app header, with **Go to my home page**.                                                                                         |
+| E-07 | As Sarah (not PMO), open `/groups`.                                                                   | "You do not have access to this page" under the app header.                                                                                                 |
+| E-08 | Stop the database (`npm run db:down`) and load any app page.                                          | "Something went wrong" with a reference and **Try again**. The same reference is in the server log (`"digest"`). Start the database and Try again recovers. |
 
 ---
 
 ## Part 14 — Automated checks
 
 ```bash
-npm run check    # typecheck + lint + format:check + vitest (126 tests, incl. a full workflow test on PGlite)
+npm run check    # typecheck + lint + format:check + vitest (incl. a full workflow test on PGlite,
+                 # and copy checks for every error message and UI string)
 npm test         # tests only
 ```
 
@@ -328,39 +344,40 @@ npm test         # tests only
 
 ## Coverage by story
 
-| Story                                    | Tests                          |
-| ---------------------------------------- | ------------------------------ |
-| 1.1 Choose how to create                 | L-01, L-02, L-10, L-14, T-02   |
-| 1.2 Create from blank                    | T-02 – T-08                    |
-| 1.3 Field types, PMC column, File Upload | T-04, T-05, L-11, W-17         |
-| 1.4 / 1.6 Copy / duplicate               | T-10, L-10 – L-12              |
-| 1.5 Edit (versioning, frozen copy)       | T-11, T-12, R-04               |
-| 2.1 Launch, deadline, add officers       | L-01 – L-13, R-07, R-08        |
-| 2.2 Preview before launch                | L-02, L-07, L-08, L-09         |
-| 2.3 / 2.11 Groups                        | G-01 – G-08, X-03              |
-| 2.4 / 2.5 Cover page, tracking           | R-01 – R-06, M-05              |
-| 2.6 Fields from Excel headers            | T-09, L-14, L-17               |
-| 2.7 Pre-fill from Excel                  | L-14 – L-21                    |
-| 2.8 / 2.9 Master Worksheet, download     | M-01 – M-04, D-03              |
-| 2.10 Pre-fill from earlier request       | L-07, L-08                     |
-| 2.12 Delete a request                    | X-01, X-02, X-04               |
-| 3.1 Officer inbox                        | W-01, W-02, V-07               |
-| 3.2 Complete a worksheet                 | W-03 – W-06, W-19              |
-| 3.3 / 3.5 Remarks                        | W-12 – W-14, V-03, V-07 – V-10 |
-| 3.4 / 3.6 Submit, resubmit               | W-07 – W-11, W-15, V-09        |
-| 4.1 – 4.4 Review, return, approve        | V-01 – V-11                    |
-| 5.1 Deadline automation                  | D-01 – D-06                    |
-| 6.1 Officer Excel import                 | W-16                           |
-| 7.1 Sign-in, sessions                    | B-01 – B-10, S-08, S-12, S-23  |
-| 7.2 / 7.3 Accounts, recovery             | S-01 – S-12                    |
-| 7.4 Audit                                | U-01 – U-03, D-06              |
+| Story                                | Tests                          |
+| ------------------------------------ | ------------------------------ |
+| 1.1 Choose how to create             | L-01, L-02, L-10, L-14, T-02   |
+| 1.2 Create from blank                | T-02 – T-08                    |
+| 1.3 Field types, PMC column          | T-04, T-05, L-11               |
+| 1.4 / 1.6 Copy / duplicate           | T-10, L-10 – L-12              |
+| 1.5 Edit (versioning, frozen copy)   | T-11, T-12, R-04               |
+| 2.1 Launch, deadline, add officers   | L-01 – L-13, R-07, R-08        |
+| 2.2 Preview before launch            | L-02, L-07, L-08, L-09         |
+| 2.3 / 2.11 Groups                    | G-01 – G-08, X-03              |
+| 2.4 / 2.5 Cover page, tracking       | R-01 – R-06, M-05              |
+| 2.6 Fields from Excel headers        | T-09, L-14, L-17               |
+| 2.7 Pre-fill from Excel              | L-14 – L-21                    |
+| 2.8 / 2.9 Master Worksheet, download | M-01 – M-04, D-03              |
+| 2.10 Pre-fill from earlier request   | L-07, L-08                     |
+| 2.12 Delete a request                | X-01, X-02, X-04               |
+| 3.1 Officer inbox                    | W-01, W-02, V-07               |
+| 3.2 Complete a worksheet             | W-03 – W-06, W-19              |
+| 3.3 / 3.5 Remarks                    | W-12 – W-14, V-03, V-07 – V-10 |
+| 3.4 / 3.6 Submit, resubmit           | W-07 – W-11, W-15, V-09        |
+| 4.1 – 4.4 Review, return, approve    | V-01 – V-11                    |
+| 5.1 Deadline automation              | D-01 – D-06                    |
+| 6.1 Officer Excel import             | W-16, W-17                     |
+| 7.1 Sign-in, sessions                | B-01 – B-10, S-08, S-12, S-23  |
+| 7.2 / 7.3 Accounts, recovery         | S-01 – S-12                    |
+| 7.4 Audit                            | U-01 – U-03, D-06              |
+| 7.5 Errors and recovery              | E-01 – E-08, W-17, W-19, S-24  |
 
 ## Known gaps to keep in mind
 
 - **Dropdown detection needs repetition.** A column is suggested as a Dropdown only when it has at
   least 4 filled cells and each distinct value appears about twice on average, so a short column of
   mostly different values is suggested as Text. `template-import.csv` is built to pass.
-- **On Vercel, the deadline sweep runs once a day** (00:00 UTC, 08:00 SGT). Worksheets still lock at
-  23:59 SGT; statuses change the next morning.
+- **On Kubernetes, statuses change on the CronJob's next run** (every five minutes). Worksheets
+  lock at 11:59pm SGT regardless.
 - **A header flagged "unsupported"** in the Excel import (e.g. `#N/A`) is excluded by default, but
   can be ticked back in without renaming it.

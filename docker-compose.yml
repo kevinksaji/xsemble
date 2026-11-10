@@ -45,11 +45,12 @@ services:
     restart: unless-stopped
     ports:
       - "3000:3000"
-    volumes:
-      - uploads:/app/uploads
     healthcheck:
       test:
-        ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/login || exit 1"]
+        [
+          "CMD-SHELL",
+          "wget -q --spider http://127.0.0.1:3000/api/health/ready || exit 1",
+        ]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -59,4 +60,3 @@ services:
 
 volumes:
   pgdata:
-  uploads:

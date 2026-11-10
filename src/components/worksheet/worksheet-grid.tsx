@@ -33,6 +33,16 @@ import { CellEditor } from "./cell-editor";
 import { FieldValue } from "./field-value";
 
 /** Spreadsheet-style column letters: A, B, … Z, AA, AB, … */
+const cellIssueId = (fieldId: string) => `cell-issue-${fieldId}`;
+
+/** Moves focus to a field's cell in the editable grid, e.g. from an error summary. */
+export function focusCell(fields: TemplateField[], fieldId: string): void {
+  const index = fields.findIndex((f) => f.id === fieldId);
+  document
+    .querySelector<HTMLElement>(`[data-cell="${index}"]`)
+    ?.focus({ preventScroll: false });
+}
+
 function columnLetter(index: number): string {
   let n = index + 1;
   let out = "";
@@ -80,7 +90,6 @@ export function WorksheetGrid({
   values,
   onChange,
   issues = [],
-  submissionId,
   officer,
 }: {
   fields: TemplateField[];
@@ -88,8 +97,6 @@ export function WorksheetGrid({
   /** Omit for a read-only worksheet. */
   onChange?: (values: WorksheetValues) => void;
   issues?: ValueIssue[];
-  /** Enables File Upload cells. */
-  submissionId?: string;
   /** The PMC: the officer's name, or a placeholder in a preview. Never editable. */
   officer: { name: string } | { placeholder: string };
 }) {
@@ -119,8 +126,7 @@ export function WorksheetGrid({
     const next = { ...latest.current };
     (grid[0] ?? []).forEach((raw, j) => {
       const field = fields[start + j];
-      if (field && field.type !== "file")
-        next[field.id] = coerceCell(field, raw);
+      if (field) next[field.id] = coerceCell(field, raw);
     });
     update(next);
   };
@@ -213,7 +219,7 @@ export function WorksheetGrid({
                     value={value}
                     cellId={String(index)}
                     invalid={issue !== undefined}
-                    submissionId={submissionId}
+                    errorId={issue ? cellIssueId(field.id) : undefined}
                     onCommit={(v) =>
                       update({ ...latest.current, [field.id]: v })
                     }
@@ -225,12 +231,18 @@ export function WorksheetGrid({
                     className={cn("border-l p-0", issue && "bg-destructive/5")}
                   >
                     {issue ? (
-                      <Tooltip>
-                        <TooltipTrigger render={<div />}>
-                          {content}
-                        </TooltipTrigger>
-                        <TooltipContent>{issue}</TooltipContent>
-                      </Tooltip>
+                      <>
+                        <Tooltip>
+                          <TooltipTrigger render={<div />}>
+                            {content}
+                          </TooltipTrigger>
+                          <TooltipContent>{issue}</TooltipContent>
+                        </Tooltip>
+                        {/* The same message for screen readers, linked from the input. */}
+                        <span id={cellIssueId(field.id)} className="sr-only">
+                          {issue}
+                        </span>
+                      </>
                     ) : (
                       content
                     )}

@@ -47,7 +47,7 @@ import { Spinner } from "@/components/ui/spinner";
 import type { GroupWithMembers } from "@/data/groups";
 import { useServerAction } from "@/hooks/use-server-action";
 import type { GroupUploadRow } from "@/lib/domain/group-upload";
-import { errorMessages, setServerErrors } from "@/lib/forms";
+import { problemsFrom, setServerErrors } from "@/lib/forms";
 import {
   type GroupFormOutput,
   type GroupFormValues,
@@ -140,6 +140,7 @@ export function GroupDialog({
       {
         refresh: false,
         success: (g) => `Group "${g.name}" ${editing ? "updated" : "created"}`,
+        inline: true,
         onError: (f) => setServerErrors(form.setError, f),
         onSuccess: (g) => {
           onSaved(g);
@@ -206,10 +207,13 @@ export function GroupDialog({
   ];
 
   // The group name shows its own error; everything else is listed under the table.
-  const memberErrors = errorMessages({
-    members: form.formState.errors.members,
-    root: form.formState.errors.root,
-  });
+  const memberProblems = problemsFrom(
+    {
+      members: form.formState.errors.members,
+      root: form.formState.errors.root,
+    },
+    form.setFocus,
+  );
 
   return (
     <Dialog
@@ -220,7 +224,7 @@ export function GroupDialog({
       }}
     >
       <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-2xl">
-        <form onSubmit={save} className="contents">
+        <form onSubmit={save} noValidate className="contents">
           <DialogHeader>
             <DialogTitle>
               {editing ? "Edit group" : "Create new group"}
@@ -323,7 +327,10 @@ export function GroupDialog({
                 noun="members"
               />
             )}
-            <FieldError errors={memberErrors.map((message) => ({ message }))} />
+            <ErrorSummary
+              title="Fix these to save the group"
+              problems={memberProblems}
+            />
           </DialogBody>
           <DialogFooter>
             <Button

@@ -1,13 +1,7 @@
 import { z } from "zod";
 
-/** 1.3 — the five supported field types. */
-export const FIELD_TYPES = [
-  "text",
-  "number",
-  "date",
-  "dropdown",
-  "file",
-] as const;
+/** 1.3 — the four supported field types. */
+export const FIELD_TYPES = ["text", "number", "date", "dropdown"] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 
 export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
@@ -15,7 +9,6 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   number: "Number",
   date: "Date",
   dropdown: "Dropdown",
-  file: "File Upload",
 };
 
 export const MAX_FIELD_NAME_LENGTH = 120;

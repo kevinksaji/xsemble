@@ -5,6 +5,8 @@ import {
   dateFromDaysFromToday,
   deadlineAtFromDate,
   describeDeadline,
+  formatDate,
+  formatDateTime,
   isPastDeadline,
   sgtToday,
 } from "./deadline";
@@ -273,30 +275,22 @@ describe("deadlines (2.1 — 23:59 SGT)", () => {
     const now = new Date("2026-10-15T02:00:00Z");
     expect(
       describeDeadline("2026-10-29", deadlineAtFromDate("2026-10-29"), now),
-    ).toEqual({ label: "Due 29 Oct 2026", overdue: false });
+    ).toEqual({ label: "Due 29 October 2026", overdue: false });
     // Today still reads as a date, and stays open until 23:59 SGT.
     expect(
       describeDeadline("2026-10-15", deadlineAtFromDate("2026-10-15"), now)
         .label,
-    ).toBe("Due 15 Oct 2026");
+    ).toBe("Due 15 October 2026");
     expect(
       describeDeadline("2026-10-10", deadlineAtFromDate("2026-10-10"), now),
-    ).toEqual({ label: "Closed 10 Oct 2026", overdue: true });
+    ).toEqual({ label: "Closed 10 October 2026", overdue: true });
     expect(isPastDeadline(deadlineAtFromDate("2026-10-14"), now)).toBe(true);
   });
 });
 
 describe("Excel import (2.6 / 2.7)", () => {
   const sheet = {
-    headers: [
-      "PMC",
-      "Metric",
-      "Q4 Value",
-      "Trend",
-      null,
-      "Metric",
-      "#REF!",
-    ],
+    headers: ["PMC", "Metric", "Q4 Value", "Trend", null, "Metric", "#REF!"],
     rows: [
       ["Sarah Tan", "Sample", 42, "Up", null, "x", null],
       [null, null, null, null, null, null, null],
@@ -426,7 +420,6 @@ describe("mapValuesToFields (2.10)", () => {
     f("a", "Project Title", "text"),
     f("b", "Budget", "number"),
     f("c", "Status", "dropdown", ["Open", "Closed"]),
-    f("d", "Evidence", "file"),
   ];
 
   it("carries a value over to the field with the same name, ignoring case and spacing", () => {
@@ -461,19 +454,27 @@ describe("mapValuesToFields (2.10)", () => {
     ).toEqual({});
   });
 
-  it("skips file, removed and new fields", () => {
-    const to = [
-      f("d", "Evidence", "file"),
-      f("n", "Notes", "text"), // new
-    ];
-    expect(
-      mapValuesToFields({ b: 5, d: { fileId: "f", name: "x" } }, from, to),
-    ).toEqual({});
+  it("skips removed and new fields", () => {
+    const to = [f("n", "Notes", "text")]; // new
+    expect(mapValuesToFields({ b: 5 }, from, to)).toEqual({});
   });
 
   it("keeps a dropdown value that is still an option, in its new spelling, and drops others", () => {
     const to = [f("c", "Status", "dropdown", ["open", "Archived"])];
     expect(mapValuesToFields({ c: "Open" }, from, to)).toEqual({ c: "open" });
     expect(mapValuesToFields({ c: "Closed" }, from, to)).toEqual({});
+  });
+});
+
+describe("date and time formats (SGDS)", () => {
+  it("writes dates with the full month and times as 3:30pm, in SGT", () => {
+    expect(formatDate("2026-01-01")).toBe("1 January 2026");
+    // 07:30 UTC is 3:30pm in Singapore.
+    expect(formatDateTime(new Date("2026-10-13T07:30:00Z"))).toBe(
+      "13 October 2026, 3:30pm",
+    );
+    expect(formatDateTime(new Date("2026-10-12T16:05:00Z"))).toBe(
+      "13 October 2026, 12:05am",
+    );
   });
 });

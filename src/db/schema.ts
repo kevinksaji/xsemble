@@ -22,7 +22,6 @@
  */
 import { sql } from "drizzle-orm";
 import {
-  bigint,
   boolean,
   date,
   index,
@@ -288,8 +287,8 @@ export const templates = pgTable(
 // ─── Collation requests & submissions (Epics 2–5) ──────────────────────────────
 //
 //   templates ─┐                                    ┌── remarks
-//              ├─► collation_requests ──1:n── submissions ──┼── remark_reads
-//   groups ────┘                                    └── uploaded_files
+//              ├─► collation_requests ──1:n── submissions ──┤
+//   groups ────┘                                    └── remark_reads
 //
 // A collation request is one launch of a template to a group. Each officer in the group gets one
 // submission (shown in the UI as their "worksheet").
@@ -357,7 +356,7 @@ export const submissions = pgTable(
   "submissions",
   {
     id: id(),
-    /** Deleting a request deletes its worksheets (and, through them, remarks and files). */
+    /** Deleting a request deletes its worksheets (and, through them, their remarks). */
     requestId: uuid("request_id")
       .notNull()
       .references(() => collationRequests.id, { onDelete: "cascade" }),
@@ -447,33 +446,6 @@ export const remarkReads = pgTable(
       .defaultNow(),
   },
   (t) => [uniqueIndex("remark_reads_uq").on(t.submissionId, t.userId)],
-);
-
-/**
- * 1.3 — File Upload cells. This table is only the metadata; the file itself lives in storage
- * (Vercel Blob when configured, otherwise local disk — see `src/lib/storage.ts`). The worksheet
- * cell holds a reference to this row's id.
- */
-export const uploadedFiles = pgTable(
-  "uploaded_files",
-  {
-    id: id(),
-    submissionId: uuid("submission_id")
-      .notNull()
-      .references(() => submissions.id, { onDelete: "cascade" }),
-    /** The file's name as uploaded, used when downloading. */
-    originalName: text("original_name").notNull(),
-    /** Where the bytes are in storage (prefixed `blob:` for Vercel Blob). */
-    storageKey: text("storage_key").notNull(),
-    contentType: text("content_type").notNull(),
-    /** bigint for sizes over 2 GB; `mode: "number"` reads it as a JS number, not a string. */
-    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
-    uploadedById: uuid("uploaded_by_id").references(() => users.id, {
-      onDelete: "set null",
-    }),
-    createdAt: createdAt(),
-  },
-  (t) => [index("uploaded_files_submission_idx").on(t.submissionId)],
 );
 
 // ─── Audit history (7.4) ────────────────────────────────────────────────

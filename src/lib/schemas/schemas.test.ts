@@ -131,7 +131,7 @@ describe("launch form (2.1 / 2.2)", () => {
       }),
     ).toEqual([
       "Enter an exercise name",
-      "The deadline can't be in the past",
+      "The deadline cannot be in the past. Choose today or a later date.",
       "Choose a group",
       "Select at least one recipient",
     ]);
@@ -218,9 +218,10 @@ describe("create group (2.3)", () => {
   });
 
   it("needs a name and at least one officer", () => {
-    expect(
-      schemaProblems(groupSchema, { name: "", members: [] }),
-    ).toEqual(["Enter a group name", "Add at least one officer"]);
+    expect(schemaProblems(groupSchema, { name: "", members: [] })).toEqual([
+      "Enter a group name",
+      "Add at least one officer",
+    ]);
   });
 
   it("lists each officer once: an existing person by id, a new one by email", () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { type Ref, useState } from "react";
 import {
   type Control,
   Controller,
@@ -14,13 +14,12 @@ import { FieldTypeSelect } from "@/components/templates/field-type-select";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Item,
   ItemActions,
   ItemContent,
-  ItemDescription,
   ItemMedia,
   ItemSeparator,
 } from "@/components/ui/item";
@@ -37,16 +36,23 @@ export function OptionsInput({
   label,
   invalid,
   disabled,
+  errorId,
+  ref,
 }: {
   value: string[];
   onChange: (options: string[]) => void;
   label: string;
   invalid?: boolean;
   disabled?: boolean;
+  /** The id of this input's error message (`aria-describedby`). */
+  errorId?: string;
+  /** React Hook Form's ref, so an error summary can focus the input. */
+  ref?: Ref<HTMLInputElement>;
 }) {
   const [draft, setDraft] = useState(value.join(", "));
   return (
     <Input
+      ref={ref}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => {
@@ -57,6 +63,7 @@ export function OptionsInput({
       placeholder="Dropdown values: A, B, C"
       aria-label={label}
       aria-invalid={invalid || undefined}
+      aria-describedby={invalid ? errorId : undefined}
       disabled={disabled}
     />
   );
@@ -117,12 +124,28 @@ export function ColumnSettings({
                     name={`fields.${index}.name`}
                     control={control}
                     render={({ field, fieldState }) => (
-                      <Input
-                        {...field}
-                        placeholder={`Column ${index + 1} name`}
-                        aria-label={`Column ${index + 1} name`}
-                        aria-invalid={fieldState.invalid}
-                      />
+                      <Field
+                        data-invalid={fieldState.invalid}
+                        className="gap-1"
+                      >
+                        <Input
+                          {...field}
+                          placeholder={`Column ${index + 1} name`}
+                          aria-label={`Column ${index + 1} name`}
+                          aria-invalid={fieldState.invalid}
+                          aria-describedby={
+                            fieldState.invalid
+                              ? `column-${row.key}-name-error`
+                              : undefined
+                          }
+                        />
+                        {fieldState.invalid && (
+                          <FieldError
+                            id={`column-${row.key}-name-error`}
+                            errors={[fieldState.error]}
+                          />
+                        )}
+                      </Field>
                     )}
                   />
                   <Controller
@@ -159,19 +182,28 @@ export function ColumnSettings({
                       name={`fields.${index}.options`}
                       control={control}
                       render={({ field, fieldState }) => (
-                        <OptionsInput
-                          value={field.value}
-                          onChange={field.onChange}
-                          label={`Dropdown values for ${label}`}
-                          invalid={fieldState.invalid}
-                        />
+                        <Field
+                          data-invalid={fieldState.invalid}
+                          className="gap-1"
+                        >
+                          <OptionsInput
+                            ref={field.ref}
+                            value={field.value}
+                            onChange={field.onChange}
+                            label={`Dropdown values for ${label}`}
+                            invalid={fieldState.invalid}
+                            errorId={`column-${row.key}-options-error`}
+                          />
+                          {fieldState.invalid && (
+                            <FieldError
+                              id={`column-${row.key}-options-error`}
+                              errors={[fieldState.error]}
+                            />
+                          )}
+                        </Field>
                       )}
                     />
-                  ) : (
-                    <ItemDescription className="hidden text-xs md:block">
-                      {current.type === "file" ? "Up to 10 MB per file" : ""}
-                    </ItemDescription>
-                  )}
+                  ) : null}
                 </ItemContent>
                 <ItemActions>
                   <Button

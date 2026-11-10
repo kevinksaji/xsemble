@@ -1,10 +1,6 @@
 import type { TemplateField } from "@/lib/domain/fields";
 import { PMC_HEADER } from "@/lib/domain/officer";
-import {
-  type CellValue,
-  isFileRef,
-  type WorksheetValues,
-} from "@/lib/domain/worksheet";
+import type { CellValue, WorksheetValues } from "@/lib/domain/worksheet";
 
 import type { XlsxCell, XlsxColumn } from "./spreadsheet";
 
@@ -18,14 +14,12 @@ export type MasterRowInput = {
 
 /**
  * 2.8 — Master Worksheet columns are the PMC (officer), then Project, then the template fields
- * in template order. File Upload cells export the filename with a link.
+ * in template order.
  */
 export function buildMasterSheet(
   fields: TemplateField[],
   rows: MasterRowInput[],
-  appUrl: string,
 ): { columns: XlsxColumn[]; rows: XlsxCell[][] } {
-  const base = appUrl.replace(/\/$/, "");
   const columns: XlsxColumn[] = [
     { header: PMC_HEADER, width: 22 },
     { header: "Project", width: 28 },
@@ -36,11 +30,6 @@ export function buildMasterSheet(
     value: CellValue | undefined,
   ): XlsxCell => {
     if (value === null || value === undefined) return null;
-    if (isFileRef(value))
-      return {
-        text: value.name,
-        hyperlink: `${base}/api/files/${value.fileId}`,
-      };
     if (field.type === "number" && typeof value === "number") return value;
     return String(value);
   };

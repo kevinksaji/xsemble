@@ -5,11 +5,7 @@ import type { TemplateField } from "./fields";
 
 const field = (id: string, name: string, type: TemplateField["type"]) =>
   ({ id, name, type, required: false, options: [] }) satisfies TemplateField;
-const fields = [
-  field("a", "Budget", "number"),
-  field("b", "Status", "text"),
-  field("c", "Evidence", "file"),
-];
+const fields = [field("a", "Budget", "number"), field("b", "Status", "text")];
 
 describe("matching headers to fields", () => {
   it("compares ignoring case and spacing", () => {
@@ -25,13 +21,6 @@ describe("matching headers to fields", () => {
     expect(m.matched).toEqual(["status", "BUDGET"]);
     expect(m.ignored).toEqual(["Notes"]);
     expect(m.missing).toEqual([]);
-  });
-
-  it("never matches File Upload fields, and doesn't expect a column for them", () => {
-    const m = matchColumns(fields, ["Evidence", "Budget"]);
-    expect([...m.columns.values()]).toEqual(["a"]);
-    expect(m.ignored).toEqual(["Evidence"]);
-    expect(m.missing).toEqual(["Status"]);
   });
 
   it("uses the first of two headers for a field and ignores the repeat", () => {

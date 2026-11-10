@@ -23,7 +23,7 @@ import { Input } from "@/components/ui/input";
 import { WorksheetGrid } from "@/components/worksheet/worksheet-grid";
 import type { TemplateField } from "@/lib/domain/fields";
 import type { WorksheetValues } from "@/lib/domain/worksheet";
-import { errorMessages } from "@/lib/forms";
+import { problemsFrom } from "@/lib/forms";
 import {
   type TemplateFormOutput,
   templateFormSchema,
@@ -129,7 +129,7 @@ export function TemplateBuilder({
 
       <ErrorSummary
         title={problemsTitle}
-        problems={errorMessages(form.formState.errors)}
+        problems={problemsFrom(form.formState.errors, form.setFocus)}
       />
 
       <ColumnSettings control={form.control} />

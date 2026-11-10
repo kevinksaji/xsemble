@@ -3,13 +3,7 @@ import "server-only";
 import { and, asc, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-import {
-  collationRequests,
-  groups,
-  people,
-  submissions,
-  uploadedFiles,
-} from "@/db/schema";
+import { collationRequests, groups, people, submissions } from "@/db/schema";
 import { getDb } from "@/lib/db";
 import { APPROVED, type SubmissionStatus } from "@/lib/domain/status";
 import type { WorksheetValues } from "@/lib/domain/worksheet";
@@ -137,13 +131,12 @@ export async function listMasterRows(requestId: string): Promise<MasterRow[]> {
 
 /**
  * 2.12 — deletes a request with everything launched for it: its worksheets, and through them
- * their remarks, read markers and File Upload records (all cascade). The stored files themselves
- * live outside the database, so their keys come back for the caller to remove once this commits.
+ * their remarks and read markers (all cascade).
  */
 export async function deleteRequest(
   actor: Actor,
   ref: string,
-): Promise<{ ok: true; name: string; storageKeys: string[] } | ActionFailure> {
+): Promise<{ ok: true; name: string } | ActionFailure> {
   return getDb().transaction(async (tx) => {
     const [request] = await tx
       .select({ id: collationRequests.id, name: collationRequests.name })
@@ -151,11 +144,6 @@ export async function deleteRequest(
       .where(eq(collationRequests.ref, ref))
       .for("update");
     if (!request) return failure("not_found");
-    const files = await tx
-      .select({ storageKey: uploadedFiles.storageKey })
-      .from(uploadedFiles)
-      .innerJoin(submissions, eq(submissions.id, uploadedFiles.submissionId))
-      .where(eq(submissions.requestId, request.id));
     const removed = await tx
       .delete(submissions)
       .where(eq(submissions.requestId, request.id))
@@ -172,10 +160,6 @@ export async function deleteRequest(
       summary: `Deleted "${request.name}" (${ref}) with ${removed.length} worksheet(s), ${approved} approved`,
       details: { ref, worksheets: removed.length, approved },
     });
-    return {
-      ok: true as const,
-      name: request.name,
-      storageKeys: files.map((f) => f.storageKey),
-    };
+    return { ok: true as const, name: request.name };
   });
 }

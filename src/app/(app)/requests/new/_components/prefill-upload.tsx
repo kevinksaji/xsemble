@@ -60,7 +60,7 @@ export function PrefillUpload({
       </div>
       {rejected && (
         <ErrorSummary
-          title={`${rejected.fileName} can't be used`}
+          title={`${rejected.fileName} cannot be used. Fix these and upload it again.`}
           problems={rejected.problems}
         />
       )}

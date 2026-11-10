@@ -11,8 +11,8 @@ const nextConfig: NextConfig = {
   experimental: {
     authInterrupts: true,
     serverActions: {
-      // Excel imports are read by Server Actions; keep headroom over MAX_UPLOAD_MB (10 MB by
-      // default). File Upload cells go through the /api/files route handlers instead (1.3).
+      // Excel and CSV files are read by Server Actions; keep headroom over the 10 MB limit
+      // `src/lib/spreadsheet.ts` enforces, so an oversized file gets that clear message.
       bodySizeLimit: "12mb",
     },
   },

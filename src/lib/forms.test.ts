@@ -3,7 +3,12 @@ import { z } from "zod";
 
 import { errorMessage } from "./errors/catalog";
 import { failure } from "./errors/result";
-import { errorMessages, schemaProblems, setServerErrors } from "./forms";
+import {
+  errorMessages,
+  problemsFrom,
+  schemaProblems,
+  setServerErrors,
+} from "./forms";
 
 describe("errorMessages", () => {
   it("flattens nested, array and root errors in order without repeats", () => {
@@ -33,6 +38,25 @@ describe("errorMessages", () => {
   });
 });
 
+describe("problemsFrom", () => {
+  it("links each field's message to its input, and leaves root errors unlinked", () => {
+    const setFocus = vi.fn();
+    const problems = problemsFrom(
+      {
+        fields: [undefined, { name: { type: "custom", message: "Name it" } }],
+        root: { server: { type: "server", message: "Reload" } },
+      },
+      setFocus,
+    );
+    expect(problems.map((p) => [p.message, Boolean(p.focus)])).toEqual([
+      ["Name it", true],
+      ["Reload", false],
+    ]);
+    problems[0].focus?.();
+    expect(setFocus).toHaveBeenCalledWith("fields.1.name");
+  });
+});
+
 describe("schemaProblems", () => {
   const schema = z.object({
     a: z.string().min(1, "Need a"),
@@ -53,7 +77,7 @@ describe("schemaProblems", () => {
 });
 
 describe("setServerErrors", () => {
-  it("puts field errors on their paths, joining a field's messages", () => {
+  it("puts field errors on their paths, joining a field's messages, and focuses the first", () => {
     const setError = vi.fn();
     setServerErrors(
       setError,
@@ -68,8 +92,13 @@ describe("setServerErrors", () => {
       [
         "members.0.email",
         { type: "server", message: "Enter a valid email. Use a work email." },
+        { shouldFocus: true },
       ],
-      ["name", { type: "server", message: errorMessage("group_name_taken") }],
+      [
+        "name",
+        { type: "server", message: errorMessage("group_name_taken") },
+        { shouldFocus: false },
+      ],
     ]);
   });
 

@@ -73,7 +73,7 @@ export function transition(
       if (current === "returned") return { ok: true, next: "resubmitted" };
       return {
         ok: false,
-        reason: `A ${STATUS_LABELS[current].toLowerCase()} worksheet can't be submitted`,
+        reason: `A ${STATUS_LABELS[current].toLowerCase()} worksheet cannot be submitted`,
       };
     case "return":
     case "approve":

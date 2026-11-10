@@ -1,13 +1,8 @@
 import "server-only";
 
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
-import {
-  collationRequests,
-  submissions,
-  uploadedFiles,
-  users,
-} from "@/db/schema";
+import { collationRequests, submissions, users } from "@/db/schema";
 import { getDb, type Tx } from "@/lib/db";
 import {
   OFFICER_EDITABLE,
@@ -16,7 +11,6 @@ import {
 } from "@/lib/domain/status";
 import {
   hasValues,
-  isFileRef,
   pickFieldValues,
   validateValues,
   valuePath,
@@ -74,28 +68,6 @@ async function lockOfficerWorksheet(tx: Tx, id: string, personId: string) {
   return { ok: true as const, row };
 }
 
-/** File Upload values may only reference files uploaded to this same worksheet. */
-async function fileRefsBelongTo(
-  tx: Tx,
-  submissionId: string,
-  values: WorksheetValues,
-): Promise<boolean> {
-  const ids = new Set(
-    Object.values(values).flatMap((v) => (isFileRef(v) ? [v.fileId] : [])),
-  );
-  if (ids.size === 0) return true;
-  const found = await tx
-    .select({ id: uploadedFiles.id })
-    .from(uploadedFiles)
-    .where(
-      and(
-        eq(uploadedFiles.submissionId, submissionId),
-        inArray(uploadedFiles.id, [...ids]),
-      ),
-    );
-  return found.length === ids.size;
-}
-
 /**
  * 3.4 — the project and Approving Officer as they may be saved: the project trimmed (blank is
  * none), and the approver an active account holder other than the officer. The approver is fixed
@@ -145,8 +117,6 @@ export async function saveWorksheetValues(
     const details = await checkDetails(tx, locked.row, personId, draft);
     if (!details.ok) return details;
     const clean = pickFieldValues(draft.values, locked.row.fields);
-    if (!(await fileRefsBelongTo(tx, id, clean)))
-      return failure("file_not_from_worksheet");
     const [updated] = await tx
       .update(submissions)
       .set({
