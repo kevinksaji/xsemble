@@ -26,7 +26,6 @@ export type TemplateFormOutput = z.output<typeof templateFormSchema>;
 export const saveTemplateSchema = templateFormSchema.extend({
   templateId: z.uuid().optional(),
   expectedVersion: z.number().int().positive().optional(),
-  basedOnTemplateId: z.uuid().optional(),
 });
 
 const columnMappingSchema = z.object({

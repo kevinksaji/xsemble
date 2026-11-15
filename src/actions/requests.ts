@@ -8,7 +8,7 @@ import { defineAction } from "@/lib/define-action";
 import { templateFieldsSchema } from "@/lib/domain/fields";
 import { prefillFromSheet } from "@/lib/domain/prefill-rows";
 import { failure, fromZodError, ok } from "@/lib/errors/result";
-import { launchRequestSchema } from "@/lib/schemas/requests";
+import { addOfficersSchema, launchRequestSchema } from "@/lib/schemas/requests";
 import { readSheetUpload } from "@/lib/spreadsheet";
 import { addOfficers, launchRequest } from "@/repositories/launch";
 import { deleteRequest } from "@/repositories/requests";
@@ -30,11 +30,7 @@ export const addOfficersAction = defineAction(
   {
     name: "requests.add_officers",
     auth: requirePmo,
-    input: z.object({
-      requestId: z.uuid(),
-      ref: z.string().max(40),
-      memberIds: z.array(z.uuid()).min(1).max(2_000),
-    }),
+    input: addOfficersSchema,
   },
   async ({ requestId, ref, memberIds }, { user }) => {
     const result = await addOfficers(actorOf(user), requestId, memberIds);

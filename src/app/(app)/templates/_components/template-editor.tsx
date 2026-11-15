@@ -21,14 +21,12 @@ export function TemplateEditor({
   version,
   initialName,
   initialFields,
-  basedOn,
 }: {
   mode: "create" | "edit";
   templateId?: string;
   version?: number;
   initialName: string;
   initialFields: TemplateField[];
-  basedOn: { id: string; name: string } | null;
 }) {
   const router = useRouter();
   const form = useTemplateForm({ name: initialName, fields: initialFields });
@@ -43,7 +41,6 @@ export function TemplateEditor({
           expectedVersion: version,
           name,
           fields,
-          basedOnTemplateId: mode === "create" ? basedOn?.id : undefined,
         }),
       {
         success: mode === "edit" ? "Template updated" : "Template saved",
@@ -59,7 +56,6 @@ export function TemplateEditor({
     <div className="flex flex-col gap-4">
       <TemplateBuilder
         form={form}
-        basedOn={basedOn}
         excelImport={mode === "create" ? "columns" : null}
       />
 

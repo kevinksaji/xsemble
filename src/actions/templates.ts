@@ -10,7 +10,6 @@ import { saveTemplateSchema } from "@/lib/schemas/templates";
 import { readSheetUpload } from "@/lib/spreadsheet";
 import {
   createTemplate,
-  getTemplate,
   templateNameTaken,
   updateTemplate,
 } from "@/repositories/templates";
@@ -18,10 +17,7 @@ import {
 /** 1.2 / 1.4 / 1.5 / 1.6 — save a new template or an edit. */
 export const saveTemplateAction = defineAction(
   { name: "templates.save", auth: requirePmo, input: saveTemplateSchema },
-  async (
-    { templateId, expectedVersion, name, fields, basedOnTemplateId },
-    { user },
-  ) => {
+  async ({ templateId, expectedVersion, name, fields }, { user }) => {
     if (await templateNameTaken(name, templateId))
       return failure("template_name_taken", { field: "name" });
 
@@ -38,16 +34,7 @@ export const saveTemplateAction = defineAction(
       return ok({ id: templateId, version: updated.version });
     }
 
-    const basedOn = basedOnTemplateId
-      ? await getTemplate(basedOnTemplateId)
-      : null;
-    if (basedOnTemplateId && !basedOn)
-      return failure("source_template_deleted");
-    const created = await createTemplate(actorOf(user), {
-      name,
-      fields,
-      basedOn: basedOn ? { id: basedOn.id, name: basedOn.name } : null,
-    });
+    const created = await createTemplate(actorOf(user), { name, fields });
     revalidatePath("/templates");
     return ok({ ...created, version: 1 });
   },

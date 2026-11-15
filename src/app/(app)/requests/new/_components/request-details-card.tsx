@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Field,
   FieldDescription,
+  FieldError,
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field";
@@ -18,7 +19,7 @@ import type {
 
 import { DeadlineField } from "./deadline-field";
 
-/** 2.1 — the exercise's name, description and deadline. */
+/** 2.1 — the exercise's name, description and deadline, each with its error once step one is submitted. */
 export function RequestDetailsCard({
   form,
 }: {
@@ -31,28 +32,65 @@ export function RequestDetailsCard({
       </CardHeader>
       <CardContent>
         <FieldGroup>
-          <Field>
-            <FieldLabel htmlFor="exercise-name">Exercise name</FieldLabel>
-            <Input id="exercise-name" {...form.register("name")} />
-            <FieldDescription>
-              Defaulted to the template name — feel free to rename.
-            </FieldDescription>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="description">
-              Description (optional)
-            </FieldLabel>
-            <Textarea
-              id="description"
-              {...form.register("description")}
-              placeholder="What officers need to know about this exercise"
-            />
-          </Field>
+          <Controller
+            name="name"
+            control={form.control}
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor="exercise-name">Exercise name</FieldLabel>
+                <Input
+                  id="exercise-name"
+                  {...field}
+                  aria-invalid={fieldState.invalid}
+                  aria-describedby={
+                    fieldState.invalid ? "exercise-name-error" : undefined
+                  }
+                />
+                <FieldDescription>
+                  Defaulted to the template name. You can rename it.
+                </FieldDescription>
+                <FieldError
+                  id="exercise-name-error"
+                  errors={[fieldState.error]}
+                />
+              </Field>
+            )}
+          />
+          <Controller
+            name="description"
+            control={form.control}
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor="description">
+                  Description (optional)
+                </FieldLabel>
+                <Textarea
+                  id="description"
+                  {...field}
+                  value={field.value ?? ""}
+                  placeholder="What officers need to know about this exercise"
+                  aria-invalid={fieldState.invalid}
+                  aria-describedby={
+                    fieldState.invalid ? "description-error" : undefined
+                  }
+                />
+                <FieldError
+                  id="description-error"
+                  errors={[fieldState.error]}
+                />
+              </Field>
+            )}
+          />
           <Controller
             name="deadlineDate"
             control={form.control}
-            render={({ field }) => (
-              <DeadlineField value={field.value} onChange={field.onChange} />
+            render={({ field, fieldState }) => (
+              <DeadlineField
+                value={field.value}
+                onChange={field.onChange}
+                inputRef={field.ref}
+                error={fieldState.error?.message}
+              />
             )}
           />
         </FieldGroup>

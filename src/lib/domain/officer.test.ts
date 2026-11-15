@@ -4,7 +4,6 @@ import {
   compareOfficers,
   mismatchProblems,
   nameKey,
-  onOfficers,
   repeatedNames,
 } from "./officer";
 
@@ -53,23 +52,9 @@ describe("pre-fill needs the recipients to be exactly the source's officers", ()
     expect(
       mismatchProblems("Q3", compareOfficers(["A", "B"], ["B", "C"])),
     ).toEqual([
-      "Pre-fill from Q3 needs the selected recipients to be exactly its officers (the PMC column). Create a group first.",
-      "Not a selected recipient: A",
+      "Pre-fill from Q3 needs the ticked recipients to be exactly its officers (the PMC column). Tick exactly those officers, or choose a group that has them.",
+      "Not a ticked recipient: A",
       "Not in Q3: C",
     ]);
-  });
-});
-
-describe("choosing recipients by name", () => {
-  it("picks the members with any of the names, ignoring spelling", () => {
-    const members = [
-      { id: "1", name: "Sarah Tan" },
-      { id: "2", name: "Bryan Koh" },
-      { id: "3", name: "Nicole Chua" },
-    ];
-    expect(
-      onOfficers(members, ["nicole chua ", "sarah  tan"]).map((m) => m.id),
-    ).toEqual(["1", "3"]);
-    expect(onOfficers(members, [])).toEqual([]);
   });
 });

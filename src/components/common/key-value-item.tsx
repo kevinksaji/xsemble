@@ -1,14 +1,20 @@
 import type { ReactNode } from "react";
 
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemTitle,
-} from "@/components/ui/item";
+import { Item, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { cn } from "@/lib/utils";
 
-/** A label on the left and its value on the right (shadcn Item): summaries and confirmations. */
+/**
+ * Label–value rows, one under another, as a description list (`<dl>`) so assistive technology
+ * reads each label with its value. Holds `KeyValueItem`s: summaries and confirmations.
+ */
+export function KeyValueList({ children }: { children: ReactNode }) {
+  return <dl className="flex w-full flex-col gap-2">{children}</dl>;
+}
+
+/**
+ * A label on the left and its value on the right (shadcn Item), inside a `KeyValueList`. The Item
+ * is the `<div>` that groups one `<dt>` (label) with its `<dd>` (value), which HTML allows in a `<dl>`.
+ */
 export function KeyValueItem({
   label,
   children,
@@ -18,17 +24,38 @@ export function KeyValueItem({
 }) {
   return (
     <Item size="xs">
-      <ItemContent>
+      <dt className="flex-1">
         <ItemDescription>{label}</ItemDescription>
-      </ItemContent>
-      <ItemActions className="min-w-0">
+      </dt>
+      <dd className="min-w-0">
         <ItemTitle className="truncate">{children}</ItemTitle>
-      </ItemActions>
+      </dd>
     </Item>
   );
 }
 
-/** One outlined fact, label above value (shadcn Item), for a row of key details. */
+/**
+ * A row of key details, as a description list (`<dl>`) so assistive technology reads each label
+ * with its value. Holds `FactItem`s; a grid by default.
+ */
+export function FactList({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <dl className={cn("grid grid-cols-2 gap-3 sm:grid-cols-3", className)}>
+      {children}
+    </dl>
+  );
+}
+
+/**
+ * One outlined fact, label above value (shadcn Item), inside a `FactList`. The Item is the
+ * `<div>` that groups one `<dt>` (label) with its `<dd>` (value), which HTML allows in a `<dl>`.
+ */
 export function FactItem({
   label,
   children,
@@ -37,11 +64,13 @@ export function FactItem({
   children: ReactNode;
 }) {
   return (
-    <Item variant="outline" size="sm">
-      <ItemContent>
+    <Item variant="outline" size="sm" className="flex-col items-start gap-1">
+      <dt>
         <ItemDescription>{label}</ItemDescription>
+      </dt>
+      <dd>
         <ItemTitle>{children}</ItemTitle>
-      </ItemContent>
+      </dd>
     </Item>
   );
 }

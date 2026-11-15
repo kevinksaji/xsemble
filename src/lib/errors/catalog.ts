@@ -238,11 +238,6 @@ export const ERRORS = {
     kind: "not_found",
     message: "This template has been deleted. Choose another template.",
   },
-  source_template_deleted: {
-    kind: "not_found",
-    message:
-      "The template you copied from has been deleted. Start again from another template.",
-  },
 
   // ─── Launching requests (2.1, 2.7, 2.10) ──────────────────────────────────────
   recipients_required: {

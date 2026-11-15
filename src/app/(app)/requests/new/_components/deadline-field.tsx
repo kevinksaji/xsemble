@@ -1,7 +1,14 @@
 "use client";
 
+import type { Ref } from "react";
+
 import { DatePicker } from "@/components/common/date-picker";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   dateFromDaysFromToday,
@@ -14,18 +21,26 @@ import {
 export function DeadlineField({
   value,
   onChange,
+  inputRef,
+  error,
 }: {
   value: string;
   onChange: (date: string) => void;
+  /** Where focus goes from the error summary. */
+  inputRef?: Ref<HTMLInputElement>;
+  error?: string;
 }) {
   const days = daysFromToday(value);
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-end gap-3">
-        <Field className="w-44">
+        <Field className="w-44" data-invalid={Boolean(error)}>
           <FieldLabel htmlFor="days">Deadline (days from today)</FieldLabel>
           <Input
+            ref={inputRef}
             id="days"
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? "deadline-error" : undefined}
             type="number"
             min={0}
             max={365}
@@ -46,6 +61,7 @@ export function DeadlineField({
           />
         </Field>
       </div>
+      <FieldError id="deadline-error">{error}</FieldError>
       <FieldDescription>
         Closes at 11:59pm SGT on {formatDate(value)}. After the deadline,
         undecided submissions are auto-approved.

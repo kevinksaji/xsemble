@@ -101,7 +101,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [x] Create a separate editable copy without changing the original template.
 - [x] Copy all existing fields, field types, required settings, allowed values and field order.
 - [x] Enter or confirm a name for the new template.
-- [x] Clearly indicate that the new template is based on an existing template.
+- [x] Save the new template as a standalone template: it shows and keeps no link to the template it was copied from.
 - [x] Add, edit, reorder or remove copied fields before saving.
 - [x] Save the new template as a separate item in the template library.
 - [x] Keep the source template unchanged after the new template is saved.
@@ -151,10 +151,11 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [x] Launch with a saved template as it is, an edited copy of one, or a new template, all on the launch page.
 - [x] Do it in two steps: first the template and request details, then the recipients and pre-fill. Moving between the steps loses nothing.
 - [x] Save a new or copied template together with the request in one step. If the launch is refused, no template is saved.
+- [x] Check each step when the PMO finishes it (**Next**, **Launch request**), and show its problems on that step: a summary at the top and a message at each field. A new or copied template's name already used by another template (ignoring case) is one of them. The launch checks again, and a refusal about a field on the first step goes back to that field.
 - [x] Preselect the chosen template for the request.
 - [x] Default the exercise name to the template name.
 - [x] Allow the exercise name to be edited.
-- [x] Send the request to one group: choose the group, then tick the members of it who receive the request. The request records the group, and each recipient gets one worksheet. Each Officer chooses their worksheet's project and Approving Officer themselves (3.4).
+- [x] Send the request to one group: choose the group (everyone in it is ticked), then untick anyone who should not receive the request. Only the PMO chooses the recipients; a pre-fill never changes them. **Edit group** next to **New group** opens the chosen group in the 2.11 dialog without leaving the page; ticks stay with the people still in it, and new members are ticked. The request records the group, and each recipient gets one worksheet. Each Officer chooses their worksheet's project and Approving Officer themselves (3.4).
 - [x] Set the submission deadline as a calendar date that closes at 23:59 SGT, with "days from today" as an input shortcut.
 - [x] Add more members of the request's own group after launch, before the deadline. New worksheets start as Draft with the same deadline. An Officer already in the request can't be added again.
 - [x] Review the worksheet, request details and every assigned worksheet before launch.
@@ -239,13 +240,13 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 - [x] Pre-fill belongs to the request, not the template. A template holds columns only.
 - [x] When launching from blank, import the rows together with the headers, under the detected fields.
-- [x] When launching with an existing or copied template, **Upload Excel** on the first step of the launch page, once the template's columns are settled. The headers must match the template's field names exactly (ignoring case and spacing), in any order.
+- [x] Choose the pre-fill in one place, on the second step of the launch page: **Pre-fill from** blank worksheets, an Excel file (**Upload Excel**), or an earlier request (2.10). Rows imported with a new template's columns arrive there already chosen. Switching away and back keeps the file. The headers must match the template's field names exactly (ignoring case and spacing), in any order.
 - [x] The first column is the PMC and names the Officer whose worksheet each row pre-fills.
 - [x] Preserve blank cells as blank values rather than dropping the row.
 - [x] Skip completely blank Excel rows.
 - [x] Reject a file with any problem as a whole, listing every problem: no matching headers, a row with no PMC, a value that doesn't suit its field, or an Officer on more than one row.
 - [x] Warn about headers that match no field and fields with no column, without rejecting the file.
-- [x] Require the selected recipients to be exactly the file's Officers. An Officer is identified by their name, ignoring case and spacing, so two recipients with the same name can't be pre-filled. Otherwise warn that a group must be created first, and disable Launch.
+- [x] Require the ticked recipients to be exactly the file's Officers; the PMO makes them match. An Officer is identified by their name, ignoring case and spacing, so two recipients with the same name can't be pre-filled. Otherwise list who is missing or extra, and disable Launch. The server checks this again.
 - [x] Store nothing until the request launches. Cancelling or leaving the page discards the file.
 
 ## 2.8 View the combined request in a Master Worksheet
@@ -278,8 +279,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 - [x] Choose **Pre-fill from** an earlier request when launching with a saved template or an edited copy of one, as an alternative to an Excel file. A copy offers the earlier requests on the template it was copied from, and its edits apply live. A template made from blank has none.
 - [x] List the earlier requests that used that template.
-- [x] Select that request's group and its Officers when it is chosen, if the group still exists.
-- [x] Require the selected recipients to be exactly the earlier request's Officers. Otherwise warn that a group must be created first, and disable Launch.
+- [x] Leave the group and ticks as the PMO chose them. Require the ticked recipients to be exactly the earlier request's Officers. Otherwise list who is missing or extra, and disable Launch. The server checks this again.
 - [x] Copy each Officer's approved values into their new worksheet, matching fields by name (ignoring case and spacing), as Excel headers are. Convert a value to the new field's type when it fits, and drop it when it doesn't. Drop a Dropdown value that is no longer an option.
 - [x] Preview which worksheets will be pre-filled before launching.
 - [x] Create the copied values as an ordinary Draft worksheet that the Officer can edit. Nothing is auto-approved.
@@ -293,6 +293,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 - [x] Select **Edit** or **Delete** from a group's "⋯" menu on the Groups page.
 - [x] Edit in the same dialog as creating a group, starting from the group's saved name and members.
+- [x] Edit the chosen group from the launch page too (2.1), in the same dialog. The dialog says changes are saved to the group and apply to every later request.
 - [x] Rename the group, keeping the group name unique.
 - [x] Add and remove members, under the rules in 2.3.
 - [x] Save nothing when any rule is broken, and say which.
@@ -308,7 +309,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 - [x] Select **Delete** from a request's "⋯" menu on the Collation Requests page, or from the request's own page.
 - [x] Delete only after a confirmation that says how many worksheets go with it, including any approved ones, and that this can't be undone.
-- [x] Delete the request with its worksheets, their remarks and their uploaded files. Officers and Approving Officers no longer see it.
+- [x] Delete the request with its worksheets and their remarks. Officers and Approving Officers no longer see it.
 - [x] Keep the template the request used.
 - [x] Record the deletion in the audit history.
 
@@ -425,8 +426,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 **Acceptance criteria**
 
-- [x] Enter a remark in the discussion panel.
-- [x] Return the submission to the Officer.
+- [x] Return the submission to the Officer, giving the reason in the Return dialog. The reason is required and is posted to the remarks thread.
 - [x] Change the workflow status to Returned.
 - [x] Make the remark visible to the Officer.
 
@@ -436,7 +436,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 **Acceptance criteria**
 
-- [x] Approve the complete submission.
+- [x] Approve the complete submission after a plain confirmation. It asks for no remark: anything else to say goes in the remarks panel.
 - [x] Change the workflow status to Approved.
 - [x] Make the approved worksheet available in the Master Worksheet.
 - [x] Update PMO progress and submission status.

@@ -206,14 +206,8 @@ export function GroupDialog({
     },
   ];
 
-  // The group name shows its own error; everything else is listed under the table.
-  const memberProblems = problemsFrom(
-    {
-      members: form.formState.errors.members,
-      root: form.formState.errors.root,
-    },
-    form.setFocus,
-  );
+  // Every problem, listed at the top of the form; each also shows under its own input.
+  const problems = problemsFrom(form.formState.errors, form.setFocus);
 
   return (
     <Dialog
@@ -231,11 +225,13 @@ export function GroupDialog({
             </DialogTitle>
             <DialogDescription>
               {editing
-                ? "Rename the group or change its members. Requests already launched are not affected."
+                ? "Rename the group or change its members. Changes are saved to the group and apply to every later request. Requests already launched are not affected."
                 : "Add people manually or import a CSV / Excel list."}
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
+            <ErrorSummary title="Fix these before saving" problems={problems} />
+
             <Controller
               name="name"
               control={form.control}
@@ -306,6 +302,7 @@ export function GroupDialog({
               </EmptyContent>
             </Empty>
             <ErrorSummary
+              tone="warning"
               title="Some rows were skipped"
               problems={uploadErrors}
               limit={8}
@@ -327,10 +324,6 @@ export function GroupDialog({
                 noun="members"
               />
             )}
-            <ErrorSummary
-              title="Fix these to save the group"
-              problems={memberProblems}
-            />
           </DialogBody>
           <DialogFooter>
             <Button

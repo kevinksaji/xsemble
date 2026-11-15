@@ -9,7 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -51,10 +51,13 @@ export function TemplateStep({
   mode,
   templates,
   template,
+  error,
 }: {
   mode: "existing" | "copy";
   templates: TemplateOption[];
   template: TemplateOption | null;
+  /** Shown once the step is submitted without a template. */
+  error?: string;
 }) {
   const router = useRouter();
   const text = COPY[mode];
@@ -66,8 +69,8 @@ export function TemplateStep({
           <CardDescription>{text.description}</CardDescription>
         </CardHeader>
         <CardContent>
-          <Field>
-            <FieldLabel>{text.label}</FieldLabel>
+          <Field data-invalid={Boolean(error)}>
+            <FieldLabel htmlFor="template-select">{text.label}</FieldLabel>
             <Select
               value={template?.id ?? null}
               onValueChange={(id) =>
@@ -76,7 +79,12 @@ export function TemplateStep({
               }
               items={templates.map((t) => ({ value: t.id, label: t.name }))}
             >
-              <SelectTrigger className="w-full max-w-md">
+              <SelectTrigger
+                id="template-select"
+                className="w-full max-w-md"
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? "template-select-error" : undefined}
+              >
                 <SelectValue placeholder="Choose a template…" />
               </SelectTrigger>
               <SelectContent alignItemWithTrigger={false}>
@@ -87,6 +95,7 @@ export function TemplateStep({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError id="template-select-error">{error}</FieldError>
           </Field>
         </CardContent>
       </Card>

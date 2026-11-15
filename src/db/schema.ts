@@ -265,12 +265,6 @@ export const templates = pgTable(
      * someone else saved in between (optimistic locking, see `updateTemplate`).
      */
     version: integer("version").notNull().default(1),
-    /**
-     * 1.4 — "based on" indicator for templates created from an existing one. Deliberately not a
-     * foreign key, with the name copied: the indicator survives the original being renamed or deleted.
-     */
-    basedOnTemplateId: uuid("based_on_template_id"),
-    basedOnTemplateName: text("based_on_template_name"),
     createdById: uuid("created_by_id").references(() => users.id, {
       onDelete: "set null",
     }),

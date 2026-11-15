@@ -43,7 +43,8 @@ const launchTemplateSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("new"),
     ...templateFormSchema.shape,
-    basedOnTemplateId: z.uuid().nullish(),
+    /** 2.10 — the template this one was copied from, so its earlier requests can pre-fill. Not stored. */
+    copiedFromTemplateId: z.uuid().nullish(),
   }),
 ]);
 
@@ -57,6 +58,16 @@ const launchPrefillSchema = z.discriminatedUnion("kind", [
   /** 2.10 — an earlier request on the same template, or on the one a new template copies. */
   z.object({ kind: z.literal("request"), requestId: z.uuid() }),
 ]);
+
+/** 2.1 — officers added to a launched request: the chosen members of its own group. */
+export const addOfficersSchema = z.object({
+  requestId: z.uuid(),
+  ref: z.string().max(40),
+  memberIds: z
+    .array(z.uuid())
+    .min(1, "Select at least one officer to add")
+    .max(2_000),
+});
 
 /**
  * 2.1 / 2.2 — what the Server Action launches. Recipients are named by group-member id only: the

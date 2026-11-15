@@ -19,6 +19,7 @@ import {
 import {
   copyName,
   fieldRuleIssues,
+  isTemplateNameTaken,
   parseOptionsInput,
   type TemplateField,
   templateFieldsSchema,
@@ -134,6 +135,12 @@ describe("template fields (1.2 / 1.3)", () => {
       "Down",
       "Flat",
     ]);
+  });
+
+  it("finds a taken template name, ignoring case and outer spaces (1.2, 2.1)", () => {
+    expect(isTemplateNameTaken(" metrics ", ["Metrics"])).toBe(true);
+    expect(isTemplateNameTaken("Metrics + Risk", ["Metrics"])).toBe(false);
+    expect(isTemplateNameTaken("  ", [""])).toBe(false);
   });
 
   it("generates distinguishable copy names (1.6)", () => {

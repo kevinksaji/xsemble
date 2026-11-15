@@ -53,7 +53,7 @@ export function problemsFrom<T extends FieldValues>(
   }));
 }
 
-/** The schema's messages for the current values, for live checklists such as "Before you launch". */
+/** The schema's messages for the current values, for a summary of values held outside a form. */
 export function schemaProblems(schema: z.ZodType, values: unknown): string[] {
   const result = schema.safeParse(values);
   return result.success

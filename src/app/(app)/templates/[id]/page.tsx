@@ -29,14 +29,6 @@ export default async function EditTemplatePage({
         version={template.version}
         initialName={template.name}
         initialFields={template.fields}
-        basedOn={
-          template.basedOnTemplateName
-            ? {
-                id: template.basedOnTemplateId ?? "",
-                name: template.basedOnTemplateName,
-              }
-            : null
-        }
       />
     </>
   );

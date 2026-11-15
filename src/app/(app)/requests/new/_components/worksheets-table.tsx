@@ -28,7 +28,7 @@ import {
 const STATUS: Record<WorksheetRowStatus, { label: string; tone: Tone }> = {
   blank: { label: "Blank", tone: "neutral" },
   prefilled: { label: "Pre-filled", tone: "success" },
-  no_recipient: { label: "No recipient", tone: "warning" },
+  no_recipient: { label: "Not ticked", tone: "warning" },
   not_in_source: { label: "Not in pre-fill", tone: "warning" },
 };
 

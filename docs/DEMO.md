@@ -16,6 +16,8 @@ http://localhost:3000. Every seeded account signs in with its email and the `SEE
   on their worksheet.
 - Template **Metrics**: Uptime %, Open tickets, Trend.
 - Request **Product Metrics Q3**: closed last quarter, all five worksheets approved (the pre-fill source).
+- Request **Q4 Readiness Check**: open, sent to Sarah only. Her Draft has no project or Approving
+  Officer yet, ready to try a first submission.
 
 ## Act 1 — three ways to launch (sign in as Pat, Requests → New Request)
 

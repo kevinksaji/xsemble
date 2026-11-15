@@ -17,7 +17,7 @@ import {
   submitWorksheetAction,
 } from "@/actions/worksheets";
 import { ErrorSummary } from "@/components/common/error-summary";
-import { FactItem } from "@/components/common/key-value-item";
+import { FactItem, FactList } from "@/components/common/key-value-item";
 import { PersonPicker } from "@/components/common/person-picker";
 import {
   TONE_SURFACE_CLASSES,
@@ -235,6 +235,15 @@ export function OfficerWorksheet({ view }: { view: WorksheetView }) {
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
       <div className="flex min-w-0 flex-col gap-4">
+        {refusal &&
+          (refusalProblems.length > 0 ? (
+            <ErrorSummary title={refusal.message} problems={refusalProblems} />
+          ) : (
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertDescription>{refusal.message}</AlertDescription>
+            </Alert>
+          ))}
         {returned && editable && (
           <Alert className={TONE_SURFACE_CLASSES.warning}>
             <TriangleAlertIcon className={TONE_TEXT_CLASSES.warning} />
@@ -321,24 +330,13 @@ export function OfficerWorksheet({ view }: { view: WorksheetView }) {
                   </Alert>
                 )}
                 <ErrorSummary
+                  tone="warning"
                   title="Some of the file was not imported"
                   problems={report.problems}
                   limit={8}
                 />
               </>
             )}
-            {refusal &&
-              (refusalProblems.length > 0 ? (
-                <ErrorSummary
-                  title={refusal.message}
-                  problems={refusalProblems}
-                />
-              ) : (
-                <Alert variant="destructive">
-                  <CircleAlertIcon />
-                  <AlertDescription>{refusal.message}</AlertDescription>
-                </Alert>
-              ))}
             <WorksheetGrid
               fields={s.fields}
               values={draft.values}
@@ -417,12 +415,12 @@ export function OfficerWorksheet({ view }: { view: WorksheetView }) {
             </CardContent>
           </Card>
         ) : (
-          <>
+          <FactList className="flex flex-col gap-4">
             <FactItem label="Project">{s.project ?? "—"}</FactItem>
             <FactItem label="Approving Officer">
               {s.approverName ?? "—"}
             </FactItem>
-          </>
+          </FactList>
         )}
 
         <RemarksPanel

@@ -37,7 +37,7 @@ export default async function ReviewPage({
           remarks={view.remarks}
           canRemark={view.canRemark}
           placeholder="Write a remark for the officer…"
-          helper="Required when returning for changes. Optional when approving. The officer sees your remarks once you decide."
+          helper="Optional. To return the worksheet, give the reason in the Return dialog. The officer sees your remarks once you decide."
         />
       </div>
       <ReviewActions submissionId={s.id} canDecide={view.canDecide} />

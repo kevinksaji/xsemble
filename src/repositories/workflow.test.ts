@@ -272,7 +272,6 @@ describe("collation workflow", () => {
     const created = await createTemplate(pmo, {
       name: "Metrics",
       fields,
-      basedOn: null,
     });
     templateId = created.id;
     // A subset of the group: Sarah and Bryan, not Faisal.
@@ -355,7 +354,6 @@ describe("collation workflow", () => {
     const { id: budget } = await createTemplate(pmo, {
       name: "Budget",
       fields,
-      basedOn: null,
     });
     const excel = (officers: string[]) => ({
       prefill: {
@@ -394,7 +392,7 @@ describe("collation workflow", () => {
     });
     expect(missing).toMatchObject({ ok: false, code: "prefill_rejected" });
     expect(!missing.ok && missing.fieldErrors?.[""]).toContain(
-      "Not a selected recipient: Nobody",
+      "Not a ticked recipient: Nobody",
     );
 
     // A recipient the file doesn't have.
@@ -442,12 +440,12 @@ describe("collation workflow", () => {
         kind: "new",
         name: "Fresh",
         fields,
-        basedOnTemplateId: templateId,
+        copiedFromTemplateId: templateId,
       },
     });
     expect(launched.ok).toBe(true);
     const fresh = (await listTemplates()).find((t) => t.name === "Fresh");
-    expect(fresh).toMatchObject({ usedBy: 1, basedOnTemplateName: "Metrics" });
+    expect(fresh).toMatchObject({ usedBy: 1 });
 
     // A name already in use is refused, and the launch with it.
     const dup = await launchOn(templateId, ["Sarah Tan"], {
@@ -710,7 +708,7 @@ describe("collation workflow", () => {
       prefill: { kind: "request", requestId: source!.id },
     });
     expect(!fewer.ok && fewer.fieldErrors?.[""]).toContain(
-      "Not a selected recipient: Bryan Koh",
+      "Not a ticked recipient: Bryan Koh",
     );
     const more = await launchOn(
       templateId,
@@ -725,7 +723,6 @@ describe("collation workflow", () => {
     const unrelated = await createTemplate(pmo, {
       name: "Unrelated",
       fields,
-      basedOn: null,
     });
     const wrong = await launchOn(unrelated.id, ["Sarah Tan", "Bryan Koh"], {
       prefill: { kind: "request", requestId: source!.id },
@@ -751,7 +748,7 @@ describe("collation workflow", () => {
         kind: "new",
         name: "Metrics copy",
         fields: copied,
-        basedOnTemplateId: templateId,
+        copiedFromTemplateId: templateId,
       },
       prefill: { kind: "request", requestId: src.id },
     });
@@ -963,7 +960,6 @@ describe("managing groups (2.11)", () => {
     const template = await createTemplate(pmo, {
       name: "Request delete test",
       fields,
-      basedOn: null,
     });
     const launched = await launchRequest(pmo, {
       name: "To be deleted",
@@ -1011,7 +1007,6 @@ describe("managing groups (2.11)", () => {
     const template = await createTemplate(pmo, {
       name: "Delete test",
       fields,
-      basedOn: null,
     });
     const launched = await launchRequest(pmo, {
       name: "Launched before delete",

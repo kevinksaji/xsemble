@@ -1,7 +1,8 @@
 /**
  * Local demo data (see docs/DEMO.md) — people, accounts, one "Project Reporting" group, a "Metrics"
  * template and a closed, fully approved previous request (to try "Pre-fill from" on the launch
- * page).
+ * page), and an open "Readiness Check" request waiting on Sarah Tan (to try an officer's first
+ * submission).
  * Human-only and local-only: refuses to run against a non-local database.
  *
  *   SEED_PASSWORD="a-long-local-password" npm run seed   # demo accounts get this password
@@ -214,6 +215,63 @@ async function seedPreviousRequest(
   }
 }
 
+const OPEN_REQUEST = "Q4 Readiness Check";
+
+/**
+ * 3.4 — an open request sent to Sarah only, so her worksheet waits as a Draft with no project and
+ * no Approving Officer: she sets both on the worksheet before submitting.
+ */
+async function seedOpenRequest(
+  actor: Actor,
+  group: GroupWithMembers,
+  personIdOf: (handle: string) => string,
+) {
+  if ((await listRequests()).some((r) => r.name === OPEN_REQUEST)) return;
+  const member = group.members.find(
+    (m) => m.personId === personIdOf("sarah.tan"),
+  );
+  if (!member)
+    throw new Error("Sarah Tan is not in the Project Reporting group");
+  const fields: TemplateField[] = [
+    {
+      id: newFieldId(),
+      name: "Go-live date",
+      type: "date",
+      required: true,
+      options: [],
+    },
+    {
+      id: newFieldId(),
+      name: "Status",
+      type: "dropdown",
+      required: true,
+      options: ["On track", "At risk", "Delayed"],
+    },
+    {
+      id: newFieldId(),
+      name: "Notes",
+      type: "text",
+      required: false,
+      options: [],
+    },
+  ];
+  const templateId =
+    (await listTemplates()).find((t) => t.name === "Readiness Check")?.id ??
+    (await createTemplate(actor, { name: "Readiness Check", fields })).id;
+  const launched = await launchRequest(actor, {
+    name: OPEN_REQUEST,
+    description:
+      "Confirm each project's go-live date and status for the Q4 readiness review.",
+    deadlineDate: dateFromDaysFromToday(14),
+    groupId: group.id,
+    memberIds: [member.id],
+    template: { kind: "existing", templateId },
+    prefill: null,
+  });
+  if (!launched.ok)
+    throw new Error(`Seeding "${OPEN_REQUEST}": ${launched.message}`);
+}
+
 async function main() {
   assertLocal();
   const actor = null;
@@ -327,11 +385,11 @@ async function main() {
     const { id } = await createTemplate(actor, {
       name: "Metrics",
       fields: metrics,
-      basedOn: null,
     });
     templateIds.set("Metrics", id);
   }
   await seedPreviousRequest(actor, reporting, p);
+  await seedOpenRequest(actor, reporting, p);
   console.info(
     password
       ? "Seeded. Demo accounts use SEED_PASSWORD."

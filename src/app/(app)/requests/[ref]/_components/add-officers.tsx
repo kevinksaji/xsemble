@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 
 import { addOfficersAction } from "@/actions/requests";
 import { DialogBody } from "@/components/common/dialog-body";
+import { ErrorSummary } from "@/components/common/error-summary";
 import { MemberChecklist } from "@/components/groups/member-checklist";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +20,8 @@ import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
 import type { GroupWithMembers } from "@/data/groups";
 import { useServerAction } from "@/hooks/use-server-action";
+import { schemaProblems } from "@/lib/forms";
+import { addOfficersSchema } from "@/lib/schemas/requests";
 
 /**
  * 2.1 — add more of the request's own group after launch, before the deadline; new
@@ -41,6 +44,8 @@ export function AddOfficersButton({
 }) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  /** Counts Add clicks; problems show from the first one (SGDS), and each refused one takes focus. */
+  const [tries, setTries] = useState(0);
   const { pending, run } = useServerAction();
 
   const unavailable = useMemo(() => {
@@ -53,18 +58,21 @@ export function AddOfficersButton({
   }, [group, existingOfficerIds]);
   const chosen = [...selected].filter((id) => !unavailable.has(id));
 
-  const add = () =>
-    run(
-      () =>
-        addOfficersAction({ requestId, ref: requestRef, memberIds: chosen }),
-      {
-        success: (d) => `Added ${d.added} worksheet(s)`,
-        onSuccess: () => {
-          setSelected(new Set());
-          setOpen(false);
-        },
+  const input = { requestId, ref: requestRef, memberIds: chosen };
+  const problems = tries > 0 ? schemaProblems(addOfficersSchema, input) : [];
+
+  const add = () => {
+    setTries((n) => n + 1);
+    if (!addOfficersSchema.safeParse(input).success) return;
+    run(() => addOfficersAction(input), {
+      success: (d) => `Added ${d.added} worksheet(s)`,
+      onSuccess: () => {
+        setSelected(new Set());
+        setTries(0);
+        setOpen(false);
       },
-    );
+    });
+  };
 
   return (
     <>
@@ -83,6 +91,11 @@ export function AddOfficersButton({
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
+            <ErrorSummary
+              title="Fix this before adding officers"
+              problems={problems}
+              focusKey={tries}
+            />
             {group ? (
               <MemberChecklist
                 members={group.members}
@@ -105,10 +118,13 @@ export function AddOfficersButton({
             <Button variant="outline" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button disabled={pending || chosen.length === 0} onClick={add}>
-              {pending && <Spinner />}
-              Add {chosen.length || ""} officer{chosen.length === 1 ? "" : "s"}
-            </Button>
+            {group && (
+              <Button disabled={pending} onClick={add}>
+                {pending && <Spinner />}
+                Add {chosen.length || ""} officer
+                {chosen.length === 1 ? "" : "s"}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

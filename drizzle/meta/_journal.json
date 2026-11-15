@@ -64,6 +64,13 @@
       "when": 1794220190365,
       "tag": "0008_drop_file_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794648552620,
+      "tag": "0009_drop_template_based_on",
+      "breakpoints": true
     }
   ]
 }

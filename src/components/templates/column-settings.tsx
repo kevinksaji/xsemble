@@ -85,10 +85,6 @@ export function ColumnSettings({
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-muted-foreground">
-        Configure column types, required fields and dropdown values. These
-        settings apply to officer worksheets.
-      </p>
       <ItemList>
         {fields.map((row, index) => {
           const current = values[index] ?? row;

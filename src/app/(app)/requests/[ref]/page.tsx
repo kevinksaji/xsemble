@@ -1,13 +1,12 @@
-import { DownloadIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { DeadlineLabel } from "@/components/common/deadline-label";
+import { FactItem, FactList } from "@/components/common/key-value-item";
 import { StatCard, StatGrid } from "@/components/common/stat-card";
 import { RequestStatusBadge } from "@/components/common/status-badge";
 import { PageHeader } from "@/components/layout/page-header";
 import { DeleteRequestButton } from "@/components/requests/delete-request";
-import { Button } from "@/components/ui/button";
 import { listGroupsQuery } from "@/data/groups";
 import { getRequestDetailQuery } from "@/data/requests";
 import { requirePmo } from "@/lib/auth/dal";
@@ -47,18 +46,6 @@ export default async function RequestDetailPage({
             <RequestStatusBadge status={status} />
           </span>
         }
-        description={
-          <span className="flex flex-wrap gap-x-2">
-            <DeadlineLabel
-              date={request.deadlineDate}
-              deadlineAt={request.deadlineAt}
-            />
-            <span>
-              · {request.templateName} (v{request.templateVersion})
-            </span>
-            {request.groupName && <span>· {request.groupName}</span>}
-          </span>
-        }
         actions={
           <>
             <AddOfficersButton
@@ -68,14 +55,6 @@ export default async function RequestDetailPage({
               existingOfficerIds={tracking.map((t) => t.officerPersonId)}
               disabled={detail.deadlinePassed}
             />
-            <Button
-              variant="outline"
-              render={<a href={`/api/requests/${request.ref}/export`} />}
-              nativeButton={false}
-            >
-              <DownloadIcon />
-              Download
-            </Button>
             <DeleteRequestButton
               request={{
                 ref: request.ref,
@@ -93,6 +72,19 @@ export default async function RequestDetailPage({
           </p>
         )}
       </PageHeader>
+      <FactList>
+        <FactItem label="Deadline">
+          <DeadlineLabel
+            date={request.deadlineDate}
+            deadlineAt={request.deadlineAt}
+          />
+        </FactItem>
+        <FactItem label="Template">
+          {request.templateName} (v{request.templateVersion})
+        </FactItem>
+        {/* 2.1 — the group it was sent to; officers can be added later only from this group. */}
+        <FactItem label="Group">{request.groupName ?? "Deleted"}</FactItem>
+      </FactList>
       <StatGrid>
         <StatCard
           label="Recipients"

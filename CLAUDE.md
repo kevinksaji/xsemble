@@ -81,8 +81,23 @@ src/lib/          auth/, domain/, db, env helpers, spreadsheet + storage I/O
 setServerErrors(form.setError, f) }))` (`src/lib/forms.ts`), and `noValidate` on the `<form>`.
     Small forms show `FieldError` per field plus `<FormErrors errors={formState.errors} />`;
     editors show `ErrorSummary problems={problemsFrom(formState.errors, form.setFocus)}` plus
-    `aria-invalid` on inputs (spread `{...field}` so the summary can focus them); live checklists
-    use `schemaProblems(schema, values)` with `live={false}`. Field rules for templates live once in
+    `aria-invalid` on inputs (spread `{...field}` so the summary can focus them).
+    **When to check (SGDS error summary):** check a form when the user submits its page, step or
+    dialog (Save, Next, Launch, Add), not while they type before that, and never disable a submit
+    button to stop a submit (only while pending, or when the action is unavailable for a reason
+    the page states). A refused submit shows a red `ErrorSummary` at the top listing every
+    problem, and a `FieldError` with `aria-invalid` at each field; focus moves to the first
+    problem's input, or to the summary (`focusKey`) when the problems are not tied to a field.
+    After the first submit, the messages update as the user fixes them. An error shows on the
+    page or step that holds its field: a server refusal about a field on an earlier step goes
+    back to that step. Names that must be unique are checked in the form when the page knows the
+    taken names (`useTemplateForm(initial, takenNames)`); the server checks again.
+    **Placement:** every list of a form's problems (`ErrorSummary`, `FormErrors`, `FormAlert`, a
+    live checklist) goes at the top of the form, dialog body or page, above the first field. Only
+    feedback about an uploaded file's contents sits next to its upload button.
+    **Colour:** `ErrorSummary tone="error"` (red, the default) for every refused submit;
+    `tone="warning"` (orange) only for partial results that do not block ("Some rows were
+    skipped"). Field rules for templates live once in
     `fieldRuleIssues` (`src/lib/domain/fields.ts`).
   - **Simple forms the server decides** (sign-in, setup link, change password) use a native
     `<form action noValidate>` with `useActionState`, no React Hook Form. The Server Action is a
@@ -96,7 +111,7 @@ setServerErrors(form.setError, f) }))` (`src/lib/forms.ts`), and `noValidate` on
   `SpreadsheetUploadButton` for spreadsheets read by a Server Action, `RowActionsMenu` for a row's "⋯"
   menu, `PaginationBar` for table footers, `MessagePage` for full-page messages (`ErrorFallback`,
   `NotFoundMessage`, `ForbiddenMessage` for the error, not-found and forbidden pages),
-  `KeyValueItem` / `FactItem` for label–value pairs, `MemberChecklist` for ticking a group's members, `ItemList` for a bordered list of Items, and
+  `KeyValueList` + `KeyValueItem` (rows) / `FactList` + `FactItem` (boxes) for every label–value pair: they render a description list (`<dl>`), so never show facts as an unlabelled "a · b · c" line, `MemberChecklist` for ticking a group's members, `ItemList` for a bordered list of Items, and
   `common/tone.tsx` (`Tone`, `ToneBadge`, `TONE_TEXT_CLASSES`, `TONE_SURFACE_CLASSES`) for every
   status / semantic colour.
 - **shadcn first.** Before writing any UI markup, check the registry

@@ -44,7 +44,7 @@ import {
   extractPrefillRows,
   type PrefillRow,
 } from "@/lib/domain/prefill-rows";
-import { schemaProblems } from "@/lib/forms";
+import { problemsFrom, schemaProblems } from "@/lib/forms";
 import {
   importMappingSchema,
   type ImportMappingValues,
@@ -143,7 +143,16 @@ function ImportDialog({
       problems: checkPrefillRows(plan.fields, rows),
     };
   }, [mappings, mappingProblems.length, sheet, withRows]);
-  const problems = [...mappingProblems, ...(imported?.problems ?? [])];
+  // Checked when the PMO clicks "Use these columns" (SGDS): the column errors sit at their inputs
+  // and, with the rows' problems, in the summary at the top. They update as they are fixed.
+  const [tries, setTries] = useState(0);
+  const problems =
+    tries > 0
+      ? [
+          ...problemsFrom(form.formState.errors, form.setFocus),
+          ...(imported?.problems ?? []),
+        ]
+      : [];
 
   // The PMC column is never a field, so it isn't listed. `mappings` still has an entry per
   // sheet column, so `mappings[col.index]` belongs to `col`.
@@ -261,14 +270,18 @@ function ImportDialog({
   ];
   const rowCount = nonBlankRows(sheet.rows).length;
 
-  const confirm = () => {
-    if (imported)
-      onConfirm({
-        fields: imported.fields,
-        rows: imported.rows,
-        fileName: sheet.fileName,
-      });
-  };
+  const confirm = form.handleSubmit(
+    () => {
+      setTries((n) => n + 1);
+      if (imported && imported.problems.length === 0)
+        onConfirm({
+          fields: imported.fields,
+          rows: imported.rows,
+          fileName: sheet.fileName,
+        });
+    },
+    () => setTries((n) => n + 1),
+  );
 
   return (
     <Dialog open onOpenChange={(o) => !o && onCancel()}>
@@ -285,6 +298,12 @@ function ImportDialog({
         </DialogHeader>
 
         <DialogBody>
+          <ErrorSummary
+            title="Fix these before you continue"
+            problems={problems}
+            focusKey={tries}
+          />
+
           <DataTable
             columns={columns}
             data={fieldColumns}
@@ -295,21 +314,13 @@ function ImportDialog({
               mappings[c.index].include ? undefined : "opacity-60"
             }
           />
-
-          <ErrorSummary
-            title="Resolve these first"
-            problems={problems}
-            live={false}
-          />
         </DialogBody>
 
         <DialogFooter>
           <Button variant="outline" onClick={onCancel}>
             Cancel import
           </Button>
-          <Button disabled={problems.length > 0} onClick={confirm}>
-            Use these columns
-          </Button>
+          <Button onClick={confirm}>Use these columns</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

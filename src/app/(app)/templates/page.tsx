@@ -33,7 +33,6 @@ export default async function TemplatesPage() {
           fields: t.fields,
           version: t.version,
           usedBy: t.usedBy,
-          basedOnTemplateName: t.basedOnTemplateName,
         }))}
       />
     </>

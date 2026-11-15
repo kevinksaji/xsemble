@@ -39,7 +39,6 @@ export default async function NewTemplatePage({
             ? copyFields(source.fields)
             : [blankField(), blankField(), blankField()]
         }
-        basedOn={source ? { id: source.id, name: source.name } : null}
       />
     </>
   );

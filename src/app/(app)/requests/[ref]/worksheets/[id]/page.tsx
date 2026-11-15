@@ -30,18 +30,26 @@ export default async function PmoWorksheetPage({
           { label: "Requests", href: "/requests" },
           { label: s.requestName, href: `/requests/${ref}` },
         ]}
+        facts={
+          <>
+            <FactItem label="Approving Officer">
+              {s.approverName ?? "—"}
+            </FactItem>
+            <FactItem label="Last submitted">
+              {when(s.lastSubmittedAt)}
+            </FactItem>
+            {s.decidedAt && (
+              <FactItem
+                label={
+                  s.status === "auto_approved" ? "Auto-approved" : "Approved"
+                }
+              >
+                {formatDateTime(s.decidedAt)}
+              </FactItem>
+            )}
+          </>
+        }
       />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <FactItem label="Approving Officer">{s.approverName}</FactItem>
-        <FactItem label="Last submitted">{when(s.lastSubmittedAt)}</FactItem>
-        {s.decidedAt && (
-          <FactItem
-            label={s.status === "auto_approved" ? "Auto-approved" : "Approved"}
-          >
-            {formatDateTime(s.decidedAt)}
-          </FactItem>
-        )}
-      </div>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
         <WorksheetCard
           fields={s.fields}

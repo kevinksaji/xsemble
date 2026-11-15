@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Controller,
   useForm,
@@ -10,19 +10,20 @@ import {
 } from "react-hook-form";
 
 import { ErrorSummary } from "@/components/common/error-summary";
-import { Badge } from "@/components/ui/badge";
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { WorksheetGrid } from "@/components/worksheet/worksheet-grid";
-import type { TemplateField } from "@/lib/domain/fields";
+import { isTemplateNameTaken, type TemplateField } from "@/lib/domain/fields";
 import type { WorksheetValues } from "@/lib/domain/worksheet";
+import { errorMessage } from "@/lib/errors/catalog";
 import { problemsFrom } from "@/lib/forms";
 import {
   type TemplateFormOutput,
@@ -39,13 +40,31 @@ export type TemplateForm = UseFormReturn<
   TemplateFormOutput
 >;
 
-/** The template's name and columns as a form; the standalone editor and the launch page each own one. */
-export function useTemplateForm(initial: {
-  name: string;
-  fields: TemplateField[];
-}): TemplateForm {
+/**
+ * The template's name and columns as a form; the standalone editor and the launch page each own
+ * one. With `takenNames`, a name another template already has is an error on the name like any
+ * other (1.2 / 2.1), so it shows when the page is submitted; the server checks again.
+ */
+export function useTemplateForm(
+  initial: { name: string; fields: TemplateField[] },
+  takenNames?: string[],
+): TemplateForm {
+  const schema = useMemo(
+    () =>
+      takenNames
+        ? templateFormSchema.superRefine(({ name }, ctx) => {
+            if (isTemplateNameTaken(name, takenNames))
+              ctx.addIssue({
+                code: "custom",
+                path: ["name"],
+                message: errorMessage("template_name_taken"),
+              });
+          })
+        : templateFormSchema,
+    [takenNames],
+  );
   return useForm<TemplateFormValues, unknown, TemplateFormOutput>({
-    resolver: zodResolver(templateFormSchema),
+    resolver: zodResolver(schema),
     defaultValues: initial,
   });
 }
@@ -65,74 +84,101 @@ function displayFields(fields: TemplateField[]): TemplateField[] {
  */
 export function TemplateBuilder({
   form,
-  basedOn,
   excelImport,
   onImported,
   problemsTitle = "Fix these before saving",
+  summary = true,
 }: {
   form: TemplateForm;
-  basedOn?: { name: string } | null;
   /** Whether the name row offers "Import Excel": for its headers only, or for its data rows too. */
   excelImport: "columns" | "columns-and-rows" | null;
   onImported?: (result: ImportResult) => void;
   problemsTitle?: string;
+  /** False when the page lists every problem in its own summary (one summary per page). */
+  summary?: boolean;
 }) {
   const fields = useWatch({ control: form.control, name: "fields" });
   const [previewValues, setPreviewValues] = useState<WorksheetValues>({});
 
   return (
     <div className="flex flex-col gap-4">
+      {summary && (
+        <ErrorSummary
+          title={problemsTitle}
+          problems={problemsFrom(form.formState.errors, form.setFocus)}
+        />
+      )}
+
       <Card>
-        <CardContent className="flex flex-wrap items-end gap-3">
+        <CardHeader>
+          <CardTitle>Template name</CardTitle>
+          <CardDescription>
+            {excelImport === "columns-and-rows"
+              ? "To start from a spreadsheet, use Import Excel: its headers become the columns and its rows pre-fill this request."
+              : excelImport === "columns"
+                ? "To start from a spreadsheet, use Import Excel: its headers become the columns."
+                : "The name the template is listed under on the Templates page."}
+          </CardDescription>
+          {excelImport && (
+            <CardAction>
+              <ImportExcelButton
+                withRows={excelImport === "columns-and-rows"}
+                onImported={(result) => {
+                  form.setValue("fields", result.fields, {
+                    shouldDirty: true,
+                    shouldValidate: form.formState.isSubmitted,
+                  });
+                  if (!form.getValues("name").trim())
+                    form.setValue(
+                      "name",
+                      result.fileName.replace(/\.(xlsx|csv)$/i, ""),
+                    );
+                  onImported?.(result);
+                }}
+              />
+            </CardAction>
+          )}
+        </CardHeader>
+        <CardContent>
           <Controller
             name="name"
             control={form.control}
             render={({ field, fieldState }) => (
-              <Field
-                className="min-w-64 flex-1"
-                data-invalid={fieldState.invalid}
-              >
-                <FieldLabel htmlFor="template-name">Template name</FieldLabel>
+              <Field className="max-w-md" data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor="template-name" className="sr-only">
+                  Template name
+                </FieldLabel>
                 <Input
                   {...field}
                   id="template-name"
                   placeholder="e.g. Q4 RF Projects"
                   aria-invalid={fieldState.invalid}
+                  aria-describedby={
+                    fieldState.invalid ? "template-name-error" : undefined
+                  }
+                />
+                <FieldError
+                  id="template-name-error"
+                  errors={[fieldState.error]}
                 />
               </Field>
             )}
           />
-          {basedOn && (
-            <Badge variant="outline" className="mb-2">
-              Based on {basedOn.name}
-            </Badge>
-          )}
-          {excelImport && (
-            <ImportExcelButton
-              withRows={excelImport === "columns-and-rows"}
-              onImported={(result) => {
-                form.setValue("fields", result.fields, {
-                  shouldDirty: true,
-                  shouldValidate: form.formState.isSubmitted,
-                });
-                if (!form.getValues("name").trim())
-                  form.setValue(
-                    "name",
-                    result.fileName.replace(/\.(xlsx|csv)$/i, ""),
-                  );
-                onImported?.(result);
-              }}
-            />
-          )}
         </CardContent>
       </Card>
 
-      <ErrorSummary
-        title={problemsTitle}
-        problems={problemsFrom(form.formState.errors, form.setFocus)}
-      />
-
-      <ColumnSettings control={form.control} />
+      <Card>
+        <CardHeader>
+          <CardTitle>Columns</CardTitle>
+          <CardDescription>
+            Set each column&apos;s type, whether it is required, and its
+            dropdown values. These settings apply to officer worksheets.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ColumnSettings control={form.control} />
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

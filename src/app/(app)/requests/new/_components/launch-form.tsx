@@ -14,11 +14,11 @@ import { useServerAction } from "@/hooks/use-server-action";
 import { useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes-warning";
 import { dateFromDaysFromToday } from "@/lib/domain/deadline";
 import type { TemplateField } from "@/lib/domain/fields";
-import { onOfficers } from "@/lib/domain/officer";
+import { keepTicks } from "@/lib/domain/group-ticks";
 import { worksheetRows } from "@/lib/domain/worksheet-rows";
-import { schemaProblems } from "@/lib/forms";
+import type { ActionFailure } from "@/lib/errors/result";
+import { errorMessages, type Problem, problemsFrom } from "@/lib/forms";
 import {
-  launchDetailsSchema,
   type LaunchFormOutput,
   launchFormSchema,
   type LaunchFormValues,
@@ -26,7 +26,6 @@ import {
 import { templateFormSchema } from "@/lib/schemas/templates";
 
 import { ConfirmLaunchDialog } from "./confirm-launch-dialog";
-import { PrefillUpload } from "./prefill-upload";
 import { RecipientsPrefillStep } from "./recipients-prefill-step";
 import { TemplateDetailsStep } from "./template-details-step";
 import type { TemplateOption } from "./template-step";
@@ -37,19 +36,30 @@ export type LaunchStart = "existing" | "copy" | "blank";
 
 type LaunchStep = "template" | "prefill";
 
+/** The launch form's fields on step one; the rest (group, recipients) are on step two. */
+const STEP_ONE_FIELDS = ["name", "description", "deadlineDate"] as const;
+const isStepOneField = (path: string) =>
+  (STEP_ONE_FIELDS as readonly string[]).includes(path);
+
+const CHOOSE_TEMPLATE = "Choose a template";
+
 export type TemplateDraft = {
   name: string;
   fields: TemplateField[];
-  /** The template a copy was made from. */
-  basedOn: { id: string; name: string } | null;
+  /** 2.10 — the saved template a copy was made from, so its earlier requests can pre-fill. */
+  copiedFromId: string | null;
 };
 
 /**
  * 2.1 / 2.2 / 2.3 / 2.7 / 2.10 — launching a request in two steps: the template and details, then
  * the recipients and pre-fill. A new template is saved only when the request launches, so both
  * steps stay mounted and nothing entered is lost moving between them. A request goes to one group
- * (2.1), and pre-filling from either source needs the selected recipients to be exactly the
- * source's officers (its PMC column), or Launch stays disabled.
+ * (2.1), whose recipients the PMO ticks. Pre-fill never changes them: pre-filling from either
+ * source needs the ticked recipients to be exactly the source's officers (its PMC column).
+ *
+ * Each step is checked when the PMO finishes it (Next, Launch request), and its problems show on
+ * that step only: an error summary at the top and an error at each field (SGDS). After the first
+ * try they update as the PMO fixes them. Buttons are never disabled to stop a submit.
  */
 export function LaunchForm({
   start,
@@ -85,7 +95,15 @@ export function LaunchForm({
       memberIds: [],
     },
   });
-  const templateForm = useTemplateForm(draft ?? { name: "", fields: [] });
+  const templateNames = useMemo(
+    () => templates.map((t) => t.name),
+    [templates],
+  );
+  // 2.1 — a new template's name must be free (ignoring case); the launch checks again.
+  const templateForm = useTemplateForm(
+    draft ?? { name: "", fields: [] },
+    designing ? templateNames : undefined,
+  );
   const [name, description, deadline, groupId, memberIds] = useWatch({
     control: form.control,
     name: ["name", "description", "deadlineDate", "groupId", "memberIds"],
@@ -107,6 +125,10 @@ export function LaunchForm({
   const [step, setStep] = useState<LaunchStep>("template");
   const [groups, setGroups] = useState(initialGroups);
   const [confirming, setConfirming] = useState(false);
+  /** Whether each step has been submitted (Next / Launch request); its problems show from then. */
+  const [triedOne, setTriedOne] = useState(false);
+  /** Counts Launch request clicks, so each refused try moves focus to the summary again. */
+  const [launchTries, setLaunchTries] = useState(0);
   const { pending, run } = useServerAction();
 
   const group = groups.find((g) => g.id === groupId) ?? null;
@@ -114,52 +136,131 @@ export function LaunchForm({
     () => group?.members.filter((m) => memberIds.includes(m.id)) ?? [],
     [group, memberIds],
   );
-  /** Chooses a group and ticks the members who are `officers` (none, when there is no source). */
-  const selectGroup = (target: GroupWithMembers, officers: string[] | null) => {
-    form.setValue("groupId", target.id, { shouldValidate: true });
+  /** Chooses a group with everyone in it ticked; the PMO unticks anyone who should not receive it. */
+  const selectGroup = (target: GroupWithMembers) => {
+    form.setValue("groupId", target.id);
     form.setValue(
       "memberIds",
-      officers ? onOfficers(target.members, officers).map((m) => m.id) : [],
-      { shouldValidate: true },
+      target.members.map((m) => m.id),
     );
   };
-  const prefill = useLaunchPrefill({
-    fields,
-    copySources,
-    copyPreview,
-    groups,
-    group,
-    members,
-    onSelect: selectGroup,
-  });
+  const prefill = useLaunchPrefill({ fields, copyPreview, members });
 
-  const templateProblems = designing
-    ? schemaProblems(templateFormSchema, {
-        name: draftName,
-        fields: draftFields,
-      })
-    : template
-      ? []
-      : ["Choose a template"];
-  const stepOneProblems = [
-    ...templateProblems,
-    ...schemaProblems(launchDetailsSchema, {
-      name,
-      description,
-      deadlineDate: deadline,
-    }),
-  ];
-  const problems = [
-    ...stepOneProblems,
-    ...schemaProblems(launchFormSchema, {
-      name,
-      description,
-      deadlineDate: deadline,
-      groupId,
-      memberIds,
-    }).filter((p) => !stepOneProblems.includes(p)),
-    ...prefill.problems,
-  ];
+  const { errors } = form.formState;
+  const stepOneProblems: Problem[] = triedOne
+    ? [
+        ...(!designing && !template ? [{ message: CHOOSE_TEMPLATE }] : []),
+        ...(designing
+          ? problemsFrom(templateForm.formState.errors, templateForm.setFocus)
+          : []),
+        ...problemsFrom(
+          {
+            name: errors.name,
+            description: errors.description,
+            deadlineDate: errors.deadlineDate,
+          },
+          form.setFocus,
+        ),
+      ]
+    : [];
+  const stepTwoProblems: Problem[] =
+    launchTries > 0
+      ? [
+          ...[errors.groupId?.message, errors.memberIds?.message]
+            .filter((m): m is string => Boolean(m))
+            .map((message) => ({ message })),
+          ...prefill.problems.map((message) => ({ message })),
+          // Why the server refused the launch, when it is not about one field.
+          ...errorMessages(errors.root).map((message) => ({ message })),
+        ]
+      : [];
+
+  // After a step's first try, its problems follow the PMO's fixes.
+  useEffect(() => {
+    if (!triedOne) return;
+    void form.trigger([...STEP_ONE_FIELDS]);
+    if (designing) void templateForm.trigger();
+  }, [
+    triedOne,
+    designing,
+    name,
+    description,
+    deadline,
+    draftName,
+    draftFields,
+    form,
+    templateForm,
+  ]);
+  useEffect(() => {
+    if (launchTries > 0) void form.trigger(["groupId", "memberIds"]);
+  }, [launchTries, groupId, memberIds, form]);
+  // A refusal from the server is about what was sent; changing it lets the PMO try again.
+  useEffect(() => {
+    form.clearErrors("root");
+  }, [groupId, memberIds, prefill.choice, prefill.rows, form]);
+
+  /** Step one is finished: check it, then go on, or stay with focus on the first problem. */
+  const next = async () => {
+    const templateOk = designing
+      ? await templateForm.trigger(undefined, { shouldFocus: true })
+      : Boolean(template);
+    const detailsOk = await form.trigger([...STEP_ONE_FIELDS], {
+      shouldFocus: templateOk,
+    });
+    setTriedOne(true);
+    if (templateOk && detailsOk) {
+      setStep("prefill");
+      window.scrollTo({ top: 0 });
+    }
+  };
+
+  /** Step two is finished: check it, then confirm, or stay with focus on the summary. */
+  const tryLaunch = async () => {
+    const recipientsOk = await form.trigger(["groupId", "memberIds"]);
+    setLaunchTries((n) => n + 1);
+    if (recipientsOk && prefill.problems.length === 0) setConfirming(true);
+  };
+
+  /** A refused launch shows on the step holding the fields it is about (SGDS). */
+  const showRefusal = (f: ActionFailure) => {
+    setConfirming(false);
+    if (f.code === "template_name_taken") {
+      templateForm.setError("name", { type: "server", message: f.message });
+      setStep("template");
+      requestAnimationFrame(() => templateForm.setFocus("name"));
+      return;
+    }
+    const { "": general = [], ...named } = f.fieldErrors ?? {};
+    const paths = Object.keys(named);
+    for (const path of paths) {
+      const message = named[path].join(" ");
+      if (path.startsWith("template."))
+        templateForm.setError(path.slice("template.".length) as "name", {
+          type: "server",
+          message,
+        });
+      else form.setError(path as "name", { type: "server", message });
+    }
+    const first = paths[0];
+    if (first && (first.startsWith("template.") || isStepOneField(first))) {
+      setStep("template");
+      requestAnimationFrame(() =>
+        first.startsWith("template.")
+          ? templateForm.setFocus(first.slice("template.".length) as "name")
+          : form.setFocus(first as "name"),
+      );
+      return;
+    }
+    [
+      ...new Set([...(paths.length === 0 ? [f.message] : []), ...general]),
+    ].forEach((message, i) =>
+      form.setError(`root.server${i === 0 ? "" : i}`, {
+        type: "server",
+        message,
+      }),
+    );
+    setLaunchTries((n) => n + 1);
+  };
 
   useUnsavedChangesWarning(
     form.formState.isDirty || templateForm.formState.isDirty || !!prefill.rows,
@@ -172,14 +273,18 @@ export function LaunchForm({
         ? {
             kind: "new" as const,
             ...newTemplate.data,
-            basedOnTemplateId: draft?.basedOn?.id ?? null,
+            copiedFromTemplateId: draft?.copiedFromId ?? null,
           }
         : null
       : template
         ? { kind: "existing" as const, templateId: template.id }
         : null;
-    // Launch is disabled until the template is chosen or valid (`problems`); this is a backstop.
-    if (!chosen) return;
+    // Step one was checked before step two opened; this is a backstop.
+    if (!chosen) {
+      setConfirming(false);
+      setStep("template");
+      return;
+    }
     run(
       () =>
         launchRequestAction({
@@ -194,7 +299,8 @@ export function LaunchForm({
       {
         success: "Request launched",
         onSuccess: (d) => router.push(`/requests/${d.ref}`),
-        onError: () => setConfirming(false),
+        inline: true,
+        onError: showRefusal,
         refresh: false,
       },
     );
@@ -226,24 +332,18 @@ export function LaunchForm({
           start={start}
           templates={templates}
           template={template}
-          draft={draft}
           templateForm={templateForm}
           detailsForm={form}
-          onImported={(r) =>
-            prefill.setExcel(
-              r.rows.length > 0 ? { fileName: r.fileName, rows: r.rows } : null,
-            )
-          }
-          prefillUpload={
-            // 2.7 — a new template reads its rows with "Import Excel" above; a saved or copied one
-            // takes a file of data here, once its columns are settled.
-            start !== "blank" && templateProblems.length === 0 ? (
-              <PrefillUpload fields={fields} onLoaded={prefill.setExcel} />
-            ) : null
-          }
-          prefillFileName={prefill.excel?.fileName ?? null}
+          // 2.7 — a new template's imported rows become its pre-fill, shown and changed on step two.
+          onImported={(r) => {
+            if (r.rows.length > 0)
+              prefill.setExcel({ fileName: r.fileName, rows: r.rows });
+          }}
           problems={stepOneProblems}
-          onNext={() => setStep("prefill")}
+          templateError={
+            triedOne && !designing && !template ? CHOOSE_TEMPLATE : undefined
+          }
+          onNext={next}
         />
       </div>
       <div hidden={step !== "prefill"}>
@@ -254,35 +354,42 @@ export function LaunchForm({
           memberIds={memberIds}
           onGroupChange={(id) => {
             const next = groups.find((g) => g.id === id);
-            if (next) selectGroup(next, prefill.officersOf(prefill.choice));
+            if (next) selectGroup(next);
           }}
-          onSelectedChange={(ids) =>
-            form.setValue("memberIds", [...ids], { shouldValidate: true })
-          }
+          onSelectedChange={(ids) => form.setValue("memberIds", [...ids])}
           onGroupCreated={(created) => {
             setGroups((gs) =>
               [...gs, created].sort((a, b) => a.name.localeCompare(b.name)),
             );
-            // A group made for this request: everyone in it, or the source's officers.
-            const officers = prefill.officersOf(prefill.choice);
-            form.setValue("groupId", created.id, { shouldValidate: true });
-            form.setValue(
-              "memberIds",
-              (officers
-                ? onOfficers(created.members, officers)
-                : created.members
-              ).map((m) => m.id),
-              { shouldValidate: true },
+            selectGroup(created);
+          }}
+          onGroupUpdated={(updated) => {
+            const before = groups.find((g) => g.id === updated.id);
+            setGroups((gs) =>
+              gs
+                .map((g) => (g.id === updated.id ? updated : g))
+                .sort((a, b) => a.name.localeCompare(b.name)),
             );
+            // 2.11 — ticks follow the person: whoever stays keeps theirs, whoever is new is ticked.
+            if (updated.id === groupId && before)
+              form.setValue(
+                "memberIds",
+                keepTicks(before.members, updated.members, memberIds),
+              );
           }}
           choice={prefill.choice}
           onChoose={prefill.choose}
-          excelFileName={prefill.excel?.fileName ?? null}
+          excel={prefill.excel}
+          onExcelLoaded={prefill.setExcel}
           copySources={copySources}
           rows={worksheetRows(prefill.rows, members)}
-          problems={problems}
+          problems={stepTwoProblems}
+          focusKey={launchTries}
+          groupError={launchTries > 0 ? errors.groupId?.message : undefined}
+          membersError={launchTries > 0 ? errors.memberIds?.message : undefined}
+          prefillErrors={launchTries > 0 ? prefill.problems : []}
           onBack={() => setStep("template")}
-          onLaunch={() => setConfirming(true)}
+          onLaunch={tryLaunch}
         />
       </div>
 
@@ -291,7 +398,6 @@ export function LaunchForm({
         onBack={() => setConfirming(false)}
         onConfirm={launch}
         pending={pending}
-        disabled={problems.length > 0}
         name={name}
         recipients={members.length}
         deadline={deadline}

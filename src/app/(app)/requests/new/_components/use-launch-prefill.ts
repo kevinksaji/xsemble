@@ -3,8 +3,8 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 
-import type { GroupMember, GroupWithMembers } from "@/data/groups";
-import type { CopyPreview, CopySource } from "@/data/requests";
+import type { GroupMember } from "@/data/groups";
+import type { CopyPreview } from "@/data/requests";
 import { mapValuesToFields } from "@/lib/domain/copy-rows";
 import type { TemplateField } from "@/lib/domain/fields";
 import { compareOfficers, mismatchProblems } from "@/lib/domain/officer";
@@ -16,41 +16,39 @@ import { isRequestRef, type PrefillChoice } from "./prefill-source-card";
 export type ExcelPrefill = { fileName: string; rows: PrefillRow[] };
 
 /**
- * 2.7 / 2.10 — the launch page's pre-fill: which source is chosen (none, Excel rows, or an earlier
- * request on the saved template or the one being copied), what it has, and whether the selected recipients are exactly its
- * officers (the PMC column). The Excel rows live in this hook; an earlier request is prepared by the server per
- * template, so the URL (`copyFrom`) holds that choice.
+ * 2.7 / 2.10 — the launch page's pre-fill: what the new worksheets start with (blank, an Excel
+ * file's rows, or an earlier request on the saved template or the one being copied), and whether
+ * the ticked recipients are exactly its officers (the PMC column).
+ *
+ * The pre-fill never chooses the group or ticks anyone: the recipients are the PMO's alone, and
+ * a pre-fill that does not match them blocks the launch. The Excel rows live in this hook; an
+ * earlier request is prepared by the server per template, so the URL (`copyFrom`) holds that
+ * choice.
  */
 export function useLaunchPrefill({
   fields,
-  copySources,
   copyPreview,
-  groups,
-  group,
   members,
-  onSelect,
 }: {
   /** The template's fields now (a template being designed can change them after a file is read). */
   fields: TemplateField[];
-  /** Earlier requests to pre-fill from: those on the saved template, or on the one being copied. */
-  copySources: CopySource[];
   copyPreview: CopyPreview;
-  groups: GroupWithMembers[];
-  /** The chosen group, and the members of it who are ticked. */
-  group: GroupWithMembers | null;
+  /** The ticked recipients. */
   members: GroupMember[];
-  /** Choose a group and tick the members who are `officers` (by name). */
-  onSelect: (group: GroupWithMembers, officers: string[]) => void;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const [excelChosen, setExcelChosen] = useState(false);
+  // Kept while another choice is made, so switching back to the file needs no new upload.
   const [excel, setExcelState] = useState<ExcelPrefill | null>(null);
 
-  const choice: PrefillChoice = excel ? "excel" : (copyPreview?.ref ?? "none");
+  const choice: PrefillChoice = excelChosen
+    ? "excel"
+    : (copyPreview?.ref ?? "none");
   const copySource = copyPreview?.ref === choice ? copyPreview : null;
+  const file = choice === "excel" ? excel : null;
 
-  /** The chosen source's rows, one per officer (null: no pre-fill) and what to call it. */
   // An earlier request's values are read onto the template as it is now, by field name.
   const copyRows = useMemo(
     () =>
@@ -60,15 +58,17 @@ export function useLaunchPrefill({
       })) ?? null,
     [copySource, fields],
   );
-  const rows: PrefillRow[] | null = excel?.rows ?? copyRows;
-  const sourceName = excel?.fileName ?? copySource?.name ?? "";
+  /** The chosen source's rows, one per officer (null: blank worksheets). */
+  const rows: PrefillRow[] | null = file?.rows ?? copyRows;
+  const sourceName = file?.fileName ?? copySource?.name ?? "";
 
   const problems = [
+    ...(choice === "excel" && !excel
+      ? ["Upload the Excel file to pre-fill from, or choose blank worksheets"]
+      : []),
     // The file was checked when it was read; the template may have changed since.
-    ...(excel
-      ? checkPrefillRows(fields, excel.rows).map(
-          (p) => `${excel.fileName}: ${p}`,
-        )
+    ...(file
+      ? checkPrefillRows(fields, file.rows).map((p) => `${file.fileName}: ${p}`)
       : []),
     ...(rows && members.length > 0
       ? mismatchProblems(
@@ -81,53 +81,37 @@ export function useLaunchPrefill({
       : []),
   ];
 
-  /** The officers of a choice, without waiting for the server to load its preview. */
-  const officersOf = (next: PrefillChoice): string[] | null =>
-    next === "excel"
-      ? (excel?.rows.map((r) => r.officer) ?? null)
-      : (copySources.find((s) => s.ref === next)?.officers ?? null);
-
   const setCopyFrom = (ref: string | null) => {
+    if ((copyPreview?.ref ?? null) === ref) return;
     const qs = new URLSearchParams(searchParams.toString());
     if (ref) qs.set("copyFrom", ref);
     else qs.delete("copyFrom");
     router.replace(`${pathname}?${qs}`, { scroll: false });
   };
 
-  /** Ticks the members who are `officers`, in an earlier request's own group if it still exists. */
-  const selectFor = (officers: string[] | null, groupId?: string | null) => {
-    const target = groups.find((g) => g.id === groupId) ?? group;
-    if (officers && target) onSelect(target, officers);
-  };
-
-  /** Uses these Excel rows (or none) as the pre-fill; an earlier request is let go. */
-  const setExcel = (next: ExcelPrefill | null) => {
+  /** Uses these Excel rows as the pre-fill; an earlier request is let go. */
+  const setExcel = (next: ExcelPrefill) => {
     setExcelState(next);
-    if (copyPreview) setCopyFrom(null);
-    selectFor(next?.rows.map((r) => r.officer) ?? null);
+    setExcelChosen(true);
+    setCopyFrom(null);
   };
 
   const choose = (next: PrefillChoice) => {
-    if (next === "excel") return;
-    setExcelState(null);
+    setExcelChosen(next === "excel");
     setCopyFrom(isRequestRef(next) ? next : null);
-    selectFor(
-      officersOf(next),
-      copySources.find((s) => s.ref === next)?.groupId,
-    );
   };
 
   return {
     choice,
     choose,
     setExcel,
+    /** The Excel file read so far, chosen or not. */
     excel,
     rows,
     problems,
-    officersOf,
     /** What the launch sends: the Excel rows or the earlier request, never both. */
-    prefill: excel
-      ? ({ kind: "excel", ...excel } as const)
+    prefill: file
+      ? ({ kind: "excel", ...file } as const)
       : copySource
         ? ({ kind: "request", requestId: copySource.id } as const)
         : null,

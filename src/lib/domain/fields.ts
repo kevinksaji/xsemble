@@ -112,6 +112,20 @@ export function copyFields(fields: TemplateField[]): TemplateField[] {
   }));
 }
 
+/**
+ * 1.2 / 2.1 — whether a template name is already used: names are unique ignoring case and the
+ * spaces around them, as the database's `lower(name)` index and `templateNameTaken` check.
+ */
+export function isTemplateNameTaken(
+  name: string,
+  existingNames: string[],
+): boolean {
+  const key = name.trim().toLowerCase();
+  return (
+    key !== "" && existingNames.some((n) => n.trim().toLowerCase() === key)
+  );
+}
+
 /** 1.6 — distinguishable default name for a copy: "X (copy)", "X (copy 2)", … */
 export function copyName(name: string, existingNames: string[]): string {
   const taken = new Set(existingNames.map((n) => n.toLowerCase()));

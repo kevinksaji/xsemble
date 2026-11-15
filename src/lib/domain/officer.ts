@@ -1,7 +1,8 @@
 /**
  * Officers (PMCs) are matched by name, ignoring case and spacing ("Sarah Tan" is " sarah  tan").
  * 2.1 — a request gives each officer one worksheet, whose first column (the PMC) is their name,
- * and pre-filling only works when the recipients are exactly the source's officers.
+ * and pre-filling only works when the ticked recipients are exactly the source's officers. The
+ * pre-fill never chooses the recipients: the PMO does.
  */
 export function nameKey(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, " ");
@@ -27,15 +28,6 @@ export function repeatedNames(names: string[]): string[] {
     else firstSeen.set(key, name.trim());
   }
   return [...repeated].map((key) => firstSeen.get(key)!);
-}
-
-/** The members (anything with a name) who are one of the `names`. */
-export function onOfficers<T extends { name: string }>(
-  members: T[],
-  names: string[],
-): T[] {
-  const wanted = new Set(names.map(nameKey));
-  return members.filter((m) => wanted.has(nameKey(m.name)));
 }
 
 /** How a set of selected recipients lines up with a pre-fill source's officers. */
@@ -87,11 +79,11 @@ export function mismatchProblems(
   return [
     ...(comparison.missing.length || comparison.extra.length
       ? [
-          `Pre-fill from ${sourceName} needs the selected recipients to be exactly its officers (the PMC column). Create a group first.`,
+          `Pre-fill from ${sourceName} needs the ticked recipients to be exactly its officers (the PMC column). Tick exactly those officers, or choose a group that has them.`,
         ]
       : []),
     ...(comparison.missing.length
-      ? [`Not a selected recipient: ${comparison.missing.join(", ")}`]
+      ? [`Not a ticked recipient: ${comparison.missing.join(", ")}`]
       : []),
     ...(comparison.extra.length
       ? [`Not in ${sourceName}: ${comparison.extra.join(", ")}`]

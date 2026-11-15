@@ -23,9 +23,11 @@ import type { ExcelPrefill } from "./use-launch-prefill";
 export function PrefillUpload({
   fields,
   onLoaded,
+  label = "Upload Excel",
 }: {
   fields: TemplateField[];
   onLoaded: (excel: ExcelPrefill) => void;
+  label?: string;
 }) {
   const [rejected, setRejected] = useState<{
     fileName: string;
@@ -55,7 +57,7 @@ export function PrefillUpload({
               : ""
           }
         >
-          Upload Excel
+          {label}
         </FileUploadButton>
       </div>
       {rejected && (

@@ -55,13 +55,13 @@ export default async function LaunchPage({
             ctx.templates.map((t) => t.name),
           ),
           fields: copyFields(source.fields),
-          basedOn: { id: source.id, name: source.name },
+          copiedFromId: source.id,
         }
       : start === "blank"
         ? {
             name: "",
             fields: [blankField(), blankField(), blankField()],
-            basedOn: null,
+            copiedFromId: null,
           }
         : null;
   const options = ctx.templates.map((t) => ({

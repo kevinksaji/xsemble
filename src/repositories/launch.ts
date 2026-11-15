@@ -262,7 +262,8 @@ export type LaunchTemplate =
       kind: "new";
       name: string;
       fields: TemplateField[];
-      basedOnTemplateId?: string | null;
+      /** 2.10 — the saved template this one was copied from, for "Pre-fill from"; not stored. */
+      copiedFromTemplateId?: string | null;
     };
 
 export type LaunchPrefill =
@@ -286,19 +287,9 @@ async function resolveTemplate(
   }
   if (await templateNameTaken(choice.name, undefined, tx))
     return failure("template_name_taken");
-  let basedOn: { id: string; name: string } | null = null;
-  if (choice.basedOnTemplateId) {
-    const [source] = await tx
-      .select({ id: templates.id, name: templates.name })
-      .from(templates)
-      .where(eq(templates.id, choice.basedOnTemplateId));
-    if (!source) return failure("source_template_deleted");
-    basedOn = source;
-  }
   const template = await createTemplateInTx(tx, actor, {
     name: choice.name,
     fields: choice.fields,
-    basedOn,
   });
   return { ok: true, template };
 }
@@ -377,7 +368,7 @@ async function launchInTx(
     template,
     input.template.kind === "existing"
       ? template.id
-      : (input.template.basedOnTemplateId ?? null),
+      : (input.template.copiedFromTemplateId ?? null),
   );
   if (!loaded.ok) return refuse(loaded);
   const { source } = loaded;

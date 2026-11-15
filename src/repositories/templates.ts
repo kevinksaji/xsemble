@@ -15,7 +15,6 @@ export type TemplateSummary = {
   fields: TemplateField[];
   version: number;
   usedBy: number;
-  basedOnTemplateName: string | null;
   updatedAt: Date;
 };
 
@@ -32,7 +31,6 @@ export async function listTemplates(q?: string): Promise<TemplateSummary[]> {
       fields: templates.fields,
       version: templates.version,
       usedBy: sql<number>`coalesce(${used.n}, 0)::int`,
-      basedOnTemplateName: templates.basedOnTemplateName,
       updatedAt: templates.updatedAt,
     })
     .from(templates)
@@ -72,14 +70,16 @@ export async function listTemplateNames(): Promise<string[]> {
   return rows.map((r) => r.name);
 }
 
-/** 1.2 / 1.4 / 1.6 — a new template (optionally a copy of another), inside the caller's transaction. */
+/**
+ * 1.2 / 1.4 / 1.6 — a new template, inside the caller's transaction. A copy of another template is
+ * saved as an ordinary new template: it keeps no link to the one it was copied from.
+ */
 export async function createTemplateInTx(
   tx: Tx,
   actor: Actor,
   input: {
     name: string;
     fields: TemplateField[];
-    basedOn: { id: string; name: string } | null;
   },
 ) {
   const [created] = await tx
@@ -87,20 +87,16 @@ export async function createTemplateInTx(
     .values({
       name: input.name.trim(),
       fields: input.fields,
-      basedOnTemplateId: input.basedOn?.id ?? null,
-      basedOnTemplateName: input.basedOn?.name ?? null,
       createdById: actor?.id ?? null,
       updatedById: actor?.id ?? null,
     })
     .returning();
   await recordAudit(tx, {
     actor,
-    action: input.basedOn ? "template.duplicate" : "template.create",
+    action: "template.create",
     entityType: "template",
     entityId: created.id,
-    summary: input.basedOn
-      ? `Created template "${input.name}" from "${input.basedOn.name}"`
-      : `Created template "${input.name}" with ${input.fields.length} field(s)`,
+    summary: `Created template "${input.name}" with ${input.fields.length} field(s)`,
     details: { fields: input.fields.map((f) => f.name) },
   });
   return created;

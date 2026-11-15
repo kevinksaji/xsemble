@@ -18,7 +18,6 @@ export type TemplateRow = {
   fields: TemplateField[];
   version: number;
   usedBy: number;
-  basedOnTemplateName: string | null;
 };
 
 const columns: DataTableColumn<TemplateRow>[] = [
@@ -27,15 +26,7 @@ const columns: DataTableColumn<TemplateRow>[] = [
     accessorKey: "name",
     header: "Template",
     cell: ({ row: { original: t } }) => (
-      <TwoLineCell
-        title={t.name}
-        detail={[
-          `v${t.version}`,
-          t.basedOnTemplateName && `Based on ${t.basedOnTemplateName}`,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      />
+      <TwoLineCell title={t.name} detail={`v${t.version}`} />
     ),
   },
   {
