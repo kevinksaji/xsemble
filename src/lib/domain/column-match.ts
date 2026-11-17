@@ -1,9 +1,13 @@
 import { type RawCell, rawToText } from "./excel-import";
 import type { TemplateField } from "./fields";
+import { lookAlikeText } from "./officer";
 
-/** A header compared ignoring case and spacing, so " q4   VALUE " is "Q4 Value". */
+/**
+ * A header compared ignoring case and spacing, so " q4   VALUE " is "Q4 Value", and ignoring
+ * look-alike characters (`lookAlikeText`), as officers' names are.
+ */
 export function headerKey(header: string): string {
-  return header.trim().replace(/\s+/g, " ").toLowerCase();
+  return lookAlikeText(header).trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 export type ColumnMatch = {

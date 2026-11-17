@@ -13,6 +13,23 @@ describe("officer identity (2.1)", () => {
     expect(nameKey("sarah tan")).toBe(nameKey("Sarah Tan"));
   });
 
+  it.each([
+    ["a non-breaking space", "Sarah Tan", "Sarah Tan"],
+    ["a zero-width space", "Sarah​Tan", "SarahTan"],
+    ["a trailing zero-width space", "Sarah Tan​", "Sarah Tan"],
+    ["a byte-order mark", "﻿Sarah Tan", "Sarah Tan"],
+    ["a curly apostrophe", "Liam O’Brien", "Liam O'Brien"],
+    ["an accent written two ways", "José Lim", "José Lim"],
+    ["full-width letters", "Ｓarah Tan", "Sarah Tan"],
+  ])("ignores %s", (_label, written, typed) => {
+    expect(nameKey(written)).toBe(nameKey(typed));
+  });
+
+  it("still tells different names apart", () => {
+    expect(nameKey("Sarah Tan")).not.toBe(nameKey("Sarah Tam"));
+    expect(nameKey("Jose Lim")).not.toBe(nameKey("José Lim"));
+  });
+
   it("finds repeated names as first written, skipping blanks", () => {
     expect(
       repeatedNames(["Sarah Tan", " sarah tan", "Bryan Koh", "", " ", ""]),

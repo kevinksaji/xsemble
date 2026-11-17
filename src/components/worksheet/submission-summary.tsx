@@ -1,11 +1,9 @@
-import { LockIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { DeadlineLabel } from "@/components/common/deadline-label";
 import { FactItem, FactList } from "@/components/common/key-value-item";
 import { StatusBadge } from "@/components/common/status-badge";
 import { type Crumb, PageHeader } from "@/components/layout/page-header";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import type { WorksheetView } from "@/data/worksheets";
 
 /**
@@ -53,16 +51,6 @@ export function SubmissionSummary({
         </FactItem>
         {facts}
       </FactList>
-      {view.locked && (
-        <Alert>
-          <LockIcon />
-          <AlertTitle>The deadline has passed</AlertTitle>
-          <AlertDescription>
-            This worksheet is locked. Undecided submissions are auto-approved at
-            the deadline; empty drafts are marked not submitted.
-          </AlertDescription>
-        </Alert>
-      )}
     </>
   );
 }

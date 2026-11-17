@@ -5,7 +5,24 @@
  * pre-fill never chooses the recipients: the PMO does.
  */
 export function nameKey(name: string): string {
-  return name.trim().toLowerCase().replace(/\s+/g, " ");
+  return lookAlikeText(name).trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+/** Zero-width space, non-joiner, joiner, word joiner and byte-order mark: invisible, never meant. */
+const INVISIBLE = /[​-‍⁠﻿]/g;
+/** Curly and modifier apostrophes, as Word, Outlook and phones write them. */
+const APOSTROPHES = /[‘’ʼ′]/g;
+
+/**
+ * Text as a person reads it, so names and headers copied from Word, Outlook, web pages or other
+ * keyboards match what was typed: one Unicode form (NFKC — an accent written either way,
+ * full-width letters as ordinary ones), no invisible characters, straight apostrophes.
+ */
+export function lookAlikeText(text: string): string {
+  return text
+    .normalize("NFKC")
+    .replace(INVISIBLE, "")
+    .replace(APOSTROPHES, "'");
 }
 
 /** In a spreadsheet of worksheets, the first column names the PMC (the officer). */

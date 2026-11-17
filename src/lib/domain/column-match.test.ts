@@ -12,6 +12,12 @@ describe("matching headers to fields", () => {
     expect(headerKey("  q4   VALUE ")).toBe("q4 value");
   });
 
+  it("ignores look-alike characters copied from other apps", () => {
+    expect(headerKey("Budget​")).toBe(headerKey("Budget"));
+    expect(headerKey("Owner’s team")).toBe(headerKey("Owner's team"));
+    expect(matchColumns(fields, ["﻿Budget"]).columns.get(0)).toBe("a");
+  });
+
   it("matches by name in any order and reports ignored and missing", () => {
     const m = matchColumns(fields, ["status", "Notes", " BUDGET "]);
     expect([...m.columns]).toEqual([
