@@ -1,8 +1,8 @@
 import { formatDate } from "@/lib/domain/deadline";
 import type { TemplateField } from "@/lib/domain/fields";
-import { cellText, type CellValue } from "@/lib/domain/worksheet";
+import { cellText, type CellValue, formatAmount } from "@/lib/domain/worksheet";
 
-/** Read-only rendering of one field's value: a formatted date, or plain text. */
+/** Read-only rendering of one field's value: a formatted date or amount, or plain text. */
 export function FieldValue({
   field,
   value,
@@ -10,6 +10,8 @@ export function FieldValue({
   field: TemplateField;
   value: CellValue | undefined;
 }) {
+  if (field.type === "currency" && typeof value === "number")
+    return <>{formatAmount(value)}</>;
   if (
     field.type === "date" &&
     typeof value === "string" &&

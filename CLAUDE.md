@@ -26,7 +26,7 @@ npm run jobs:deadlines   # run the deadline auto-approve sweep once
 npm run admin:reset-password  # print a one-time reset link for the super admin
 ```
 
-Node 26 is required (`.nvmrc`). On this machine Node is managed by `fnm`.
+Node 26 is required (`.nvmrc`, `engines`). On this machine Node is managed by `nvm` (`nvm use`).
 
 ## Architecture in one paragraph
 

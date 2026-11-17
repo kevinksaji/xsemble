@@ -44,7 +44,47 @@ export async function getTemplate(id: string) {
     .select()
     .from(templates)
     .where(eq(templates.id, id));
-  return row ?? null;
+  if (!row) return null;
+  return { ...row, usedBy: await requestsUsing(getDb(), id) };
+}
+
+/** How many requests were launched with a template. */
+async function requestsUsing(db: Db | Tx, templateId: string): Promise<number> {
+  const [{ n }] = await db
+    .select({ n: count() })
+    .from(collationRequests)
+    .where(eq(collationRequests.templateId, templateId));
+  return n;
+}
+
+/**
+ * 1.7 — deletes a template from the library. Requests launched with it are unchanged: each keeps
+ * its frozen copy of the fields and the template's name (1.5), and their link to it is cleared
+ * (`template_id` is set null).
+ */
+export async function deleteTemplate(
+  actor: Actor,
+  id: string,
+): Promise<{ ok: true; name: string } | ActionFailure> {
+  return getDb().transaction(async (tx) => {
+    const [current] = await tx
+      .select({ name: templates.name, version: templates.version })
+      .from(templates)
+      .where(eq(templates.id, id))
+      .for("update");
+    if (!current) return failure("not_found");
+    const usedBy = await requestsUsing(tx, id);
+    await tx.delete(templates).where(eq(templates.id, id));
+    await recordAudit(tx, {
+      actor,
+      action: "template.delete",
+      entityType: "template",
+      entityId: id,
+      summary: `Deleted template "${current.name}" (v${current.version}), used by ${usedBy} request(s)`,
+      details: { version: current.version, usedBy },
+    });
+    return { ok: true as const, name: current.name };
+  });
 }
 
 export async function templateNameTaken(

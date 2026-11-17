@@ -14,7 +14,9 @@ export type WorksheetRowStatus =
   /** A source row for someone who isn't a selected recipient. */
   | "no_recipient"
   /** A recipient the source has no row for. */
-  | "not_in_source";
+  | "not_in_source"
+  /** A source row, before any recipients are chosen. */
+  | "source";
 
 export type WorksheetRow<M> = {
   /** The officer (PMC): the recipient's name, or the source row's for a row nobody is on. */
@@ -27,13 +29,21 @@ export type WorksheetRow<M> = {
 
 /**
  * The worksheets a launch would create, one row each: the source's rows in file order, then the
- * recipients the source doesn't have. Without a source, just the recipients, each blank. Officers
- * are compared by `nameKey`, so case and spacing don't matter.
+ * recipients the source doesn't have. Without a source, just the recipients, each blank. Before
+ * recipients are chosen (`null`), the source's rows on their own. Officers are compared by
+ * `nameKey`, so case and spacing don't matter.
  */
 export function worksheetRows<M extends { name: string }>(
   source: PrefillRow[] | null,
-  recipients: M[],
+  recipients: M[] | null,
 ): WorksheetRow<M>[] {
+  if (!recipients)
+    return (source ?? []).map((row) => ({
+      officer: row.officer,
+      recipient: null,
+      values: row.values,
+      status: "source",
+    }));
   if (!source)
     return recipients.map((recipient) => ({
       officer: recipient.name,

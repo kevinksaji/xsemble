@@ -49,6 +49,7 @@ import {
 } from "./submissions";
 import {
   createTemplate,
+  deleteTemplate,
   getTemplate,
   listTemplates,
   updateTemplate,
@@ -998,6 +999,46 @@ describe("managing groups (2.11)", () => {
       `Deleted "To be deleted" (${launched.ref}) with ${group.members.length} worksheet(s), 0 approved`,
     );
     expect(await deleteRequest(pmo, launched.ref)).toEqual(
+      failure("not_found"),
+    );
+  });
+
+  it("deletes a template but keeps the requests launched with it (1.7)", async () => {
+    const group = await byName("Swapped");
+    const template = await createTemplate(pmo, {
+      name: "Template delete test",
+      fields,
+    });
+    const launched = await launchRequest(pmo, {
+      name: "Launched before the template went",
+      description: null,
+      deadlineDate: "2099-12-31",
+      groupId: group.id,
+      memberIds: group.members.map((m) => m.id),
+      template: { kind: "existing", templateId: template.id },
+      prefill: null,
+    });
+    if (!launched.ok) throw new Error(launched.message);
+    expect((await getTemplate(template.id))?.usedBy).toBe(1);
+
+    expect(await deleteTemplate(pmo, template.id)).toEqual({
+      ok: true,
+      name: "Template delete test",
+    });
+    expect(await getTemplate(template.id)).toBeNull();
+    const request = (await getRequestByRef(launched.ref))!;
+    expect(request.templateId).toBeNull();
+    expect(request.templateName).toBe("Template delete test");
+    expect(request.fields).toEqual(fields);
+    expect(await listTracking(request.id)).toHaveLength(group.members.length);
+    const [audit] = await db
+      .select()
+      .from(auditEvents)
+      .where(eq(auditEvents.action, "template.delete"));
+    expect(audit.summary).toBe(
+      'Deleted template "Template delete test" (v1), used by 1 request(s)',
+    );
+    expect(await deleteTemplate(pmo, template.id)).toEqual(
       failure("not_found"),
     );
   });

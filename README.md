@@ -19,7 +19,7 @@ Vitest + PGlite.
 ## Local setup
 
 ```bash
-fnm use 26                     # or any Node 26 install
+nvm use                        # Node 26 from .nvmrc (or any Node 26 install)
 npm install
 cp .env.sample .env            # set the super admin email/password inside
 npm run dev:local              # starts Postgres in Docker (port 5434), migrates, runs next dev

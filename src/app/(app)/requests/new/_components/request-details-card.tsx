@@ -19,7 +19,7 @@ import type {
 
 import { DeadlineField } from "./deadline-field";
 
-/** 2.1 — the exercise's name, description and deadline, each with its error once step one is submitted. */
+/** 2.1 — the exercise's name, description and deadline, each with its error once the page is submitted. */
 export function RequestDetailsCard({
   form,
 }: {

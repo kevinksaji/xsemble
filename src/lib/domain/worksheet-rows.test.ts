@@ -16,6 +16,22 @@ describe("the worksheets a launch would create", () => {
     ]);
   });
 
+  it("shows the source's own rows before any recipients are chosen", () => {
+    expect(
+      worksheetRows(
+        [
+          { officer: "Sarah Tan", values: { a: 1 } },
+          { officer: "Bryan Koh", values: {} },
+        ],
+        null,
+      ).map((r) => [r.officer, r.status, r.recipient, r.values]),
+    ).toEqual([
+      ["Sarah Tan", "source", null, { a: 1 }],
+      ["Bryan Koh", "source", null, {}],
+    ]);
+    expect(worksheetRows(null, null)).toEqual([]);
+  });
+
   it("pairs source rows with recipients ignoring case and spacing, keeping file order", () => {
     const rows = worksheetRows(
       [

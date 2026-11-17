@@ -220,7 +220,14 @@ function ImportDialog({
           render={({ field }) => (
             <FieldTypeSelect
               value={field.value}
-              onChange={field.onChange}
+              onChange={(type) => {
+                field.onChange(type);
+                // 2.6 — a column switched to Dropdown offers the values it holds (or its Excel
+                // dropdown's choices) as options, to edit rather than type out.
+                const options = `mappings.${col.index}.options` as const;
+                if (type === "dropdown" && form.getValues(options).length === 0)
+                  form.setValue(options, col.valueOptions);
+              }}
               disabled={!mappings[col.index].include}
             />
           )}
@@ -291,7 +298,9 @@ function ImportDialog({
           <DialogDescription>
             The first column is the PMC (each officer&apos;s name), not a field.
             Every other header becomes a field, in the same order as the file.
-            Rename or exclude columns, and check the suggested types.
+            Rename or exclude columns, and check the suggested types. Columns
+            formatted as Currency or Accounting in Excel become Currency, and
+            columns with an Excel dropdown become Dropdown with its choices.
             {withRows &&
               ` The ${rowCount} data row${rowCount === 1 ? "" : "s"} will pre-fill the request.`}
           </DialogDescription>

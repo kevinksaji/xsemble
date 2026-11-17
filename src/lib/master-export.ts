@@ -1,4 +1,4 @@
-import type { TemplateField } from "@/lib/domain/fields";
+import { isNumericType, type TemplateField } from "@/lib/domain/fields";
 import { PMC_HEADER } from "@/lib/domain/officer";
 import type { CellValue, WorksheetValues } from "@/lib/domain/worksheet";
 
@@ -12,9 +12,12 @@ export type MasterRowInput = {
   values: WorksheetValues;
 };
 
+/** 1.3 Currency — how a Currency column shows in the downloaded file: "$1,234.50", "-$5.00". */
+export const CURRENCY_NUM_FMT = '"$"#,##0.00;-"$"#,##0.00';
+
 /**
  * 2.8 — Master Worksheet columns are the PMC (officer), then Project, then the template fields
- * in template order.
+ * in template order. Numbers and amounts stay numbers, so they add up in Excel.
  */
 export function buildMasterSheet(
   fields: TemplateField[],
@@ -23,14 +26,17 @@ export function buildMasterSheet(
   const columns: XlsxColumn[] = [
     { header: PMC_HEADER, width: 22 },
     { header: "Project", width: 28 },
-    ...fields.map((f) => ({ header: f.name })),
+    ...fields.map((f) => ({
+      header: f.name,
+      ...(f.type === "currency" && { numFmt: CURRENCY_NUM_FMT }),
+    })),
   ];
   const cell = (
     field: TemplateField,
     value: CellValue | undefined,
   ): XlsxCell => {
     if (value === null || value === undefined) return null;
-    if (field.type === "number" && typeof value === "number") return value;
+    if (isNumericType(field.type) && typeof value === "number") return value;
     return String(value);
   };
   return {

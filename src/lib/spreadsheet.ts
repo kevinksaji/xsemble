@@ -2,18 +2,36 @@ import "server-only";
 
 import { parse } from "csv-parse/sync";
 import ExcelJS from "exceljs";
+import JSZip from "jszip";
 
 import {
+  type ColumnHint,
+  distinctOptions,
+  isCurrencyFormat,
+  MAX_DROPDOWN_OPTIONS,
   MAX_SPREADSHEET_MB,
   type RawCell,
+  rawToText,
   type SheetData,
   spreadsheetFileProblem,
 } from "@/lib/domain/excel-import";
 import { AppError, isAppError } from "@/lib/errors/app-error";
 import { type ActionResult, failure, ok } from "@/lib/errors/result";
+import {
+  type CellRange,
+  decodeXml,
+  type ListRule,
+  listRulesFromSheetXml,
+  parseListSource,
+  ruleForColumn,
+} from "@/lib/xlsx-lists";
 
 const MAX_ROWS = 5_000;
 const MAX_COLUMNS = 100;
+/** Data rows looked at to find a column's number format. */
+const FORMAT_SAMPLE_ROWS = 200;
+/** Cells read from a dropdown's source range (it is cut to `MAX_DROPDOWN_OPTIONS` choices). */
+const MAX_LIST_CELLS = 2_000;
 
 function normaliseExcelValue(value: ExcelJS.CellValue): RawCell {
   if (value === null || value === undefined) return null;
@@ -39,10 +57,126 @@ function normaliseExcelValue(value: ExcelJS.CellValue): RawCell {
   return null;
 }
 
+/**
+ * The dropdown rules of the sheet named `sheetName`, read from its XML (see `xlsx-lists.ts` for
+ * why not through exceljs). The sheet's file is found from workbook.xml and its relationships.
+ */
+async function readListRules(
+  buffer: Buffer,
+  sheetName: string,
+): Promise<ListRule[]> {
+  const zip = await JSZip.loadAsync(buffer);
+  const workbook = await zip.file("xl/workbook.xml")?.async("string");
+  const rels = await zip.file("xl/_rels/workbook.xml.rels")?.async("string");
+  if (!workbook || !rels) return [];
+  const sheet = [...workbook.matchAll(/<(?:\w+:)?sheet\b([^>]*)\/?>/g)]
+    .map(([, attrs]) => ({
+      name: decodeXml(/\bname="([^"]*)"/.exec(attrs)?.[1] ?? ""),
+      relId: /\s\w+:id="([^"]*)"/.exec(attrs)?.[1],
+    }))
+    .find((s) => s.name === sheetName);
+  if (!sheet?.relId) return [];
+  const target = [...rels.matchAll(/<Relationship\b([^>]*)\/?>/g)]
+    .map(([, attrs]) => ({
+      id: /\bId="([^"]*)"/.exec(attrs)?.[1],
+      target: /\bTarget="([^"]*)"/.exec(attrs)?.[1],
+    }))
+    .find((r) => r.id === sheet.relId)?.target;
+  if (!target) return [];
+  const path = target.startsWith("/")
+    ? target.slice(1)
+    : `xl/${target.replace(/^\.\//, "")}`;
+  const xml = await zip.file(path)?.async("string");
+  return xml ? listRulesFromSheetXml(xml) : [];
+}
+
+/** The text of every cell in a range, row by row, stopping after `MAX_LIST_CELLS`. */
+function rangeTexts(sheet: ExcelJS.Worksheet, range: CellRange): string[] {
+  const out: string[] = [];
+  const bottom = Math.min(range.bottom, sheet.rowCount);
+  const right = Math.min(range.right, Math.max(sheet.columnCount, 1));
+  for (let r = range.top; r <= bottom; r++)
+    for (let c = range.left; c <= right; c++) {
+      out.push(rawToText(normaliseExcelValue(sheet.getCell(r, c).value)));
+      if (out.length >= MAX_LIST_CELLS) return out;
+    }
+  return out;
+}
+
+/**
+ * 2.6 — a dropdown's choices: its inline list, or the cells it points at (on any sheet, hidden
+ * ones included, or through a defined name). Empty when they cannot be worked out.
+ */
+function listOptions(
+  wb: ExcelJS.Workbook,
+  sheet: ExcelJS.Worksheet,
+  formula: string,
+  depth = 0,
+): string[] {
+  const source = parseListSource(formula);
+  if (!source) return [];
+  switch (source.kind) {
+    case "inline":
+      return distinctOptions(source.options);
+    case "range": {
+      const on = source.sheet === null ? sheet : wb.getWorksheet(source.sheet);
+      return on ? distinctOptions(rangeTexts(on, source.range)) : [];
+    }
+    case "name": {
+      if (depth > 0) return [];
+      const named = wb.definedNames.model.find(
+        (n) => n.name.toLowerCase() === source.name.toLowerCase(),
+      );
+      return distinctOptions(
+        (named?.ranges ?? []).flatMap((ref) =>
+          listOptions(wb, sheet, ref, depth + 1),
+        ),
+      ).slice(0, MAX_DROPDOWN_OPTIONS);
+    }
+  }
+}
+
+/**
+ * A column's number format: that of its first filled data cell, else of any formatted data cell,
+ * else the whole column's (a file of headers only).
+ */
+function columnNumFmt(ws: ExcelJS.Worksheet, column: number): string {
+  const last = Math.min(ws.rowCount, FORMAT_SAMPLE_ROWS + 1);
+  let formatted: string | undefined;
+  for (let r = 2; r <= last; r++) {
+    const cell = ws.getRow(r).getCell(column);
+    if (cell.value !== null && cell.value !== undefined && cell.numFmt)
+      return cell.numFmt;
+    formatted ??= cell.numFmt || undefined;
+  }
+  return formatted ?? ws.getColumn(column).numFmt ?? "";
+}
+
+async function columnHints(
+  buffer: Buffer,
+  wb: ExcelJS.Workbook,
+  ws: ExcelJS.Worksheet,
+  width: number,
+): Promise<ColumnHint[]> {
+  const rules = await readListRules(buffer, ws.name);
+  return Array.from({ length: width }, (_, i) => {
+    const rule = ruleForColumn(rules, i + 1);
+    const options = rule ? listOptions(wb, ws, rule.formula) : [];
+    return {
+      ...(isCurrencyFormat(columnNumFmt(ws, i + 1)) && { currency: true }),
+      ...(options.length > 0 && { options }),
+    };
+  });
+}
+
 async function readXlsx(buffer: Buffer): Promise<SheetData> {
   const wb = new ExcelJS.Workbook();
   try {
-    await wb.xlsx.load(buffer as unknown as Parameters<typeof wb.xlsx.load>[0]);
+    // Dropdowns are read by `columnHints` instead: exceljs expands each one cell by cell.
+    await wb.xlsx.load(
+      buffer as unknown as Parameters<typeof wb.xlsx.load>[0],
+      { ignoreNodes: ["dataValidations", "extLst"] },
+    );
   } catch (cause) {
     throw new AppError("file_unreadable", { cause });
   }
@@ -61,7 +195,13 @@ async function readXlsx(buffer: Buffer): Promise<SheetData> {
     grid.push(cells);
   }
   const [headers = [], ...rows] = grid;
-  return { headers, rows };
+  let hints: ColumnHint[] = [];
+  try {
+    hints = await columnHints(buffer, wb, ws, width);
+  } catch {
+    // Hints only improve the suggested types; a file whose extras cannot be read still imports.
+  }
+  return { headers, rows, hints };
 }
 
 function readCsv(buffer: Buffer): SheetData {
@@ -117,7 +257,12 @@ export async function readSheetUpload(
   }
 }
 
-export type XlsxColumn = { header: string; width?: number };
+export type XlsxColumn = {
+  header: string;
+  width?: number;
+  /** Excel number format for the column's data cells (`CURRENCY_NUM_FMT` for money). */
+  numFmt?: string;
+};
 export type XlsxCell = string | number | null;
 
 /** RFC 6266 attachment header with a UTF-8 filename, for downloads. */
@@ -147,5 +292,10 @@ export async function buildXlsx(
   }));
   ws.getRow(1).font = { bold: true };
   ws.addRows(rows);
+  columns.forEach((c, i) => {
+    if (!c.numFmt) return;
+    for (let r = 2; r <= rows.length + 1; r++)
+      ws.getRow(r).getCell(i + 1).numFmt = c.numFmt;
+  });
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

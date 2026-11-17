@@ -62,6 +62,10 @@ export function coerceCell(field: TemplateField, raw: string): CellValue {
       const n = Number(text.replace(/,/g, ""));
       return Number.isFinite(n) ? n : text;
     }
+    case "currency": {
+      const n = parseAmount(text);
+      return n === null ? text : roundToCents(n);
+    }
     case "date":
       return normalizeDateText(text) ?? text;
     case "dropdown": {
@@ -73,6 +77,58 @@ export function coerceCell(field: TemplateField, raw: string): CellValue {
     default:
       return raw;
   }
+}
+
+/** A currency symbol at the start of an amount: "$", "S$" or "SGD" (Singapore dollars only). */
+const CURRENCY_PREFIX = /^(?:SGD|S\$|\$)/i;
+
+/** Whether text is written as money ("$10", "S$1,200", "SGD 5"), not just as a number. */
+export function hasCurrencySymbol(text: string): boolean {
+  return CURRENCY_PREFIX.test(text.trim().replace(/^[(-]/, ""));
+}
+
+/**
+ * 1.3 Currency — reads an amount typed, pasted or imported the way Excel shows money: "10",
+ * "$10", "S$1,234.50", "SGD 5", "-$5", "$-5", and accounting negatives "(1,234.50)" or "$ (5)".
+ * An accounting zero ("$ -") reads as 0. Returns null for anything else.
+ */
+export function parseAmount(text: string): number | null {
+  let t = text.trim().replace(/[\s,]/g, "");
+  let negative = false;
+  const flip = (pattern: RegExp) => {
+    if (!pattern.test(t)) return;
+    negative = !negative;
+    t = t.replace(pattern, "");
+  };
+  const unwrap = () => {
+    if (!/^\(.*\)$/.test(t)) return;
+    negative = !negative;
+    t = t.slice(1, -1);
+  };
+  unwrap();
+  flip(/^-/);
+  t = t.replace(CURRENCY_PREFIX, "");
+  if (t === "-") return 0;
+  unwrap();
+  flip(/^-/);
+  if (!/^(?:\d+\.?\d*|\.\d+)$/.test(t)) return null;
+  const n = Number(t);
+  if (!Number.isFinite(n)) return null;
+  return negative && n !== 0 ? -n : n;
+}
+
+/** Money is kept to the cent. */
+export function roundToCents(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/** "$1,234.50", "-$5.00" (Singapore dollars). */
+export function formatAmount(n: number): string {
+  const amount = Math.abs(n).toLocaleString("en-SG", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return `${n < 0 ? "-" : ""}$${amount}`;
 }
 
 /** Accepts yyyy-MM-dd, d/M/yyyy (SG convention) or d MMM yyyy; returns yyyy-MM-dd. */
@@ -138,6 +194,10 @@ export function validateValues(
     switch (field.type) {
       case "number":
         if (typeof value !== "number") push(`${field.name} must be a number`);
+        break;
+      case "currency":
+        if (typeof value !== "number")
+          push(`${field.name} must be an amount, such as $1,234.50`);
         break;
       case "date":
         if (typeof value !== "string" || normalizeDateText(value) !== value)

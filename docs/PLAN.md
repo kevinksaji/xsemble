@@ -64,7 +64,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [x] Start with an empty template workspace.
 - [x] Add one or more fields.
 - [x] Define the name or label for each field.
-- [x] Select a field type: Text, Number, Date or Dropdown.
+- [x] Select a field type: Text, Number, Currency, Date or Dropdown.
 - [x] Configure field-specific settings, such as allowed values for Dropdown fields.
 - [x] Mark each field as required or optional.
 - [x] Reorder fields before saving.
@@ -81,7 +81,8 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 **Acceptance criteria**
 
 - [x] Configure each field independently.
-- [x] Select an input type for each field: Text, Number, Date or Dropdown. There is no File Upload type: the app stores no files, only values (existing File Upload columns became Text columns holding the file name).
+- [x] Select an input type for each field: Text, Number, Currency, Date or Dropdown. There is no File Upload type: the app stores no files, only values (existing File Upload columns became Text columns holding the file name).
+- [x] A Currency field holds an amount in Singapore dollars. Officers can type or paste `10`, `$10`, `S$1,234.50`, `SGD 5` or an accounting negative such as `(5.00)`. It is kept to the cent and shown as `$10.00` in the worksheet, the Master Worksheet and the downloaded file, where it stays a number.
 - [x] For a Dropdown field, add, edit, reorder and remove the selectable options.
 - [x] Mark each field as required or optional.
 - [x] Preview how each configured field will appear to the Officer.
@@ -135,6 +136,17 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [x] Save the copy as a separate template.
 - [x] Keep the original template unchanged.
 
+## 1.7 Delete a template
+
+> **As a PMO,** I want to delete a template I no longer need, so that the template library stays relevant.
+
+**Acceptance criteria**
+
+- [x] Select **Delete** from a template's "⋯" menu on the Templates page, or from the template's own page.
+- [x] Delete only after a confirmation that says how many requests were launched with it, and that this cannot be undone.
+- [x] Keep every request launched with it unchanged: its worksheets and its frozen copy of the template (1.5).
+- [x] Record the deletion in the audit history.
+
 ---
 
 # Epic 2: Collation Request Management
@@ -149,9 +161,9 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 - [x] Launch a request from the selected template's action menu, or from **New Request**.
 - [x] Launch with a saved template as it is, an edited copy of one, or a new template, all on the launch page.
-- [x] Do it in two steps: first the template and request details, then the recipients and pre-fill. Moving between the steps loses nothing.
+- [x] Do it on one page, in this order: the template and the request details, then the pre-fill with a preview of the worksheets, then the recipients.
 - [x] Save a new or copied template together with the request in one step. If the launch is refused, no template is saved.
-- [x] Check each step when the PMO finishes it (**Next**, **Launch request**), and show its problems on that step: a summary at the top and a message at each field. A new or copied template's name already used by another template (ignoring case) is one of them. The launch checks again, and a refusal about a field on the first step goes back to that field.
+- [x] Check the page when the PMO clicks **Launch request**, and show its problems in a summary at the top and a message at each field. A new or copied template's name already used by another template (ignoring case) is one of them. The launch checks again, and a refusal about a field goes back to that field.
 - [x] Preselect the chosen template for the request.
 - [x] Default the exercise name to the template name.
 - [x] Allow the exercise name to be edited.
@@ -168,13 +180,13 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 **Acceptance criteria**
 
-- [x] Preview the worksheet from the Officer's perspective on the first step, always in view beneath the template's columns and above the request name, description and submission deadline. A saved template's preview is read-only; a template being designed can be tried out in its preview, but nothing typed there is saved and nothing can be submitted.
+- [x] Preview the worksheet from the Officer's perspective, always in view beneath the template's columns and above the request name, description and submission deadline. A saved template's preview is read-only; a template being designed can be tried out in its preview, but nothing typed there is saved and nothing can be submitted.
 - [x] See which fields are required or optional and any configured dropdown values.
-- [x] On the second step, see every worksheet the launch would create as one row each: its PMC (the Officer), pre-fill status and starting values, one column per field. The table is paged and searchable.
+- [x] Below the pre-fill, see every worksheet the launch would create as one row each (**Dataset preview**): its PMC (the Officer), pre-fill status and starting values, one column per field. Before any recipients are chosen it shows the pre-fill's own rows. The table is paged and searchable.
 - [x] With no pre-fill, show each recipient's blank worksheet. With a pre-fill source, show its values and flag a source row for someone who isn't a recipient, or a recipient the source lacks.
-- [x] Go back to the first step to edit any details without losing previously entered information.
+- [x] Edit any part of the page before launching without losing anything else entered.
 - [x] Prevent launch when required request details or assignments are incomplete, and clearly identify what must be corrected.
-- [x] Launch the collation request from the second step when all required information is complete, after a confirmation.
+- [x] Launch the collation request when all required information is complete, after a confirmation.
 
 ## 2.3 Create a new group
 
@@ -182,7 +194,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 **Acceptance criteria**
 
-- [x] Select **+ New group** while launching a collation request (on the recipients step), or from the Groups page.
+- [x] Select **+ New group** while launching a collation request (in the recipients card), or from the Groups page.
 - [x] Enter a unique group name.
 - [x] Add one or more Officers to the group.
 - [x] Identify every person by a required email. Someone not yet in the people directory (the app's own people table) is created from the name and email given, and gets a people record straight away but no account until the super admin activates one (7.2).
@@ -197,8 +209,6 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 ## 2.4 View request progress on the cover page
 
 > **As a PMO,** I want to view the overall progress of each collation request on the cover page, so that I can quickly identify requests that require attention.
-
-**Acceptance criteria**
 
 - [x] View each collation request as a summary item on the cover page.
 - [x] View progress as approved / total, with the submitted count beside it.
@@ -228,7 +238,9 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [x] Read the other Excel column headers and automatically create a corresponding field for each header.
 - [x] Allow the PMO to rename or exclude detected fields before confirming the field structure.
 - [x] Suggest an appropriate field type for each detected column based on the imported values (for example Text or Number).
-- [x] Allow the PMO to change each suggested field type and mark the field as required or optional.
+- [x] Suggest Currency for a column whose cells are formatted as Currency or Accounting in Excel, or whose values are written as money (`$4.50`), even when the file has headers only.
+- [x] Suggest Dropdown for a column with an Excel dropdown (data validation list), with all its choices as the options: an inline list, cells on any sheet (hidden ones too) or a named range. Otherwise, suggest Dropdown for a small repeated set of values.
+- [x] Allow the PMO to change each suggested field type and mark the field as required or optional. A column changed to Dropdown starts with its own distinct values as the options.
 - [x] Identify blank, duplicate or unsupported column headers and require them to be resolved before continuing.
 - [x] Display the imported fields in the same order as the Excel columns.
 
@@ -240,7 +252,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 - [x] Pre-fill belongs to the request, not the template. A template holds columns only.
 - [x] When launching from blank, import the rows together with the headers, under the detected fields.
-- [x] Choose the pre-fill in one place, on the second step of the launch page: **Pre-fill from** blank worksheets, an Excel file (**Upload Excel**), or an earlier request (2.10). Rows imported with a new template's columns arrive there already chosen. Switching away and back keeps the file. The headers must match the template's field names exactly (ignoring case and spacing), in any order.
+- [x] Choose the pre-fill in one place, in the pre-fill card of the launch page, above the recipients: **Pre-fill from** blank worksheets, an Excel file (**Upload Excel**), or an earlier request (2.10). Rows imported with a new template's columns arrive there already chosen. Switching away and back keeps the file. The headers must match the template's field names exactly (ignoring case and spacing), in any order.
 - [x] The first column is the PMC and names the Officer whose worksheet each row pre-fills.
 - [x] Preserve blank cells as blank values rather than dropping the row.
 - [x] Skip completely blank Excel rows.
@@ -268,6 +280,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [x] Select **Download** from the Master Worksheet.
 - [x] Download every line currently included in the Master Worksheet.
 - [x] Preserve the worksheet field names and column order in the downloaded file.
+- [x] Keep Number and Currency values as numbers, with Currency columns formatted as dollars.
 - [x] Generate the downloaded file in Excel format.
 - [x] Name the file `<request>_<yyyymmdd>.xlsx`.
 

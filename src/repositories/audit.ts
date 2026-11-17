@@ -10,6 +10,7 @@ type AuditAction =
   | "template.create"
   | "template.update"
   | "template.duplicate"
+  | "template.delete"
   | "group.create"
   | "group.update"
   | "group.delete"

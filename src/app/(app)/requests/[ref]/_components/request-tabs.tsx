@@ -20,7 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FieldValue } from "@/components/worksheet/field-value";
 import type { MasterRow, TrackingRow } from "@/data/requests";
 import { formatDate } from "@/lib/domain/deadline";
-import type { TemplateField } from "@/lib/domain/fields";
+import { isNumericType, type TemplateField } from "@/lib/domain/fields";
 import { PMC_HEADER } from "@/lib/domain/officer";
 import { AWAITING_REVIEW, STATUS_LABELS } from "@/lib/domain/status";
 import { cellText } from "@/lib/domain/worksheet";
@@ -69,7 +69,7 @@ function masterColumns(fields: TemplateField[]): DataTableColumn<MasterRow>[] {
       id: f.id,
       accessorFn: (r) => cellText(r.values[f.id]),
       header: f.name,
-      meta: { numeric: f.type === "number" },
+      meta: { numeric: isNumericType(f.type) },
       cell: ({ row }) => (
         <FieldValue field={f} value={row.original.values[f.id]} />
       ),

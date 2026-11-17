@@ -56,7 +56,7 @@ export function TemplateStep({
   mode: "existing" | "copy";
   templates: TemplateOption[];
   template: TemplateOption | null;
-  /** Shown once the step is submitted without a template. */
+  /** Shown once the page is submitted without a template. */
   error?: string;
 }) {
   const router = useRouter();

@@ -1,15 +1,27 @@
 import { z } from "zod";
 
-/** 1.3 — the four supported field types. */
-export const FIELD_TYPES = ["text", "number", "date", "dropdown"] as const;
+/** 1.3 — the five supported field types. */
+export const FIELD_TYPES = [
+  "text",
+  "number",
+  "currency",
+  "date",
+  "dropdown",
+] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 
 export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   text: "Text",
   number: "Number",
+  currency: "Currency",
   date: "Date",
   dropdown: "Dropdown",
 };
+
+/** Field types whose values are stored as numbers, shown right-aligned. */
+export function isNumericType(type: FieldType): boolean {
+  return type === "number" || type === "currency";
+}
 
 export const MAX_FIELD_NAME_LENGTH = 120;
 

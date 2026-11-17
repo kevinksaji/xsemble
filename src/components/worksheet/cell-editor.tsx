@@ -11,9 +11,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { TemplateField } from "@/lib/domain/fields";
-import { cellText, type CellValue, coerceCell } from "@/lib/domain/worksheet";
+import { isNumericType, type TemplateField } from "@/lib/domain/fields";
+import {
+  cellText,
+  type CellValue,
+  coerceCell,
+  formatAmount,
+} from "@/lib/domain/worksheet";
 import { cn } from "@/lib/utils";
+
+/** The text a cell starts with: a Currency amount as "$1,234.50", anything else as stored. */
+function draftText(field: TemplateField, value: CellValue | undefined): string {
+  return field.type === "currency" && typeof value === "number"
+    ? formatAmount(value)
+    : cellText(value);
+}
 
 export type CellEditorProps = {
   field: TemplateField;
@@ -31,7 +43,10 @@ export type CellEditorProps = {
 const CELL_CLASS =
   "h-9 w-full min-w-36 rounded-none border-0 bg-transparent px-2 shadow-none focus-visible:ring-2 focus-visible:ring-inset dark:bg-transparent";
 
-/** Text / Number: local draft, committed on blur, Enter or Tab (so "1." isn't coerced mid-typing). */
+/**
+ * Text / Number / Currency: local draft, committed on blur, Enter or Tab (so "1." isn't coerced
+ * mid-typing). A Currency cell takes "10", "$10" or "S$1,234.50" and shows "$10.00" once kept.
+ */
 function TextCell({
   field,
   value,
@@ -41,7 +56,7 @@ function TextCell({
   onCommit,
   onKeyDown,
 }: CellEditorProps) {
-  const [draft, setDraft] = useState(cellText(value));
+  const [draft, setDraft] = useState(draftText(field, value));
   const commit = () => {
     const next = coerceCell(field, draft);
     if (next !== (value ?? null)) onCommit(next);
@@ -50,19 +65,19 @@ function TextCell({
     <Input
       data-cell={cellId}
       value={draft}
-      inputMode={field.type === "number" ? "decimal" : undefined}
+      inputMode={isNumericType(field.type) ? "decimal" : undefined}
       aria-invalid={invalid || undefined}
       aria-describedby={errorId}
       aria-label={field.name}
       className={cn(
         CELL_CLASS,
-        field.type === "number" && "text-right tabular-nums",
+        isNumericType(field.type) && "text-right tabular-nums",
       )}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === "Tab") commit();
-        if (e.key === "Escape") setDraft(cellText(value));
+        if (e.key === "Escape") setDraft(draftText(field, value));
         onKeyDown?.(e);
       }}
     />

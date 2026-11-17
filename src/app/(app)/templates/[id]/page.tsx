@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { getTemplateQuery } from "@/data/templates";
 import { requirePmo } from "@/lib/auth/dal";
 
+import { DeleteTemplateButton } from "../_components/delete-template";
 import { TemplateEditor } from "../_components/template-editor";
 
 export const metadata: Metadata = { title: "Edit template" };
@@ -22,6 +23,15 @@ export default async function EditTemplatePage({
         crumbs={[{ label: "Templates", href: "/templates" }]}
         title={`Edit ${template.name}`}
         description={`Version ${template.version}. Requests already launched keep the version they were launched with.`}
+        actions={
+          <DeleteTemplateButton
+            template={{
+              id: template.id,
+              name: template.name,
+              usedBy: template.usedBy,
+            }}
+          />
+        }
       />
       <TemplateEditor
         mode="edit"

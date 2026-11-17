@@ -70,7 +70,10 @@ const updatedAt = () =>
 // A *person* is anyone the app knows about (officers, approvers, PMO). A *user* is a person who
 // can sign in. Officers can be put in groups and given worksheets before they have an account.
 
-/** The app's own people directory, seeded and updated from group uploads. A person is identified by their email. */
+/**
+ * The app's own people directory, filled from group members (2.3) and new accounts (7.2). A
+ * person is identified by their email.
+ */
 export const people = pgTable(
   "people",
   {
@@ -185,7 +188,8 @@ export const setupTokens = pgTable(
 /**
  * Sliding-window sign-in throttle per IP address (key `ip:<addr>`): sign-in counts the failures
  * for a key in the last few minutes and refuses when there are too many. One row per attempt;
- * old rows are pruned at startup (`src/lib/bootstrap.ts`). Per-account lockout lives on `users`.
+ * rows older than a day are pruned by the scheduled jobs (`runScheduledJobs` in
+ * `src/lib/jobs/scheduled.ts`). Per-account lockout lives on `users`.
  */
 export const loginAttempts = pgTable(
   "login_attempts",
@@ -203,8 +207,8 @@ export const loginAttempts = pgTable(
 //
 //   groups ──1:n── group_members ──n:1── people
 //
-// A group is a reusable list of officers. A request is sent to one group, and every member gets
-// a worksheet.
+// A group is a reusable list of officers. A request is sent to one group, and every member the
+// PMO leaves ticked gets a worksheet; more members can be added until the deadline (2.1).
 
 export const groups = pgTable(
   "groups",
@@ -359,18 +363,23 @@ export const submissions = pgTable(
       .notNull()
       .references(() => people.id, { onDelete: "restrict" }),
     project: text("project"),
+    /** The officer's department, copied from their person record when the worksheet is created. */
     department: text("department"),
     /** The Approving Officer the officer chose; null until chosen. */
     approverPersonId: uuid("approver_person_id").references(() => people.id, {
       onDelete: "restrict",
     }),
     status: submissionStatus("status").notNull().default("draft"),
-    /** The worksheet's single set of values, keyed by template field id (2.1). */
+    /** The worksheet's single set of values, keyed by template field id (3.2). */
     values: jsonb("values")
       .$type<WorksheetValues>()
       .notNull()
       .default(sql`'{}'::jsonb`),
-    /** Bumped on every autosave — guards against stale overwrites from another tab. */
+    /**
+     * Bumped on every change (autosave, submit, AO decision, deadline sweep). A save or submit
+     * names the revision it started from and is refused if it changed since, so a stale tab
+     * can't overwrite newer work.
+     */
     revision: integer("revision").notNull().default(0),
     /**
      * When `status` last changed. Remarks written after this belong to the current round of

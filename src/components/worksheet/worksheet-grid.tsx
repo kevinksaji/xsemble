@@ -17,7 +17,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { FIELD_TYPE_LABELS, type TemplateField } from "@/lib/domain/fields";
+import {
+  FIELD_TYPE_LABELS,
+  isNumericType,
+  type TemplateField,
+} from "@/lib/domain/fields";
 import { PMC_HEADER } from "@/lib/domain/officer";
 import {
   type CellValue,
@@ -70,7 +74,7 @@ function ReadOnlyCell({
       tabIndex={-1}
       className={cn(
         "flex h-9 min-w-36 items-center px-2 text-sm",
-        field.type === "number" && "justify-end tabular-nums",
+        isNumericType(field.type) && "justify-end tabular-nums",
         isBlank(value) && "text-muted-foreground",
       )}
     >

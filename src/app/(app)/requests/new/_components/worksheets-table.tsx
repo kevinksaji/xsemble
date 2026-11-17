@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/card";
 import { FieldValue } from "@/components/worksheet/field-value";
 import type { GroupMember } from "@/data/groups";
-import type { TemplateField } from "@/lib/domain/fields";
+import { isNumericType, type TemplateField } from "@/lib/domain/fields";
 import { PMC_HEADER } from "@/lib/domain/officer";
 import { isBlank } from "@/lib/domain/worksheet";
 import {
@@ -30,6 +30,7 @@ const STATUS: Record<WorksheetRowStatus, { label: string; tone: Tone }> = {
   prefilled: { label: "Pre-filled", tone: "success" },
   no_recipient: { label: "Not ticked", tone: "warning" },
   not_in_source: { label: "Not in pre-fill", tone: "warning" },
+  source: { label: "From pre-fill", tone: "neutral" },
 };
 
 /**
@@ -75,7 +76,7 @@ export function WorksheetsTable({
           );
         },
         meta: {
-          numeric: field.type === "number",
+          numeric: isNumericType(field.type),
           className: "min-w-36 whitespace-nowrap",
         },
       })),
@@ -86,11 +87,12 @@ export function WorksheetsTable({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Worksheets</CardTitle>
+        <CardTitle>Dataset preview</CardTitle>
         <CardDescription>
           {rows.length} row{rows.length === 1 ? "" : "s"}. Each row is one
           officer&apos;s worksheet and starts with the values shown. Officers
-          can still edit everything before submitting.
+          can still edit everything before submitting. Choose the recipients
+          below; each one gets a worksheet.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
@@ -105,7 +107,7 @@ export function WorksheetsTable({
           getRowId={(r) => `${r.status}:${r.officer}`}
           search={search}
           noun="worksheets"
-          emptyMessage="Choose a group and its recipients to see their worksheets."
+          emptyMessage="Choose a pre-fill source above or the recipients below to see their worksheets."
         />
       </CardContent>
     </Card>

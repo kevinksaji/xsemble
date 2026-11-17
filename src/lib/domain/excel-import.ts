@@ -7,7 +7,7 @@ import {
   type TemplateField,
 } from "./fields";
 import { PMC_COLUMN } from "./officer";
-import { normalizeDateText } from "./worksheet";
+import { hasCurrencySymbol, normalizeDateText, parseAmount } from "./worksheet";
 
 /** A normalised spreadsheet cell, independent of the reader (exceljs / csv-parse). */
 /**
@@ -32,7 +32,19 @@ export function spreadsheetFileProblem(file: {
 
 export type RawCell = string | number | boolean | Date | null;
 
-export type SheetData = { headers: RawCell[]; rows: RawCell[][] };
+/**
+ * 2.6 — what an .xlsx says about a column beyond its values: whether its cells are formatted as
+ * Currency or Accounting, and the choices of an Excel dropdown (a data validation list) on it.
+ * A CSV has none.
+ */
+export type ColumnHint = { currency?: boolean; options?: string[] };
+
+export type SheetData = {
+  headers: RawCell[];
+  rows: RawCell[][];
+  /** By column index, like `headers`; absent for a CSV. */
+  hints?: ColumnHint[];
+};
 
 export type HeaderIssue = "blank" | "duplicate" | "unsupported";
 
@@ -41,10 +53,41 @@ export type DetectedColumn = {
   header: string;
   suggestedType: FieldType;
   suggestedOptions: string[];
+  /** The column's distinct values: the options when the PMO switches it to Dropdown by hand. */
+  valueOptions: string[];
   issues: HeaderIssue[];
 };
 
 const DROPDOWN_MAX_OPTIONS = 12;
+/** The most options a Dropdown field holds, and the longest one (the template field schema's limits). */
+export const MAX_DROPDOWN_OPTIONS = 200;
+export const MAX_OPTION_LENGTH = 200;
+
+/**
+ * Distinct, non-blank values in first-seen order, ignoring case, as Dropdown options: within the
+ * template schema's limits.
+ */
+export function distinctOptions(values: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of values) {
+    const value = raw.trim();
+    const key = value.toLowerCase();
+    if (!value || value.length > MAX_OPTION_LENGTH || seen.has(key)) continue;
+    seen.add(key);
+    out.push(value);
+    if (out.length === MAX_DROPDOWN_OPTIONS) break;
+  }
+  return out;
+}
+
+/**
+ * Whether an Excel number format shows money: Currency and Accounting formats carry a currency
+ * symbol (`"$"#,##0.00`, `_("$"* #,##0.00_)…`, `[$S$-4809] #,##0.00`).
+ */
+export function isCurrencyFormat(numFmt: string | undefined): boolean {
+  return !!numFmt && /[$€£¥]/.test(numFmt);
+}
 
 export function rawToText(cell: RawCell): string {
   if (cell === null) return "";
@@ -68,17 +111,37 @@ function isDateLike(cell: RawCell): boolean {
   );
 }
 
+/** "$1,200" or "(S$5)": text written as money. Plain numbers count as amounts too. */
+function isAmount(cell: RawCell): boolean {
+  if (typeof cell === "number") return Number.isFinite(cell);
+  return typeof cell === "string" && parseAmount(cell) !== null;
+}
+
 /**
- * 2.6 — suggest a field type from the imported values: all numbers → Number, all dates → Date,
- * a small repeated set of values → Dropdown, otherwise Text.
+ * 2.6 — suggest a field type for a column. An Excel dropdown on it → Dropdown with its choices;
+ * cells formatted as Currency or Accounting, or values written as money ("$1,200") → Currency;
+ * all numbers → Number; all dates → Date; a small repeated set of values → Dropdown; otherwise
+ * Text. The hint decides even when the column has no values yet (a file of headers only).
  */
-export function suggestFieldType(values: RawCell[]): {
+export function suggestFieldType(
+  values: RawCell[],
+  hint: ColumnHint = {},
+): {
   type: FieldType;
   options: string[];
 } {
+  if (hint.options && hint.options.length > 0)
+    return { type: "dropdown", options: hint.options };
   const filled = values.filter((v) => v !== null && rawToText(v) !== "");
-  if (filled.length === 0) return { type: "text", options: [] };
-  if (filled.every(isNumeric)) return { type: "number", options: [] };
+  if (filled.length === 0)
+    return { type: hint.currency ? "currency" : "text", options: [] };
+  if (filled.every(isNumeric))
+    return { type: hint.currency ? "currency" : "number", options: [] };
+  if (
+    filled.every(isAmount) &&
+    filled.some((v) => typeof v === "string" && hasCurrencySymbol(v))
+  )
+    return { type: "currency", options: [] };
   if (filled.every(isDateLike)) return { type: "date", options: [] };
   const distinct = [...new Set(filled.map(rawToText))];
   if (
@@ -125,12 +188,16 @@ export function detectColumns(sheet: SheetData): DetectedColumn[] {
     else if ((counts.get(header.toLowerCase()) ?? 0) > 1)
       issues.push("duplicate");
     if (header && isUnsupportedHeader(raw, header)) issues.push("unsupported");
-    const { type, options } = suggestFieldType(values);
+    const hint = sheet.hints?.[index];
+    const { type, options } = suggestFieldType(values, hint);
     return {
       index,
       header,
       suggestedType: type,
       suggestedOptions: options,
+      valueOptions: hint?.options?.length
+        ? hint.options
+        : distinctOptions(values.map(rawToText)),
       issues,
     };
   });

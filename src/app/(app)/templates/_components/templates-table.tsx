@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRightIcon, CopyIcon, PencilIcon } from "lucide-react";
+import { ArrowRightIcon, CopyIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -11,6 +11,8 @@ import {
 } from "@/components/common/data-table";
 import { RowActionsMenu } from "@/components/common/row-actions-menu";
 import type { TemplateField } from "@/lib/domain/fields";
+
+import { DeleteTemplateDialog } from "./delete-template";
 
 export type TemplateRow = {
   id: string;
@@ -46,7 +48,15 @@ const columns: DataTableColumn<TemplateRow>[] = [
   {
     id: "action",
     meta: { className: "w-10 text-right" },
-    cell: ({ row: { original: t } }) => (
+    cell: ({ row: { original: t } }) => <TemplateActions template={t} />,
+  },
+];
+
+/** A template's "⋯" menu: launch, duplicate, edit, or delete after a confirmation (1.7). */
+function TemplateActions({ template: t }: { template: TemplateRow }) {
+  const [deleting, setDeleting] = useState(false);
+  return (
+    <>
       <RowActionsMenu
         label={`Actions for ${t.name}`}
         actions={[
@@ -61,13 +71,25 @@ const columns: DataTableColumn<TemplateRow>[] = [
             href: `/templates/new?from=${t.id}`,
           },
           { label: "Edit", icon: <PencilIcon />, href: `/templates/${t.id}` },
+          {
+            label: "Delete",
+            icon: <Trash2Icon />,
+            destructive: true,
+            separated: true,
+            onClick: () => setDeleting(true),
+          },
         ]}
       />
-    ),
-  },
-];
+      <DeleteTemplateDialog
+        template={t}
+        open={deleting}
+        onOpenChange={setDeleting}
+      />
+    </>
+  );
+}
 
-/** 1.3 / 1.4 / 1.6 — search or browse the library; launch, duplicate or edit. */
+/** 1.3 / 1.4 / 1.6 / 1.7 — search or browse the library; launch, duplicate, edit or delete. */
 export function TemplatesTable({ templates }: { templates: TemplateRow[] }) {
   const [search, setSearch] = useState("");
   return (

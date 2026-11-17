@@ -10,6 +10,7 @@ import { saveTemplateSchema } from "@/lib/schemas/templates";
 import { readSheetUpload } from "@/lib/spreadsheet";
 import {
   createTemplate,
+  deleteTemplate,
   templateNameTaken,
   updateTemplate,
 } from "@/repositories/templates";
@@ -37,6 +38,17 @@ export const saveTemplateAction = defineAction(
     const created = await createTemplate(actorOf(user), { name, fields });
     revalidatePath("/templates");
     return ok({ ...created, version: 1 });
+  },
+);
+
+/** 1.7 — delete a template, after a confirmation in the UI. Launched requests are unchanged. */
+export const deleteTemplateAction = defineAction(
+  { name: "templates.delete", auth: requirePmo, input: z.uuid() },
+  async (id, { user }) => {
+    const deleted = await deleteTemplate(actorOf(user), id);
+    if (!deleted.ok) return deleted;
+    revalidatePath("/templates");
+    return ok();
   },
 );
 
