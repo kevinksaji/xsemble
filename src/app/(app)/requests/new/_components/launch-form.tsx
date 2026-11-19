@@ -14,6 +14,8 @@ import { ActionBar } from "@/components/layout/action-bar";
 import { PageHeader } from "@/components/layout/page-header";
 import {
   TemplateBuilder,
+  TemplateImportButton,
+  TemplateNameField,
   useTemplateForm,
 } from "@/components/templates/template-builder";
 import { Button } from "@/components/ui/button";
@@ -37,7 +39,11 @@ import { templateFormSchema } from "@/lib/schemas/templates";
 import { ConfirmLaunchDialog } from "./confirm-launch-dialog";
 import { PrefillSourceCard } from "./prefill-source-card";
 import { RequestDetailsCard } from "./request-details-card";
-import { type TemplateOption, TemplateStep } from "./template-step";
+import {
+  type TemplateOption,
+  TemplatePicker,
+  TemplatePreviewCard,
+} from "./template-step";
 import { useLaunchPrefill } from "./use-launch-prefill";
 import { WorksheetsTable } from "./worksheets-table";
 
@@ -57,8 +63,8 @@ export type TemplateDraft = {
 };
 
 /**
- * 2.1 / 2.2 / 2.3 / 2.7 / 2.10 — launching a request on one page, in this order: the template
- * and the request's details, the pre-fill with a preview of the worksheets it creates, then the
+ * 2.1 / 2.2 / 2.3 / 2.7 / 2.10 — launching a request on one page, in this order: the request's
+ * details (starting with its template), the template's columns and preview, the pre-fill with a preview of the worksheets it creates, then the
  * recipients. A new template is saved only when the request launches. A request goes to one group
  * (2.1), whose recipients the PMO ticks. Pre-fill never changes them: pre-filling from either
  * source needs the ticked recipients to be exactly the source's officers (its PMC column).
@@ -324,27 +330,54 @@ export function LaunchForm({
         focusKey={summaryFocus}
       />
 
-      {/* 1 — the template, and the request's details. */}
+      {/* 1 — the request's details, starting with its template. */}
+      <RequestDetailsCard
+        form={form}
+        template={
+          start === "existing" ? (
+            <TemplatePicker
+              mode="existing"
+              templates={templates}
+              template={template}
+              error={tries > 0 && !template ? CHOOSE_TEMPLATE : undefined}
+            />
+          ) : (
+            <TemplateNameField
+              form={templateForm}
+              description="Saved to the Templates page when the request launches."
+            />
+          )
+        }
+        description={
+          start === "blank"
+            ? "To start from a spreadsheet, use Import columns from Excel: its headers become the template's columns and its rows pre-fill this request."
+            : undefined
+        }
+        action={
+          start === "blank" && (
+            <TemplateImportButton
+              form={templateForm}
+              withRows
+              // 2.7 — the imported rows become the pre-fill, shown in the pre-fill card.
+              onImported={(r) => {
+                if (r.rows.length > 0)
+                  prefill.setExcel({
+                    fileName: r.fileName,
+                    rows: r.rows,
+                    importedWithColumns: true,
+                  });
+              }}
+            />
+          )
+        }
+      />
+
+      {/* The template's columns, and the worksheet officers will see. */}
       {start === "existing" ? (
-        <TemplateStep
-          mode="existing"
-          templates={templates}
-          template={template}
-          error={tries > 0 && !template ? CHOOSE_TEMPLATE : undefined}
-        />
+        template && <TemplatePreviewCard fields={template.fields} />
       ) : (
-        <TemplateBuilder
-          form={templateForm}
-          excelImport={start === "blank" ? "columns-and-rows" : null}
-          // 2.7 — a new template's imported rows become its pre-fill, shown in the pre-fill card.
-          onImported={(r) => {
-            if (r.rows.length > 0)
-              prefill.setExcel({ fileName: r.fileName, rows: r.rows });
-          }}
-          summary={false}
-        />
+        <TemplateBuilder form={templateForm} nameCard={false} summary={false} />
       )}
-      <RequestDetailsCard form={form} />
 
       {/* 2 — what the worksheets start with, and a preview of them. */}
       <PrefillSourceCard

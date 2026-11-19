@@ -54,10 +54,7 @@ export function TemplateEditor({
 
   return (
     <div className="flex flex-col gap-4">
-      <TemplateBuilder
-        form={form}
-        excelImport={mode === "create" ? "columns" : null}
-      />
+      <TemplateBuilder form={form} excelImport={mode === "create"} />
 
       <p className="text-xs text-muted-foreground">
         Columns and settings are saved when you click{" "}

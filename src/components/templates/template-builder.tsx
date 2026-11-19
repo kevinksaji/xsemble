@@ -18,7 +18,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { WorksheetGrid } from "@/components/worksheet/worksheet-grid";
 import { isTemplateNameTaken, type TemplateField } from "@/lib/domain/fields";
@@ -77,25 +82,92 @@ function displayFields(fields: TemplateField[]): TemplateField[] {
   }));
 }
 
+/** What "Import columns from Excel" brings in, applied to a template form. */
+export function TemplateImportButton({
+  form,
+  withRows,
+  onImported,
+}: {
+  form: TemplateForm;
+  /** Bring the file's data rows too, as pre-fill for a request (2.7). */
+  withRows: boolean;
+  onImported?: (result: ImportResult) => void;
+}) {
+  return (
+    <ImportExcelButton
+      withRows={withRows}
+      onImported={(result) => {
+        form.setValue("fields", result.fields, {
+          shouldDirty: true,
+          shouldValidate: form.formState.isSubmitted,
+        });
+        if (!form.getValues("name").trim())
+          form.setValue("name", result.fileName.replace(/\.(xlsx|csv)$/i, ""));
+        onImported?.(result);
+      }}
+    />
+  );
+}
+
+/** The template's name box, with its error. `labelHidden` when a card title already names it. */
+export function TemplateNameField({
+  form,
+  labelHidden = false,
+  description,
+}: {
+  form: TemplateForm;
+  labelHidden?: boolean;
+  description?: string;
+}) {
+  return (
+    <Controller
+      name="name"
+      control={form.control}
+      render={({ field, fieldState }) => (
+        <Field className="max-w-md" data-invalid={fieldState.invalid}>
+          <FieldLabel
+            htmlFor="template-name"
+            className={labelHidden ? "sr-only" : undefined}
+          >
+            Template name
+          </FieldLabel>
+          <Input
+            {...field}
+            id="template-name"
+            placeholder="e.g. Q4 RF Projects"
+            aria-invalid={fieldState.invalid}
+            aria-describedby={
+              fieldState.invalid ? "template-name-error" : undefined
+            }
+          />
+          {description && <FieldDescription>{description}</FieldDescription>}
+          <FieldError id="template-name-error" errors={[fieldState.error]} />
+        </Field>
+      )}
+    />
+  );
+}
+
 /**
- * 1.2 / 1.3 / 2.2 / 2.6 — designing a template: its name, its columns (typed in or imported from an
- * Excel file's headers) and, always in view beneath them, a live preview of the worksheet. `onImported` hears about the whole import,
- * including the file's rows when they were asked for (pre-fill for a request).
+ * 1.2 / 1.3 / 2.2 / 2.6 — designing a template: its name, its columns (typed in or imported from
+ * an Excel file's headers) and, always in view beneath them, a live preview of the worksheet. On
+ * the launch page the name sits in the request's details instead (`nameCard={false}`).
  */
 export function TemplateBuilder({
   form,
-  excelImport,
-  onImported,
+  excelImport = false,
   problemsTitle = "Fix these before saving",
   summary = true,
+  nameCard = true,
 }: {
   form: TemplateForm;
-  /** Whether the name row offers "Import Excel": for its headers only, or for its data rows too. */
-  excelImport: "columns" | "columns-and-rows" | null;
-  onImported?: (result: ImportResult) => void;
+  /** Whether the name card offers "Import columns from Excel" (headers only). */
+  excelImport?: boolean;
   problemsTitle?: string;
   /** False when the page lists every problem in its own summary (one summary per page). */
   summary?: boolean;
+  /** False when the page shows the name (and the import) in a card of its own. */
+  nameCard?: boolean;
 }) {
   const fields = useWatch({ control: form.control, name: "fields" });
   const [previewValues, setPreviewValues] = useState<WorksheetValues>({});
@@ -109,63 +181,26 @@ export function TemplateBuilder({
         />
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Template name</CardTitle>
-          <CardDescription>
-            {excelImport === "columns-and-rows"
-              ? "To start from a spreadsheet, use Import Excel: its headers become the columns and its rows pre-fill this request."
-              : excelImport === "columns"
-                ? "To start from a spreadsheet, use Import Excel: its headers become the columns."
+      {nameCard && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Template name</CardTitle>
+            <CardDescription>
+              {excelImport
+                ? "To start from a spreadsheet, use Import columns from Excel: its headers become the columns."
                 : "The name the template is listed under on the Templates page."}
-          </CardDescription>
-          {excelImport && (
-            <CardAction>
-              <ImportExcelButton
-                withRows={excelImport === "columns-and-rows"}
-                onImported={(result) => {
-                  form.setValue("fields", result.fields, {
-                    shouldDirty: true,
-                    shouldValidate: form.formState.isSubmitted,
-                  });
-                  if (!form.getValues("name").trim())
-                    form.setValue(
-                      "name",
-                      result.fileName.replace(/\.(xlsx|csv)$/i, ""),
-                    );
-                  onImported?.(result);
-                }}
-              />
-            </CardAction>
-          )}
-        </CardHeader>
-        <CardContent>
-          <Controller
-            name="name"
-            control={form.control}
-            render={({ field, fieldState }) => (
-              <Field className="max-w-md" data-invalid={fieldState.invalid}>
-                <FieldLabel htmlFor="template-name" className="sr-only">
-                  Template name
-                </FieldLabel>
-                <Input
-                  {...field}
-                  id="template-name"
-                  placeholder="e.g. Q4 RF Projects"
-                  aria-invalid={fieldState.invalid}
-                  aria-describedby={
-                    fieldState.invalid ? "template-name-error" : undefined
-                  }
-                />
-                <FieldError
-                  id="template-name-error"
-                  errors={[fieldState.error]}
-                />
-              </Field>
+            </CardDescription>
+            {excelImport && (
+              <CardAction>
+                <TemplateImportButton form={form} withRows={false} />
+              </CardAction>
             )}
-          />
-        </CardContent>
-      </Card>
+          </CardHeader>
+          <CardContent>
+            <TemplateNameField form={form} labelHidden />
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

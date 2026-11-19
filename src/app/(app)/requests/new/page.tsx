@@ -78,7 +78,7 @@ export default async function LaunchPage({
           title={STARTS.copy.title}
           description={STARTS.copy.description}
         />
-        <TemplateStep mode="copy" templates={options} template={null} />
+        <TemplateStep templates={options} />
       </>
     );
   return (

@@ -1,0 +1,6 @@
+PMC,Budget,Spend to date,Savings,Headcount,Status,Region,Priority,Notes
+Sarah Tan,"S$5,000,000",$1234.5,10,12,On track,Central,High,Typed as S$ with commas
+Aisha Rahman,SGD 6200000,"(2,500.00)",$0.004,9,Delayed,North,Medium,Accounting negative
+Rahim Osman,13000000,-$35000,$-5,22,At risk,East,High,Plain number and two negatives
+Bryan Koh,$28400000.999,9800000,S$ 75,34,at risk,west,low,Lower-case dropdown values
+Nicole Chua,"$9,100,000.00",$ -,(1),15,On track,South,Medium,Accounting zero

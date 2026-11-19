@@ -28,7 +28,7 @@ http://localhost:3000. Every seeded account signs in with its email and the `SEE
 2. **Copy existing template** — pick _Metrics_ and name the copy "Metrics + Risk". Add one field
    ("Risk level", Dropdown: Low, Medium, High), Next, _Project Reporting_ with all five, no pre-fill
    (the new column is blank anyway). Launch. The original _Metrics_ is untouched (Templates page).
-3. **Start from blank** — _Import Excel_ with `docs/sample-data/template-import.csv`. Its first column is
+3. **Start from blank** — _Import columns from Excel_ (in Request details) with `docs/sample-data/template-import.csv`. Its first column is
    the PMC; the other headers become fields (Budget → Number, Status → Dropdown, Go-live date → Date) and
    the rows become pre-fill. Name it "Project Health Check", Next, _Project Reporting_: the file's five
    officers are ticked for you, so Launch is enabled. Launch.

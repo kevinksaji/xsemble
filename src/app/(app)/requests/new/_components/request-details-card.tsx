@@ -1,8 +1,16 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Controller, type UseFormReturn } from "react-hook-form";
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import {
   Field,
   FieldDescription,
@@ -19,19 +27,34 @@ import type {
 
 import { DeadlineField } from "./deadline-field";
 
-/** 2.1 — the exercise's name, description and deadline, each with its error once the page is submitted. */
+/**
+ * 2.1 — the request's details, the first card of the launch page: its template (chosen, or named
+ * when it is new), then the exercise's name, description and deadline. Each field shows its
+ * error once the page is submitted.
+ */
 export function RequestDetailsCard({
   form,
+  template,
+  description,
+  action,
 }: {
   form: UseFormReturn<LaunchFormValues, unknown, LaunchFormOutput>;
+  /** The template field: the saved template's picker, or a new template's name. */
+  template: ReactNode;
+  description?: ReactNode;
+  /** In the card's header, beside the title (Import columns from Excel). */
+  action?: ReactNode;
 }) {
   return (
     <Card>
       <CardHeader>
         <CardTitle>Request details</CardTitle>
+        {description && <CardDescription>{description}</CardDescription>}
+        {action && <CardAction>{action}</CardAction>}
       </CardHeader>
       <CardContent>
         <FieldGroup>
+          {template}
           <Controller
             name="name"
             control={form.control}

@@ -13,7 +13,12 @@ import { checkPrefillRows, type PrefillRow } from "@/lib/domain/prefill-rows";
 import { isRequestRef, type PrefillChoice } from "./prefill-source-card";
 
 /** 2.7 — Excel rows read in the browser: nothing is stored until the request launches. */
-export type ExcelPrefill = { fileName: string; rows: PrefillRow[] };
+export type ExcelPrefill = {
+  fileName: string;
+  rows: PrefillRow[];
+  /** Read by "Import columns from Excel" together with a new template's columns. */
+  importedWithColumns?: boolean;
+};
 
 /**
  * 2.7 / 2.10 — the launch page's pre-fill: what the new worksheets start with (blank, an Excel
@@ -111,7 +116,7 @@ export function useLaunchPrefill({
     problems,
     /** What the launch sends: the Excel rows or the earlier request, never both. */
     prefill: file
-      ? ({ kind: "excel", ...file } as const)
+      ? ({ kind: "excel", fileName: file.fileName, rows: file.rows } as const)
       : copySource
         ? ({ kind: "request", requestId: copySource.id } as const)
         : null,

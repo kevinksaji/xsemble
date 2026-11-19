@@ -161,7 +161,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 - [x] Launch a request from the selected template's action menu, or from **New Request**.
 - [x] Launch with a saved template as it is, an edited copy of one, or a new template, all on the launch page.
-- [x] Do it on one page, in this order: the template and the request details, then the pre-fill with a preview of the worksheets, then the recipients.
+- [x] Do it on one page, in this order: **Request details** (the template, chosen or named, then the exercise name, description and deadline), the template's columns and preview, then the pre-fill with a preview of the worksheets, then the recipients.
 - [x] Save a new or copied template together with the request in one step. If the launch is refused, no template is saved.
 - [x] Check the page when the PMO clicks **Launch request**, and show its problems in a summary at the top and a message at each field. A new or copied template's name already used by another template (ignoring case) is one of them. The launch checks again, and a refusal about a field goes back to that field.
 - [x] Preselect the chosen template for the request.
@@ -180,7 +180,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 **Acceptance criteria**
 
-- [x] Preview the worksheet from the Officer's perspective, always in view beneath the template's columns and above the request name, description and submission deadline. A saved template's preview is read-only; a template being designed can be tried out in its preview, but nothing typed there is saved and nothing can be submitted.
+- [x] Preview the worksheet from the Officer's perspective, always in view beneath the request details and the template's columns. A saved template's preview is read-only; a template being designed can be tried out in its preview, but nothing typed there is saved and nothing can be submitted.
 - [x] See which fields are required or optional and any configured dropdown values.
 - [x] Below the pre-fill, see every worksheet the launch would create as one row each (**Dataset preview**): its PMC (the Officer), pre-fill status and starting values, one column per field. Before any recipients are chosen it shows the pre-fill's own rows. The table is paged and searchable.
 - [x] With no pre-fill, show each recipient's blank worksheet. With a pre-fill source, show its values and flag a source row for someone who isn't a recipient, or a recipient the source lacks.
@@ -232,7 +232,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 **Acceptance criteria**
 
-- [x] Select **Import Excel** when creating a template, or when launching a request from blank.
+- [x] Select **Import columns from Excel** when creating a template, or when launching a request from blank (in **Request details**).
 - [x] Upload a supported Excel file.
 - [x] Treat the first column as the PMC (each Officer's name). It is never a field.
 - [x] Read the other Excel column headers and automatically create a corresponding field for each header.

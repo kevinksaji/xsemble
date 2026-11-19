@@ -90,10 +90,12 @@ export function FileUploadButton<T>({
 export function SpreadsheetUploadButton({
   parse,
   onParsed,
+  label = "Import Excel",
   ...buttonProps
 }: {
   parse: (formData: FormData) => Promise<ActionResult<UploadedSheet>>;
   onParsed: (sheet: UploadedSheet) => void;
+  label?: string;
 } & Omit<ComponentProps<typeof Button>, "onClick" | "disabled" | "children">) {
   return (
     <FileUploadButton
@@ -103,7 +105,7 @@ export function SpreadsheetUploadButton({
       accept={SPREADSHEET_ACCEPT}
       icon={<FileSpreadsheetIcon />}
     >
-      Import Excel
+      {label}
     </FileUploadButton>
   );
 }

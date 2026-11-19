@@ -9,7 +9,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -43,11 +48,10 @@ const COPY = {
 };
 
 /**
- * 2.1 — choose the saved template to use as it is, or to copy; for one used as it is, also show
- * the worksheet officers will see. The choice lives in the URL, because the server prepares the
- * earlier requests that can pre-fill it.
+ * 2.1 — choose the saved template to use as it is, or to copy. The choice lives in the URL,
+ * because the server prepares the earlier requests that can pre-fill it.
  */
-export function TemplateStep({
+export function TemplatePicker({
   mode,
   templates,
   template,
@@ -62,61 +66,69 @@ export function TemplateStep({
   const router = useRouter();
   const text = COPY[mode];
   return (
-    <>
-      <Card>
-        <CardHeader>
-          <CardTitle>{text.title}</CardTitle>
-          <CardDescription>{text.description}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Field data-invalid={Boolean(error)}>
-            <FieldLabel htmlFor="template-select">{text.label}</FieldLabel>
-            <Select
-              value={template?.id ?? null}
-              onValueChange={(id) =>
-                id &&
-                router.replace(`/requests/new?start=${mode}&template=${id}`)
-              }
-              items={templates.map((t) => ({ value: t.id, label: t.name }))}
-            >
-              <SelectTrigger
-                id="template-select"
-                className="w-full max-w-md"
-                aria-invalid={Boolean(error)}
-                aria-describedby={error ? "template-select-error" : undefined}
-              >
-                <SelectValue placeholder="Choose a template…" />
-              </SelectTrigger>
-              <SelectContent alignItemWithTrigger={false}>
-                {templates.map((t) => (
-                  <SelectItem key={t.id} value={t.id}>
-                    {t.name} · {t.fields.length} fields
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <FieldError id="template-select-error">{error}</FieldError>
-          </Field>
-        </CardContent>
-      </Card>
+    <Field data-invalid={Boolean(error)}>
+      <FieldLabel htmlFor="template-select">{text.label}</FieldLabel>
+      <Select
+        value={template?.id ?? null}
+        onValueChange={(id) =>
+          id && router.replace(`/requests/new?start=${mode}&template=${id}`)
+        }
+        items={templates.map((t) => ({ value: t.id, label: t.name }))}
+      >
+        <SelectTrigger
+          id="template-select"
+          className="w-full max-w-md"
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? "template-select-error" : undefined}
+        >
+          <SelectValue placeholder="Choose a template…" />
+        </SelectTrigger>
+        <SelectContent alignItemWithTrigger={false}>
+          {templates.map((t) => (
+            <SelectItem key={t.id} value={t.id}>
+              {t.name} · {t.fields.length} fields
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <FieldDescription>{text.description}</FieldDescription>
+      <FieldError id="template-select-error">{error}</FieldError>
+    </Field>
+  );
+}
 
-      {mode === "existing" && template && (
-        <Card>
-          <CardHeader>
-            <CardTitle>What officers will see</CardTitle>
-            <CardDescription>
-              Read-only preview — no data can be entered or submitted.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <WorksheetGrid
-              fields={template.fields}
-              values={{}}
-              officer={{ placeholder: "Officer's name" }}
-            />
-          </CardContent>
-        </Card>
-      )}
-    </>
+/** 2.1 — the copy flow's first page: choose the template to copy, then the launch page opens. */
+export function TemplateStep({ templates }: { templates: TemplateOption[] }) {
+  const text = COPY.copy;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{text.title}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <TemplatePicker mode="copy" templates={templates} template={null} />
+      </CardContent>
+    </Card>
+  );
+}
+
+/** 2.2 — a saved template's worksheet as officers will see it, read-only. */
+export function TemplatePreviewCard({ fields }: { fields: TemplateField[] }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>What officers will see</CardTitle>
+        <CardDescription>
+          Read-only preview — no data can be entered or submitted.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <WorksheetGrid
+          fields={fields}
+          values={{}}
+          officer={{ placeholder: "Officer's name" }}
+        />
+      </CardContent>
+    </Card>
   );
 }

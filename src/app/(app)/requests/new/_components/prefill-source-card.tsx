@@ -120,10 +120,16 @@ export function PrefillSourceCard({
         {choice === "excel" && (
           <Field>
             <FieldLabel>Excel file</FieldLabel>
+            {excel && (
+              <p className="text-sm">
+                <span className="font-medium">{excel.fileName}</span>:{" "}
+                {excel.rows.length} row{excel.rows.length === 1 ? "" : "s"}
+                {excel.importedWithColumns && ", imported with the columns"}
+              </p>
+            )}
             <FieldDescription>
               The first column is the PMC (each officer&apos;s name) and the
               other headers match this template&apos;s columns.
-              {excel && ` Using ${excel.fileName}.`}
             </FieldDescription>
             <PrefillUpload
               fields={fields}

@@ -61,7 +61,7 @@ export type ImportResult = {
 };
 
 /**
- * 2.6 / 2.7 — "Import Excel": the headers after the first column become fields. With `withRows`
+ * 2.6 / 2.7 — "Import columns from Excel": the headers after the first column become fields. With `withRows`
  * the data rows come too, as pre-fill for a request (a template on its own is columns only).
  */
 export function ImportExcelButton({
@@ -78,6 +78,7 @@ export function ImportExcelButton({
       <SpreadsheetUploadButton
         parse={parseSpreadsheetAction}
         onParsed={setSheet}
+        label="Import columns from Excel"
       />
       {sheet && (
         <ImportDialog
