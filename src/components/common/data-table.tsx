@@ -19,7 +19,7 @@ import {
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { PaginationBar } from "@/components/common/pagination-bar";
 import { SearchInput } from "@/components/common/search-input";
@@ -116,6 +116,9 @@ export function DataTableToolbar({
 /**
  * shadcn "Data Table" recipe: shadcn Table + TanStack Table. Column definitions describe
  * headers, cells, filtering and sorting; the caller owns search / filter / sort state.
+ *
+ * With `groupBy`, a full-width header row (the group's name and how many rows it has) starts
+ * each group. Sort by the grouping column first so a group's rows sit together.
  */
 export function DataTable<TData extends RowData>({
   columns,
@@ -130,6 +133,7 @@ export function DataTable<TData extends RowData>({
   emptyMessage = "No results.",
   noun = "rows",
   paginated = true,
+  groupBy,
   className,
 }: {
   columns: DataTableColumn<TData>[];
@@ -148,6 +152,8 @@ export function DataTable<TData extends RowData>({
   noun?: string;
   /** False when the server pages the data (audit); then no footer is rendered. */
   paginated?: boolean;
+  /** The group a row belongs to, shown as a header row above the group. */
+  groupBy?: (row: TData) => string;
   className?: string;
 }) {
   const table = useTable({
@@ -170,7 +176,15 @@ export function DataTable<TData extends RowData>({
   });
   const rows = table.getRowModel().rows;
   const { pageIndex, pageSize } = table.state.pagination;
-  const filteredTotal = table.getPrePaginatedRowModel().rows.length;
+  const filteredRows = table.getPrePaginatedRowModel().rows;
+  const filteredTotal = filteredRows.length;
+  const groupSizes = new Map<string, number>();
+  if (groupBy)
+    for (const row of filteredRows) {
+      const group = groupBy(row.original);
+      groupSizes.set(group, (groupSizes.get(group) ?? 0) + 1);
+    }
+  const columnCount = table.getVisibleLeafColumns().length;
 
   return (
     <div className="flex flex-col gap-2">
@@ -198,7 +212,7 @@ export function DataTable<TData extends RowData>({
             {rows.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={table.getVisibleLeafColumns().length}
+                  colSpan={columnCount}
                   className="p-0 whitespace-normal"
                 >
                   <Empty className="h-24 p-6 md:p-6">
@@ -209,27 +223,48 @@ export function DataTable<TData extends RowData>({
                 </TableCell>
               </TableRow>
             ) : (
-              rows.map((row) => (
-                <TableRow
-                  key={row.id}
-                  className={cn(
-                    onRowClick && "cursor-pointer",
-                    rowClassName?.(row.original),
-                  )}
-                  onClick={
-                    onRowClick ? () => onRowClick(row.original) : undefined
-                  }
-                >
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell
-                      key={cell.id}
-                      className={columnClass(cell.column.columnDef.meta)}
+              rows.map((row, index) => {
+                const group = groupBy?.(row.original);
+                const startsGroup =
+                  group !== undefined &&
+                  (index === 0 ||
+                    groupBy?.(rows[index - 1].original) !== group);
+                return (
+                  <Fragment key={row.id}>
+                    {startsGroup && (
+                      <TableRow className="bg-muted/50 hover:bg-muted/50">
+                        <TableCell
+                          colSpan={columnCount}
+                          className="font-medium"
+                        >
+                          {group}{" "}
+                          <span className="font-normal text-muted-foreground">
+                            ({groupSizes.get(group)})
+                          </span>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                    <TableRow
+                      className={cn(
+                        onRowClick && "cursor-pointer",
+                        rowClassName?.(row.original),
+                      )}
+                      onClick={
+                        onRowClick ? () => onRowClick(row.original) : undefined
+                      }
                     >
-                      <table.FlexRender cell={cell} />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
+                      {row.getVisibleCells().map((cell) => (
+                        <TableCell
+                          key={cell.id}
+                          className={columnClass(cell.column.columnDef.meta)}
+                        >
+                          <table.FlexRender cell={cell} />
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  </Fragment>
+                );
+              })
             )}
           </TableBody>
         </Table>

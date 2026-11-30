@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 
 import { StatCard, StatGrid } from "@/components/common/stat-card";
 import { PageHeader } from "@/components/layout/page-header";
-import { InboxTable } from "@/components/worksheet/inbox-table";
 import { officerInboxQuery } from "@/data/worksheets";
 import { requireUser } from "@/lib/auth/dal";
-import { AWAITING_REVIEW } from "@/lib/domain/status";
+
+import { OfficerInboxTable } from "./_components/officer-inbox-table";
 
 export const metadata: Metadata = { title: "Worksheets" };
 
@@ -42,13 +42,13 @@ export default async function MyRequestsPage() {
           hint="Not yet submitted"
         />
         <StatCard
-          label="Awaiting review"
-          value={items.filter((i) => AWAITING_REVIEW.includes(i.status)).length}
-          hint="Submitted to approver"
+          label="In review"
+          value={items.filter((i) => i.status === "in_review").length}
+          hint="With your approvers"
           tone="info"
         />
       </StatGrid>
-      <InboxTable items={items} mode="officer" />
+      <OfficerInboxTable items={items} />
     </>
   );
 }

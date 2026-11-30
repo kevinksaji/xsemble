@@ -7,7 +7,7 @@ import { Brand } from "./brand";
 import { UserMenu } from "./user-menu";
 
 /**
- * Roles come from identity (7.1): PMO flag → PMO screens; assignments → Officer / AO
+ * Roles come from identity (7.1): PMO flag → PMO screens; assignments → Officer / Approver
  * screens. Badges are the Phase 1 in-app notifications.
  */
 export async function AppHeader({ user }: { user: CurrentUser }) {

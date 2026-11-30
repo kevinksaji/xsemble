@@ -1,26 +1,40 @@
 import { type Tone, ToneBadge } from "@/components/common/tone";
 import { Badge } from "@/components/ui/badge";
+import type { ApprovalLevel } from "@/lib/domain/approval-levels";
 import {
-  REQUEST_STATUS_LABELS,
-  type RequestStatus,
+  type ReviewState,
   STATUS_LABELS,
   STATUS_TONES,
-  type SubmissionStatus,
-} from "@/lib/domain/status";
+} from "@/lib/domain/review";
+import { REQUEST_STATUS_LABELS, type RequestStatus } from "@/lib/domain/status";
 import { cn } from "@/lib/utils";
 
-/** status model — Submitted and Resubmitted both read "Awaiting review", with a Resubmitted tag. */
+/**
+ * status model — a worksheet's status, with the level deciding while it is in review ("In review
+ * · DD") and a Resubmitted tag once it has been sent more than once.
+ */
 export function StatusBadge({
-  status,
+  review,
+  levels,
   className,
 }: {
-  status: SubmissionStatus;
+  review: ReviewState;
+  levels: readonly ApprovalLevel[];
   className?: string;
 }) {
+  const { status, currentLevel, round } = review;
+  const level =
+    status === "in_review" && currentLevel !== null
+      ? levels[currentLevel]?.name
+      : undefined;
   return (
     <span className={cn("inline-flex items-center gap-1", className)}>
-      <ToneBadge tone={STATUS_TONES[status]}>{STATUS_LABELS[status]}</ToneBadge>
-      {status === "resubmitted" && <Badge variant="outline">Resubmitted</Badge>}
+      <ToneBadge tone={STATUS_TONES[status]}>
+        {level ? `${STATUS_LABELS[status]} · ${level}` : STATUS_LABELS[status]}
+      </ToneBadge>
+      {status === "in_review" && round > 1 && (
+        <Badge variant="outline">Resubmitted</Badge>
+      )}
     </span>
   );
 }

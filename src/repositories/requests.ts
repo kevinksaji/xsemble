@@ -1,15 +1,20 @@
 import "server-only";
 
 import { and, asc, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 
 import { collationRequests, groups, people, submissions } from "@/db/schema";
 import { getDb } from "@/lib/db";
-import { APPROVED, type SubmissionStatus } from "@/lib/domain/status";
+import {
+  type ChainLink,
+  isApproved,
+  SUBMISSION_STATUSES,
+  type SubmissionStatus,
+} from "@/lib/domain/review";
 import type { WorksheetValues } from "@/lib/domain/worksheet";
 import { type ActionFailure, failure } from "@/lib/errors/result";
 
 import { type Actor, recordAudit } from "./audit";
+import { loadChains } from "./submissions";
 
 /** Reads of collation requests and their worksheets (2.4, 2.5, 2.8). */
 
@@ -57,8 +62,6 @@ export async function getRequestByRef(ref: string) {
   return row ?? null;
 }
 
-const approver = alias(people, "approver");
-
 export type TrackingRow = {
   id: string;
   officerPersonId: string;
@@ -66,31 +69,39 @@ export type TrackingRow = {
   department: string | null;
   /** Set by the officer on their worksheet (3.4); null until then. */
   project: string | null;
-  approverName: string | null;
   status: SubmissionStatus;
+  currentLevel: number | null;
+  reviewRound: number;
   lastSubmittedAt: Date | null;
   decidedAt: Date | null;
+  /** The approvers the officer chose, by level, and who has approved (3.4, 4.5). */
+  chain: ChainLink[];
 };
 
-/** 2.5 — submission tracking within a request. */
+/** 2.5 — submission tracking within a request, with each worksheet's approval chain. */
 export async function listTracking(requestId: string): Promise<TrackingRow[]> {
-  return getDb()
+  const rows = await getDb()
     .select({
       id: submissions.id,
       officerPersonId: submissions.officerPersonId,
       officerName: people.name,
       department: submissions.department,
       project: submissions.project,
-      approverName: approver.name,
       status: submissions.status,
+      currentLevel: submissions.currentLevel,
+      reviewRound: submissions.reviewRound,
       lastSubmittedAt: submissions.lastSubmittedAt,
       decidedAt: submissions.decidedAt,
     })
     .from(submissions)
     .innerJoin(people, eq(people.id, submissions.officerPersonId))
-    .leftJoin(approver, eq(approver.id, submissions.approverPersonId))
     .where(eq(submissions.requestId, requestId))
     .orderBy(asc(people.name));
+  const chains = await loadChains(
+    getDb(),
+    rows.map((r) => r.id),
+  );
+  return rows.map((r) => ({ ...r, chain: chains.get(r.id) ?? [] }));
 }
 
 export type MasterRow = {
@@ -116,7 +127,7 @@ export async function listMasterRows(requestId: string): Promise<MasterRow[]> {
     .where(
       and(
         eq(submissions.requestId, requestId),
-        inArray(submissions.status, [...APPROVED]),
+        inArray(submissions.status, SUBMISSION_STATUSES.filter(isApproved)),
       ),
     )
     .orderBy(asc(people.name));
@@ -151,7 +162,7 @@ export async function deleteRequest(
     await tx
       .delete(collationRequests)
       .where(eq(collationRequests.id, request.id));
-    const approved = removed.filter((r) => APPROVED.includes(r.status)).length;
+    const approved = removed.filter((r) => isApproved(r.status)).length;
     await recordAudit(tx, {
       actor,
       action: "request.delete",

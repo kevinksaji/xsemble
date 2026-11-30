@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { approvalLevelsSchema } from "@/lib/domain/approval-levels";
 import { sgtToday } from "@/lib/domain/deadline";
 
 import { prefillRowsSchema } from "./prefill";
@@ -23,10 +24,12 @@ const requestDetails = {
     .nullish()
     .transform((v) => v || null),
   deadlineDate: deadlineDateSchema,
+  /** 2.1 — who approves each worksheet, in order, before it reaches the PMO. */
+  approvalLevels: approvalLevelsSchema,
 };
 
-/** 2.1 — the launch form's first step: the exercise's name, description and deadline. */
-export const launchDetailsSchema = z.object(requestDetails);
+/** 2.1 — the request's own details: name, description, deadline and approval levels. */
+const launchDetailsSchema = z.object(requestDetails);
 
 /** 2.1 / 2.2 / 2.3 — the whole launch form: the details, one group, and the members of it who receive the request. */
 export const launchFormSchema = launchDetailsSchema.extend({
@@ -72,7 +75,7 @@ export const addOfficersSchema = z.object({
 /**
  * 2.1 / 2.2 — what the Server Action launches. Recipients are named by group-member id only: the
  * server looks up each one's officer in the group, never trusting the client. Each officer chooses
- * their worksheet's project and Approving Officer later (3.4).
+ * their worksheet's project and an approver for each level later (3.4).
  */
 export const launchRequestSchema = z.object({
   ...requestDetails,

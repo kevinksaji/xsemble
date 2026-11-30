@@ -4,7 +4,7 @@ import { and, eq, isNull, lte, sql } from "drizzle-orm";
 
 import { collationRequests, people, submissions } from "@/db/schema";
 import { getDb } from "@/lib/db";
-import { deadlineOutcome } from "@/lib/domain/status";
+import { atDeadline, reviewStateOf } from "@/lib/domain/review";
 import { hasValues } from "@/lib/domain/worksheet";
 
 import { recordAudit } from "./audit";
@@ -16,9 +16,10 @@ export type SweepResult = {
 };
 
 /**
- * 5.1 — for every request past its deadline that hasn't been closed:
- * Submitted/Resubmitted → Auto-approved; Draft/Returned with any values → Auto-approved as filled
- * (blank cells kept); empty Drafts → Not submitted. Decided worksheets are untouched.
+ * 5.1 — for every request past its deadline that hasn't been closed (`atDeadline`): anything in
+ * review, at any level, → Auto-approved; Draft/Returned with any values → Auto-approved as filled
+ * (blank cells kept); empty ones → Not submitted. Finished worksheets are untouched, and the
+ * approvals already given in a chain stay on record.
  *
  * Idempotent and safe to run from several replicas at once: each request is claimed with
  * `FOR UPDATE SKIP LOCKED` and closed in the same transaction.
@@ -51,6 +52,8 @@ export async function processDueDeadlines(
         .select({
           id: submissions.id,
           status: submissions.status,
+          currentLevel: submissions.currentLevel,
+          reviewRound: submissions.reviewRound,
           values: submissions.values,
           project: submissions.project,
           officerName: people.name,
@@ -62,13 +65,14 @@ export async function processDueDeadlines(
 
       for (const sub of subs) {
         const filled = hasValues(sub.values, request.fields);
-        const next = deadlineOutcome(sub.status, filled);
+        const { status: next } = atDeadline(reviewStateOf(sub), filled);
         if (next === sub.status) continue;
         await tx
           .update(submissions)
           .set({
             status: next,
-            statusChangedAt: sql`now()`,
+            currentLevel: null,
+            turnStartedAt: sql`now()`,
             decidedAt: next === "auto_approved" ? sql`now()` : null,
             decidedById: null,
             revision: sql`${submissions.revision} + 1`,
@@ -85,7 +89,11 @@ export async function processDueDeadlines(
           entityType: "submission",
           entityId: sub.id,
           summary: `${next === "auto_approved" ? "Auto-approved" : "Marked not submitted"} ${sub.officerName}'s "${request.name}"${sub.project ? ` · ${sub.project}` : ""} at the deadline`,
-          details: { from: sub.status, hasValues: filled },
+          details: {
+            from: sub.status,
+            level: sub.currentLevel,
+            hasValues: filled,
+          },
         });
       }
       await tx

@@ -26,12 +26,7 @@ import {
 } from "./fields";
 import { parseGroupUpload } from "./group-upload";
 import { extractPrefillRows } from "./prefill-rows";
-import {
-  deadlineOutcome,
-  requestProgress,
-  requestStatus,
-  transition,
-} from "./status";
+import { requestProgress, requestStatus } from "./status";
 import {
   coerceCell,
   hasValues,
@@ -217,51 +212,20 @@ describe("worksheet values (3.2 / 3.4)", () => {
   });
 });
 
-describe("workflow status model", () => {
-  it("follows submit → return → resubmit → approve", () => {
-    expect(transition("draft", "submit")).toEqual({
-      ok: true,
-      next: "submitted",
-    });
-    expect(transition("submitted", "return")).toEqual({
-      ok: true,
-      next: "returned",
-    });
-    expect(transition("returned", "submit")).toEqual({
-      ok: true,
-      next: "resubmitted",
-    });
-    expect(transition("resubmitted", "approve")).toEqual({
-      ok: true,
-      next: "approved",
-    });
-    expect(transition("approved", "submit").ok).toBe(false);
-    expect(transition("draft", "approve").ok).toBe(false);
-  });
-
-  it("applies the deadline rules (5.1)", () => {
-    expect(deadlineOutcome("submitted", false)).toBe("auto_approved");
-    expect(deadlineOutcome("resubmitted", true)).toBe("auto_approved");
-    expect(deadlineOutcome("draft", true)).toBe("auto_approved");
-    expect(deadlineOutcome("returned", true)).toBe("auto_approved");
-    expect(deadlineOutcome("draft", false)).toBe("not_submitted");
-    expect(deadlineOutcome("returned", false)).toBe("not_submitted");
-    expect(deadlineOutcome("approved", true)).toBe("approved");
-  });
-
-  it("derives request status and progress", () => {
+describe("request status and progress (2.4)", () => {
+  it("is completed once every worksheet is approved, and overdue after the deadline", () => {
     expect(requestStatus(["approved", "auto_approved"], true)).toBe(
       "completed",
     );
     expect(requestStatus(["approved", "draft"], false)).toBe("in_progress");
     expect(requestStatus(["approved", "not_submitted"], true)).toBe("overdue");
+    expect(requestStatus([], false)).toBe("in_progress");
+  });
+
+  it("counts approved and submitted worksheets", () => {
     expect(
-      requestProgress(["approved", "submitted", "draft", "returned"]),
-    ).toEqual({
-      total: 4,
-      approved: 1,
-      submitted: 2,
-    });
+      requestProgress(["approved", "in_review", "draft", "returned"]),
+    ).toEqual({ total: 4, approved: 1, submitted: 2 });
   });
 });
 

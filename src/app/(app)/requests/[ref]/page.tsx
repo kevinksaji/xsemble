@@ -10,7 +10,7 @@ import { DeleteRequestButton } from "@/components/requests/delete-request";
 import { listGroupsQuery } from "@/data/groups";
 import { getRequestDetailQuery } from "@/data/requests";
 import { requirePmo } from "@/lib/auth/dal";
-import { APPROVED, AWAITING_REVIEW, WITH_OFFICER } from "@/lib/domain/status";
+import { isApproved, isWithOfficer } from "@/lib/domain/review";
 
 import { AddOfficersButton } from "./_components/add-officers";
 import { RequestTabs } from "./_components/request-tabs";
@@ -28,13 +28,9 @@ export default async function RequestDetailPage({
   ]);
   if (!detail) notFound();
   const { request, tracking, masterRows, status } = detail;
-  const notSubmitted = tracking.filter((t) =>
-    WITH_OFFICER.includes(t.status),
-  ).length;
-  const awaiting = tracking.filter((t) =>
-    AWAITING_REVIEW.includes(t.status),
-  ).length;
-  const approved = tracking.filter((t) => APPROVED.includes(t.status)).length;
+  const withOfficers = tracking.filter((t) => isWithOfficer(t.status)).length;
+  const inReview = tracking.filter((t) => t.status === "in_review").length;
+  const approved = tracking.filter((t) => isApproved(t.status)).length;
 
   return (
     <>
@@ -84,6 +80,10 @@ export default async function RequestDetailPage({
         </FactItem>
         {/* 2.1 — the group it was sent to; officers can be added later only from this group. */}
         <FactItem label="Group">{request.groupName ?? "Deleted"}</FactItem>
+        {/* 2.1 — who approves each worksheet, in order, before it reaches the PMO. */}
+        <FactItem label="Approval levels">
+          {request.approvalLevels.map((l) => l.name).join(" → ")}
+        </FactItem>
       </FactList>
       <StatGrid>
         <StatCard
@@ -93,14 +93,14 @@ export default async function RequestDetailPage({
         />
         <StatCard
           label="Not submitted / returned"
-          value={notSubmitted}
+          value={withOfficers}
           hint="With officers"
           tone="warning"
         />
         <StatCard
-          label="Awaiting approval"
-          value={awaiting}
-          hint="With approving officers"
+          label="In review"
+          value={inReview}
+          hint="With approvers, level by level"
           tone="info"
         />
         <StatCard
@@ -113,6 +113,7 @@ export default async function RequestDetailPage({
       <RequestTabs
         requestRef={request.ref}
         fields={request.fields}
+        approvalLevels={request.approvalLevels}
         masterRows={masterRows}
         tracking={tracking}
       />

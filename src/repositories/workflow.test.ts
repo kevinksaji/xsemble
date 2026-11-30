@@ -46,6 +46,7 @@ import {
   getSubmission,
   listApproverQueue,
   listOfficerInbox,
+  navCounts,
 } from "./submissions";
 import {
   createTemplate,
@@ -54,7 +55,11 @@ import {
   listTemplates,
   updateTemplate,
 } from "./templates";
-import { saveWorksheetValues, submitWorksheet } from "./worksheets";
+import {
+  saveSubmissionDetails,
+  saveWorksheetValues,
+  submitWorksheet,
+} from "./worksheets";
 
 let db: Db;
 let close: () => Promise<void>;
@@ -78,9 +83,11 @@ const fields: TemplateField[] = [
 ];
 
 const pmo = { id: "", label: "Pat PMO" };
-let sarah: { personId: string; userId: string };
-let chen: { personId: string; userId: string };
-let faisal: { personId: string; userId: string };
+type Person = { personId: string; userId: string; name: string };
+let sarah: Person;
+let head: Person;
+let faisal: Person;
+let chen: Person;
 
 async function makeAccount(name: string, handle: string, isPmo = false) {
   const created = await createAccount(null, {
@@ -97,7 +104,7 @@ async function makeAccount(name: string, handle: string, isPmo = false) {
     .select({ personId: users.personId })
     .from(users)
     .where(eq(users.id, userId));
-  return { userId, personId: u.personId };
+  return { userId, personId: u.personId, name };
 }
 
 beforeAll(async () => {
@@ -105,8 +112,9 @@ beforeAll(async () => {
   const p = await makeAccount("Pat PMO", "pat", true);
   pmo.id = p.userId;
   sarah = await makeAccount("Sarah Tan", "sarah");
-  chen = await makeAccount("Director Chen", "chen");
+  head = await makeAccount("Head Lim", "head");
   faisal = await makeAccount("Deputy Director Faisal", "faisal");
+  chen = await makeAccount("Director Chen", "chen");
 });
 
 afterAll(async () => close());
@@ -195,6 +203,7 @@ describe("collation workflow", () => {
       name: "Product Metrics Collection",
       description: null,
       deadlineDate: "2099-12-31",
+      approvalLevels: [{ name: "Head" }, { name: "DD" }, { name: "Director" }],
       groupId,
       memberIds: officers.map((o) => member.get(o)!),
       template: { kind: "existing", templateId: template },
@@ -202,18 +211,42 @@ describe("collation workflow", () => {
       ...over,
     });
 
-  /** What Sarah saves: her values, her project and her Approving Officer (3.4). */
-  const sarahDraft = (
-    values: Record<string, unknown>,
-    over: { project?: string | null; approverPersonId?: string | null } = {},
-  ) => ({
-    values: values as never,
-    project: "HR Portal 2",
-    approverPersonId: chen.personId,
-    ...over,
-  });
   const revisionOf = async (id: string) => (await getSubmission(id))!.revision;
-  const asSarah = () => ({ id: sarah.userId, label: "Sarah Tan" });
+  const actorOf = (p: Person) => ({ id: p.userId, label: p.name });
+  const userOf = (p: Person) => ({ personId: p.personId, isPmo: false });
+  /** 3.2 / 4.2 — `who` autosaves the values at the worksheet's current revision. */
+  const saveValues = async (id: string, who: Person, values: object) =>
+    saveWorksheetValues(
+      actorOf(who),
+      id,
+      userOf(who),
+      values as never,
+      await revisionOf(id),
+    );
+  /** 3.4 — Sarah saves her project and her approvers (by level). */
+  const saveDetails = async (
+    id: string,
+    project: string | null,
+    chain: (string | null)[],
+  ) =>
+    saveSubmissionDetails(
+      id,
+      userOf(sarah),
+      { project, chain },
+      await revisionOf(id),
+    );
+  const submitAs = async (id: string, who: Person) =>
+    submitWorksheet(actorOf(who), id, userOf(who), await revisionOf(id));
+  const decide = (
+    id: string,
+    who: Person,
+    decision: "approve" | "return",
+    remark: string | null = null,
+  ) => decideSubmission(actorOf(who), id, userOf(who), decision, remark);
+  const approverQueueOf = async (who: Person) =>
+    (await listApproverQueue(who.personId, who.userId)).map((i) => i.id);
+  const remarksFor = async (id: string, who: Person, canRemark = false) =>
+    listRemarks((await getSubmission(id))!, { userId: who.userId, canRemark });
 
   it("creates a group of officers, each listed once (2.3)", async () => {
     const created = await createGroup(pmo, {
@@ -295,10 +328,15 @@ describe("collation workflow", () => {
     // One worksheet per officer; the project and approver are theirs to set (3.4).
     const tracking = await listTracking(request!.id);
     expect(
-      tracking.map((r) => [r.officerName, r.project, r.approverName, r.status]),
+      tracking.map((r) => [r.officerName, r.project, r.chain, r.status]),
     ).toEqual([
-      ["Bryan Koh", null, null, "draft"],
-      ["Sarah Tan", null, null, "draft"],
+      ["Bryan Koh", null, [], "draft"],
+      ["Sarah Tan", null, [], "draft"],
+    ]);
+    expect(request!.approvalLevels.map((l) => l.name)).toEqual([
+      "Head",
+      "DD",
+      "Director",
     ]);
     sarahSub = tracking.find((r) => r.officerName === "Sarah Tan")!.id;
     expect((await getSubmission(sarahSub))!.values).toEqual({});
@@ -459,71 +497,57 @@ describe("collation workflow", () => {
   it("autosaves with a revision guard and validates on submit (3.2 / 3.4)", async () => {
     const rev0 = await revisionOf(sarahSub);
     // A required value left blank, plus a field the template doesn't have (dropped on save).
-    // No project or approver yet: a draft may be saved without them.
+    // No project or approvers yet: a draft may be saved without them.
     const values = { metric: "Uptime", value: null, trend: "Up", ghost: "x" };
-    const saved = await saveWorksheetValues(
-      sarahSub,
-      sarah.personId,
-      sarahDraft(values, { project: null, approverPersonId: null }),
-      rev0,
-    );
-    expect(saved.ok).toBe(true);
+    expect((await saveValues(sarahSub, sarah, values)).ok).toBe(true);
     expect((await getSubmission(sarahSub))!.values).not.toHaveProperty("ghost");
-
-    const stale = await saveWorksheetValues(
-      sarahSub,
-      sarah.personId,
-      sarahDraft(values),
-      rev0,
-    );
-    expect(stale).toEqual(failure("worksheet_stale"));
-
-    // 3.4 — submitting needs the project and an Approving Officer.
-    const rev = await revisionOf(sarahSub);
     expect(
-      await submitWorksheet(
-        asSarah(),
+      await saveWorksheetValues(
+        actorOf(sarah),
         sarahSub,
-        sarah.personId,
-        sarahDraft(
-          { metric: "Uptime", value: 99 },
-          { project: " ", approverPersonId: null },
-        ),
-        rev,
+        userOf(sarah),
+        values as never,
+        rev0,
       ),
-    ).toEqual(
+    ).toEqual(failure("worksheet_stale"));
+
+    // 3.4 — submitting needs the project and an approver at every level.
+    expect(await submitAs(sarahSub, sarah)).toEqual(
       failure("submission_details_missing", {
         fieldErrors: {
           project: [errorMessage("project_required")],
-          approverPersonId: [errorMessage("approver_required")],
+          "chain.0": [errorMessage("approver_required", { level: "Head" })],
+          "chain.1": [errorMessage("approver_required", { level: "DD" })],
+          "chain.2": [errorMessage("approver_required", { level: "Director" })],
         },
       }),
     );
-    // The approver can't be the officer, and must have an active account (Bryan has none).
+    // An approver can't be the officer, can't be at two levels, and needs an active account
+    // (Bryan has none).
     const bryan = (await listGroupsWithMembers())
       .find((g) => g.id === groupId)!
       .members.find((m) => m.name === "Bryan Koh")!;
-    for (const [approverPersonId, code] of [
-      [sarah.personId, "approver_is_self"],
-      [bryan.personId, "approver_inactive"],
+    for (const [chain, path, code] of [
+      [[sarah.personId, null, null], "chain.0", "approver_is_self"],
+      [[head.personId, head.personId, null], "chain.1", "approver_repeated"],
+      [[bryan.personId, null, null], "chain.0", "approver_inactive"],
     ] as const)
-      expect(
-        await saveWorksheetValues(
-          sarahSub,
-          sarah.personId,
-          sarahDraft(values, { approverPersonId }),
-          rev,
-        ),
-      ).toEqual(failure(code, { field: "approverPersonId" }));
+      expect(await saveDetails(sarahSub, "HR Portal 2", [...chain])).toEqual(
+        failure("approval_chain_invalid", {
+          fieldErrors: { [path]: [errorMessage(code)] },
+        }),
+      );
+    expect(
+      (
+        await saveDetails(sarahSub, " HR Portal 2 ", [
+          head.personId,
+          faisal.personId,
+          chen.personId,
+        ])
+      ).ok,
+    ).toBe(true);
 
-    const bad = await submitWorksheet(
-      asSarah(),
-      sarahSub,
-      sarah.personId,
-      sarahDraft(values),
-      rev,
-    );
-    expect(bad).toEqual(
+    expect(await submitAs(sarahSub, sarah)).toEqual(
       failure("worksheet_has_issues", {
         params: { count: 1 },
         fieldErrors: { "values.value": ["Q4 Value is required"] },
@@ -532,140 +556,176 @@ describe("collation workflow", () => {
 
     // A draft remark is the officer's own until submitted (3.3).
     await addRemark(sarahSub, sarah.userId, "Latency is an estimate");
-    expect(
-      await listRemarks(sarahSub, { userId: chen.userId, role: "approver" }),
-    ).toHaveLength(0);
-
-    const ok = await submitWorksheet(
-      asSarah(),
-      sarahSub,
-      sarah.personId,
-      sarahDraft({ metric: "Uptime", value: 99, trend: "Up" }),
-      rev,
-    );
-    expect(ok).toEqual({ ok: true, status: "submitted" });
-    expect(await getSubmission(sarahSub)).toMatchObject({
-      project: "HR Portal 2",
-      approverName: "Director Chen",
+    await saveValues(sarahSub, sarah, {
+      metric: "Uptime",
+      value: 99,
+      trend: "Up",
     });
-    expect(
-      await listRemarks(sarahSub, { userId: chen.userId, role: "approver" }),
-    ).toHaveLength(1);
-    expect(
-      (await listApproverQueue(chen.personId, chen.userId)).map((i) => i.id),
-    ).toEqual([sarahSub]);
+    expect(await approverQueueOf(head)).toEqual([]); // drafts are not in the queue
+
+    expect(await submitAs(sarahSub, sarah)).toEqual({
+      ok: true,
+      status: "in_review",
+      level: "Head",
+      resubmitted: false,
+    });
+    const sub = (await getSubmission(sarahSub))!;
+    expect(sub).toMatchObject({
+      project: "HR Portal 2",
+      status: "in_review",
+      currentLevel: 0,
+      reviewRound: 1,
+    });
+    expect(sub.chain.map((c) => c.name)).toEqual([
+      "Head Lim",
+      "Deputy Director Faisal",
+      "Director Chen",
+    ]);
+    expect(await remarksFor(sarahSub, head)).toHaveLength(1);
+    // 4.1 — every approver in the chain sees it; only Head has it to decide.
+    expect(await approverQueueOf(head)).toEqual([sarahSub]);
+    expect(await approverQueueOf(chen)).toEqual([sarahSub]);
+    expect((await navCounts(head.personId)).awaitingReview).toBe(1);
+    expect((await navCounts(chen.personId)).awaitingReview).toBe(0);
   });
 
-  it("locks the officer out while under review and lets the AO return with a remark (4.3)", async () => {
-    const sub = await getSubmission(sarahSub);
+  it("passes level by level, and lets only the deciding approver edit and decide (4.2 / 4.4)", async () => {
+    // The officer, and approvers at other levels, may not change it now.
+    expect(await saveValues(sarahSub, sarah, { metric: "x" })).toEqual(
+      failure("not_your_turn"),
+    );
+    expect(await saveValues(sarahSub, faisal, { metric: "x" })).toEqual(
+      failure("not_your_turn"),
+    );
+    expect(await decide(sarahSub, chen, "approve")).toEqual(
+      failure("not_your_turn"),
+    );
+    expect(await decide(sarahSub, { ...sarah }, "approve")).toEqual(
+      failure("not_found"),
+    );
+
+    // Head corrects a value on their turn: saved, and audited with the field's name.
     expect(
       (
-        await saveWorksheetValues(
-          sarahSub,
-          sarah.personId,
-          sarahDraft(sub!.values),
-          sub!.revision,
-        )
+        await saveValues(sarahSub, head, {
+          metric: "Uptime",
+          value: 100,
+          trend: "Up",
+        })
       ).ok,
-    ).toBe(false);
+    ).toBe(true);
+    expect(await getSubmission(sarahSub)).toMatchObject({
+      values: { value: 100 },
+      valuesEditedByName: "Head Lim",
+    });
+    const [edit] = await db
+      .select()
+      .from(auditEvents)
+      .where(eq(auditEvents.action, "submission.edit"));
+    expect(edit.summary).toBe(
+      'Edited Sarah Tan\'s "Product Metrics Collection" as Head: Q4 Value',
+    );
 
-    const actor = { id: chen.userId, label: "Director Chen" };
-    expect(
-      await decideSubmission(actor, sarahSub, chen.personId, "return", " "),
-    ).toMatchObject({ ok: false });
-    expect(
-      await decideSubmission(
-        { id: faisal.userId, label: "F" },
-        sarahSub,
-        faisal.personId,
-        "approve",
-        null,
-      ),
-    ).toMatchObject({
-      ok: false,
-    });
-    expect(
-      await decideSubmission(
-        actor,
-        sarahSub,
-        chen.personId,
-        "return",
-        "Q4 value looks off",
-      ),
-    ).toEqual({
+    expect(await decide(sarahSub, head, "approve")).toEqual({
       ok: true,
-      status: "returned",
+      status: "in_review",
+      nextLevel: "DD",
     });
-    const officerView = await listRemarks(sarahSub, {
-      userId: sarah.userId,
-      role: "officer",
-    });
-    expect(officerView.map((r) => [r.authorRole, r.body])).toEqual([
-      ["officer", "Latency is an estimate"],
-      ["approver", "Q4 value looks off"],
+    const sub = (await getSubmission(sarahSub))!;
+    expect(sub.currentLevel).toBe(1);
+    expect(sub.chain.map((c) => c.approvedAt !== null)).toEqual([
+      true,
+      false,
+      false,
     ]);
+    expect((await navCounts(faisal.personId)).awaitingReview).toBe(1);
+    expect((await navCounts(head.personId)).awaitingReview).toBe(0);
+  });
+
+  it("returns at DD, shares the reason, and resumes at DD on resubmission (4.3 / 3.6)", async () => {
+    expect(await decide(sarahSub, faisal, "return", " ")).toEqual(
+      failure("return_needs_remark", { field: "remark" }),
+    );
+    expect(
+      await decide(sarahSub, faisal, "return", "Q4 value looks off"),
+    ).toEqual({ ok: true, status: "returned", nextLevel: null });
+
+    const officerView = await remarksFor(sarahSub, sarah, true);
+    expect(officerView.map((r) => [r.author, r.body])).toEqual([
+      [{ kind: "officer" }, "Latency is an estimate"],
+      [{ kind: "approver", levelName: "DD" }, "Q4 value looks off"],
+    ]);
+    expect(await remarksFor(sarahSub, head)).toHaveLength(2);
     const inbox = await listOfficerInbox(sarah.personId, sarah.userId);
     expect(inbox.find((i) => i.id === sarahSub)).toMatchObject({
       status: "returned",
+      currentLevel: 1,
       unreadRemarks: 1,
     });
-  });
 
-  it("shows the officer the remark written with the decision, even when its timestamp has microseconds", async () => {
-    // A remark made in the decision's own transaction shares the status change's exact
+    // A remark made in the decision's own transaction shares the turn change's exact
     // timestamp. Postgres keeps microseconds and a JS Date keeps milliseconds, so comparing the
     // two in the app would hide it.
     await db.execute(sql`
       update remarks set created_at = '2026-01-01 00:00:00.123456+00'
       where submission_id = ${sarahSub} and body = 'Q4 value looks off'`);
     await db.execute(sql`
-      update submissions set status_changed_at = '2026-01-01 00:00:00.123456+00'
+      update submissions set turn_started_at = '2026-01-01 00:00:00.123456+00'
       where id = ${sarahSub}`);
-    const officerView = await listRemarks(sarahSub, {
-      userId: sarah.userId,
-      role: "officer",
+    expect((await remarksFor(sarahSub, sarah)).map((r) => r.body)).toContain(
+      "Q4 value looks off",
+    );
+
+    // 3.4 — the approvers are fixed once submitted.
+    expect(
+      await saveDetails(sarahSub, "HR Portal 2", [
+        chen.personId,
+        faisal.personId,
+        head.personId,
+      ]),
+    ).toEqual(failure("approval_chain_fixed", { field: "chain" }));
+
+    expect(await submitAs(sarahSub, sarah)).toEqual({
+      ok: true,
+      status: "in_review",
+      level: "DD",
+      resubmitted: true,
     });
-    expect(officerView.map((r) => r.body)).toContain("Q4 value looks off");
+    const sub = (await getSubmission(sarahSub))!;
+    expect(sub).toMatchObject({ currentLevel: 1, reviewRound: 2 });
+    // Head's approval stands: it went straight back to DD.
+    expect(sub.chain[0].approvedAt).not.toBeNull();
   });
 
-  it("resubmits to the same AO and lands the approved worksheet in the Master Worksheet (3.6 / 4.4 / 2.8)", async () => {
-    const sub = await getSubmission(sarahSub);
-    // 3.4 — once submitted, the approver is fixed: a returned worksheet goes back to them.
-    expect(
-      await submitWorksheet(
-        asSarah(),
-        sarahSub,
-        sarah.personId,
-        sarahDraft(sub!.values, { approverPersonId: faisal.personId }),
-        sub!.revision,
-      ),
-    ).toEqual(failure("approver_fixed", { field: "approverPersonId" }));
-    const res = await submitWorksheet(
-      asSarah(),
-      sarahSub,
-      sarah.personId,
-      sarahDraft(sub!.values),
-      sub!.revision,
-    );
-    expect(res).toEqual({ ok: true, status: "resubmitted" });
-    expect((await getSubmission(sarahSub))!.approverName).toBe("Director Chen");
-    expect(
-      await decideSubmission(
-        { id: chen.userId, label: "Director Chen" },
-        sarahSub,
-        chen.personId,
-        "approve",
-        null,
-      ),
-    ).toEqual({
+  it("approves at the last level and lands the worksheet in the Master Worksheet (4.4 / 2.8)", async () => {
+    expect(await decide(sarahSub, faisal, "approve")).toEqual({
+      ok: true,
+      status: "in_review",
+      nextLevel: "Director",
+    });
+    expect(await decide(sarahSub, chen, "approve")).toEqual({
       ok: true,
       status: "approved",
+      nextLevel: null,
     });
+    const sub = (await getSubmission(sarahSub))!;
+    expect(sub.decidedAt).not.toBeNull();
+    expect(sub.chain.every((c) => c.approvedAt !== null)).toBe(true);
     const request = await getRequestByRef(ref);
     const master = await listMasterRows(request!.id);
     expect(
-      master.map((m) => [m.officerName, m.project, m.values.metric]),
-    ).toEqual([["Sarah Tan", "HR Portal 2", "Uptime"]]);
+      master.map((m) => [m.officerName, m.project, m.values.value]),
+    ).toEqual([["Sarah Tan", "HR Portal 2", 100]]);
+    const [final] = await db
+      .select()
+      .from(auditEvents)
+      .where(
+        eq(
+          auditEvents.summary,
+          'Approved (final) Sarah Tan\'s "Product Metrics Collection" · HR Portal 2 as Director (3 of 3)',
+        ),
+      );
+    expect(final).toBeDefined();
   });
 
   it("pre-fills from an earlier request on the same template, on exactly its officers (2.10)", async () => {
@@ -791,18 +851,11 @@ describe("collation workflow", () => {
       await addOfficers(pmo, request!.id, [otherGroup.members[0].id]),
     ).toEqual(failure("recipients_not_in_group", { field: "memberIds" }));
 
-    // Faisal fills part of his worksheet but never names a project or an approver.
+    // Faisal fills part of his worksheet but never names a project or approvers.
     const faisalSub = (await listTracking(request!.id)).find(
       (t) => t.officerName === "Deputy Director Faisal",
     )!;
-    const fs = await getSubmission(faisalSub.id);
-    const blankDetails = { project: null, approverPersonId: null };
-    await saveWorksheetValues(
-      faisalSub.id,
-      faisal.personId,
-      { values: { metric: "Partial", value: null }, ...blankDetails },
-      fs!.revision,
-    );
+    await saveValues(faisalSub.id, faisal, { metric: "Partial", value: null });
 
     // Move the deadline into the past, then sweep.
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -810,16 +863,9 @@ describe("collation workflow", () => {
       .update(collationRequests)
       .set({ deadlineAt: yesterday, deadlineDate: sgtToday(yesterday) })
       .where(eq(collationRequests.id, request!.id));
-    expect(
-      (
-        await saveWorksheetValues(
-          faisalSub.id,
-          faisal.personId,
-          { values: {}, ...blankDetails },
-          fs!.revision + 1,
-        )
-      ).ok,
-    ).toBe(false); // locked by time
+    expect(await saveValues(faisalSub.id, faisal, {})).toEqual(
+      failure("worksheet_deadline_passed"),
+    ); // locked by time
     expect(
       await addOfficers(pmo, request!.id, [
         member.get("Deputy Director Faisal")!,
@@ -966,6 +1012,7 @@ describe("managing groups (2.11)", () => {
       name: "To be deleted",
       description: null,
       deadlineDate: "2099-12-31",
+      approvalLevels: [{ name: "Approving Officer" }],
       groupId: group.id,
       memberIds: group.members.map((m) => m.id),
       template: { kind: "existing", templateId: template.id },
@@ -1013,6 +1060,7 @@ describe("managing groups (2.11)", () => {
       name: "Launched before the template went",
       description: null,
       deadlineDate: "2099-12-31",
+      approvalLevels: [{ name: "Approving Officer" }],
       groupId: group.id,
       memberIds: group.members.map((m) => m.id),
       template: { kind: "existing", templateId: template.id },
@@ -1053,6 +1101,7 @@ describe("managing groups (2.11)", () => {
       name: "Launched before delete",
       description: null,
       deadlineDate: "2099-12-31",
+      approvalLevels: [{ name: "Approving Officer" }],
       groupId: group.id,
       memberIds: group.members.map((m) => m.id),
       template: { kind: "existing", templateId: template.id },

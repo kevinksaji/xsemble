@@ -13,7 +13,7 @@ export type CurrentUser = SessionUser;
 
 /**
  * Data Access Layer. Roles (7.1): PMO is a global flag; super admin is a separate
- * role; Officer and AO come from request assignments (via `personId`), so one person can be both.
+ * role; Officer and approver come from request assignments (via `personId`), so one person can be both.
  */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> =>
   readSessionUser(),

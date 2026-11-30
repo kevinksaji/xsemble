@@ -6,7 +6,7 @@
 
 xSemble is an internal data-collation tool that simplifies and streamlines product data collation across PMG.
 
-Phase 1 optimises the existing collation process. The PMO creates a request from a configurable template or from scratch and assigns Officers (PMCs) to fill it in. Officers complete the product data and submit it to their Approving Officer (AO). The AO approves it or returns it with remarks. The PMO monitors progress and exports all approved worksheets as one Master Worksheet.
+Phase 1 optimises the existing collation process. The PMO creates a request from a configurable template or from scratch and assigns Officers (PMCs) to fill it in. Officers complete the product data and submit it for approval through the request's approval levels (for example Head, then DD, then Director), choosing an approver for each level. Each approver in turn approves it, corrects its values, or returns it to the Officer with remarks. The PMO monitors progress and exports all approved worksheets as one Master Worksheet.
 
 In the longer term, the goal is to reduce repeated collation by keeping product information current, so the PMO can retrieve it when needed.
 
@@ -17,22 +17,24 @@ Use shadcn/ui components and patterns wherever possible, and keep custom compone
 ## Personas
 
 - **PMO:** creates templates and launches collation requests, assigns Officers, monitors completion and downloads the consolidated approved data.
-- **Officer (PMC):** completes assigned worksheets, submits them to the AO and addresses returned remarks.
-- **Approving Officer (AO):** reviews submitted worksheets, adds remarks, and approves or returns each submission.
+- **Officer (PMC):** completes assigned worksheets, chooses their approvers, submits them for approval and addresses returned remarks.
+- **Approver:** at one level of a worksheet's approval chain (Head, DD, Director …), reviews it when it reaches their level, may correct its values, adds remarks, and approves it (on to the next level, or to the PMO after the last) or returns it.
 - **Super admin:** creates and manages accounts. This is a separate role from PMO.
 
-Roles come from identity. PMO is a global flag on an account. Officer and AO roles come from request assignments, so one person can be both.
+Roles come from identity. PMO is a global flag on an account. Officer and approver roles come from request assignments, so one person can be both.
 
 ## Glossary
 
-| Term                         | Meaning                                                                                                                                                                                                               |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Template                     | Reusable field structure (name, type, required flag, dropdown values, order)                                                                                                                                          |
-| Collation request / exercise | A launched instance of a template with recipients and a deadline                                                                                                                                                      |
-| Submission / worksheet       | One Officer's (PMC's) worksheet in a request: a single set of values, one per template field, after a locked PMC column with the Officer's name. The Officer sets its project and Approving Officer before submitting |
-| Master Worksheet             | Consolidated view of all Approved and Auto-approved worksheets for a request, one line per Officer                                                                                                                    |
-| Group                        | Saved, reusable set of Officers for assigning requests                                                                                                                                                                |
-| PMG                          | The organisation across which product data is collated                                                                                                                                                                |
+| Term                         | Meaning                                                                                                                                                                                                            |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Template                     | Reusable field structure (name, type, required flag, dropdown values, order)                                                                                                                                       |
+| Collation request / exercise | A launched instance of a template with recipients and a deadline                                                                                                                                                   |
+| Submission / worksheet       | One Officer's (PMC's) worksheet in a request: a single set of values, one per template field, after a locked PMC column with the Officer's name. The Officer sets its project and approval chain before submitting |
+| Master Worksheet             | Consolidated view of all Approved and Auto-approved worksheets for a request, one line per Officer                                                                                                                 |
+| Group                        | Saved, reusable set of Officers for assigning requests                                                                                                                                                             |
+| Approval level               | One step of a request's approval, such as Head, DD or Director. The PMO sets the levels, in order, when launching the request                                                                                      |
+| Approval chain               | A worksheet's approvers, one per approval level, chosen by its Officer. Each level approves in turn before the worksheet reaches the PMO                                                                           |
+| PMG                          | The organisation across which product data is collated                                                                                                                                                             |
 
 ---
 
@@ -167,8 +169,9 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [x] Preselect the chosen template for the request.
 - [x] Default the exercise name to the template name.
 - [x] Allow the exercise name to be edited.
-- [x] Send the request to one group: choose the group (everyone in it is ticked), then untick anyone who should not receive the request. Only the PMO chooses the recipients; a pre-fill never changes them. **Edit group** next to **New group** opens the chosen group in the 2.11 dialog without leaving the page; ticks stay with the people still in it, and new members are ticked. The request records the group, and each recipient gets one worksheet. Each Officer chooses their worksheet's project and Approving Officer themselves (3.4).
+- [x] Send the request to one group: choose the group (everyone in it is ticked), then untick anyone who should not receive the request. Only the PMO chooses the recipients; a pre-fill never changes them. **Edit group** next to **New group** opens the chosen group in the 2.11 dialog without leaving the page; ticks stay with the people still in it, and new members are ticked. The request records the group, and each recipient gets one worksheet. Each Officer chooses their worksheet's project and approvers themselves (3.4).
 - [x] Set the submission deadline as a calendar date that closes at 23:59 SGT, with "days from today" as an input shortcut.
+- [x] Set the request's approval levels in **Request details**: Head, DD and Director by default; rename, add (up to 10), reorder or remove them, keeping at least one, with names unique ignoring case. The request keeps a frozen copy of them, like its template fields, and the confirmation lists them.
 - [x] Add more members of the request's own group after launch, before the deadline. New worksheets start as Draft with the same deadline. An Officer already in the request can't be added again.
 - [x] Review the worksheet, request details and every assigned worksheet before launch.
 - [x] Prevent launch when required request details or assignments are incomplete.
@@ -198,7 +201,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [x] Enter a unique group name.
 - [x] Add one or more Officers to the group.
 - [x] Identify every person by a required email. Someone not yet in the people directory (the app's own people table) is created from the name and email given, and gets a people record straight away but no account until the super admin activates one (7.2).
-- [x] List each Officer once in a group: the person search doesn't offer people already in it. A group holds no projects or Approving Officers: each Officer chooses those on their own worksheet (3.4).
+- [x] List each Officer once in a group: the person search doesn't offer people already in it. A group holds no projects or approvers: each Officer chooses those on their own worksheet (3.4).
 - [x] Allow bulk upload from a spreadsheet with the columns Name, Email and Department, and report rows that break these rules, including a missing or invalid email or an Officer listed twice.
 - [x] Prevent saving when the group name is blank or already exists.
 - [x] Prevent saving when the group has no Officers.
@@ -216,15 +219,16 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 ## 2.5 Track submissions within a collation request
 
-> **As a PMO,** I want to view submission tracking within an individual collation request, so that I can review each Officer's submission and follow up with the relevant Officer or Approving Officer.
+> **As a PMO,** I want to view submission tracking within an individual collation request, so that I can review each Officer's submission and follow up with the relevant Officer or approver.
 
 **Acceptance criteria**
 
 - [x] Open the submission tracking view from an individual collation request.
-- [x] View each submission by Officer, project, department, Approving Officer, submission date and workflow status. The project and Approving Officer show as blank until the Officer sets them.
+- [x] View each submission by Officer, project, department, approval (the level it is with and its approver, who returned it, or the outcome), submission date and workflow status. The project shows as blank until the Officer sets it.
 - [x] Filter submissions by workflow status.
 - [x] Search for a submission by project or Officer.
-- [x] Open a submission to see its worksheet, titled by the project (or the request, until the Officer names one) with the officer and due date beneath, plus the Approving Officer, when it was last submitted and when it was approved.
+- [x] Open a submission to see its worksheet, titled by the project (or the request, until the Officer names one) with the officer and due date beneath, when it was last submitted and approved, and its approval progress (4.5).
+- [x] See the request's approval levels on its page.
 
 ## 2.6 Generate fields from Excel column headers
 
@@ -310,7 +314,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [x] Rename the group, keeping the group name unique.
 - [x] Add and remove members, under the rules in 2.3.
 - [x] Save nothing when any rule is broken, and say which.
-- [x] Do not change requests already launched. Their worksheets keep their own Officer, project and Approving Officer.
+- [x] Do not change requests already launched. Their worksheets keep their own Officer, project and approvers.
 - [x] Delete only after a confirmation that says launched requests keep their worksheets but can no longer add officers from the group.
 - [x] Record every edit and deletion in the audit history.
 
@@ -322,7 +326,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 - [x] Select **Delete** from a request's "⋯" menu on the Collation Requests page, or from the request's own page.
 - [x] Delete only after a confirmation that says how many worksheets go with it, including any approved ones, and that this can't be undone.
-- [x] Delete the request with its worksheets and their remarks. Officers and Approving Officers no longer see it.
+- [x] Delete the request with its worksheets and their remarks. Officers and approvers no longer see it.
 - [x] Keep the template the request used.
 - [x] Record the deletion in the audit history.
 
@@ -339,7 +343,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 **Acceptance criteria**
 
 - [x] View requests assigned to me.
-- [x] See request name, template, project, department, deadline and status. The project shows "Not set yet" until I name it.
+- [x] See request name, template, project, department, deadline, status and approval (the level it is with). The project shows "Not set yet" until I name it.
 - [x] Search requests and filter by Returned, Overdue and Due this week.
 - [x] Show badges and counts of work waiting. There are no email or push notifications.
 - [x] Sort requests by deadline urgency, latest deadline, oldest submitted or request name.
@@ -358,102 +362,116 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 ## 3.3 Add remarks to a worksheet
 
-> **As an Officer (PMC),** I want to add remarks to my worksheet, so that I can provide additional context or explanation to my Approving Officer.
+> **As an Officer (PMC),** I want to add remarks to my worksheet, so that I can provide additional context or explanation to my approvers.
 
 **Acceptance criteria**
 
 - [x] Open the remarks or discussion panel from the collation request.
-- [x] Enter and save a remark while the worksheet is in Draft or Returned status.
-- [x] Display each remark with the author and timestamp.
-- [x] Allow the Officer to edit or delete their own remark before submission.
+- [x] Enter and save a remark while the worksheet is in Draft or Returned status. An approver writes while it is at their level.
+- [x] Display each remark with the author, their role (Officer, or the approver's level) and timestamp.
+- [x] Allow the author to edit or delete their own remark until the worksheet changes hands.
 - [x] Retain saved remarks when the Officer saves the worksheet as a draft.
-- [x] Make the Officer's remarks visible to the assigned Approving Officer after submission.
+- [x] Share a remark with the rest of the thread when the worksheet changes hands: the Officer's on submission, an approver's when they decide.
 - [x] Retain the remark history when a worksheet is returned and resubmitted.
-- [x] Keep remarks a private thread between the Officer and their Approving Officer. The PMO cannot see them, including from the request's worksheet view.
+- [x] Keep remarks a private thread between the Officer and their approvers (every level). The PMO cannot see them, including from the request's worksheet view.
 
 ## 3.4 Submit a worksheet
 
-> **As an Officer (PMC),** I want to submit my completed worksheet to my Approving Officer, so that the information can be reviewed and approved.
+> **As an Officer (PMC),** I want to submit my completed worksheet for approval, so that the information can be reviewed and approved.
 
 **Acceptance criteria**
 
 - [x] Prevent submission when required fields are incomplete.
 - [x] Submit the worksheet as one submission.
-- [x] Change the workflow status to Submitted.
-- [x] Enter the worksheet's project and choose its Approving Officer: anyone with an active account other than the Officer. Both are saved with the draft and required to submit.
-- [x] Route the submission to the chosen Approving Officer. Once the worksheet is first submitted the Approving Officer is fixed, so a returned worksheet goes back to them.
+- [x] Change the workflow status to In review, at the first level.
+- [x] Enter the worksheet's project and choose an approver for each of the request's levels: anyone with an active account other than the Officer, and a different person at each level. Both are saved with the draft and required to submit.
+- [x] Route the submission to the approver at the first level. Once the worksheet is first submitted the approvers are fixed, so a returned worksheet goes back to the same people.
 
-## 3.5 Review Approving Officer remarks
+## 3.5 Review approvers' remarks
 
-> **As an Officer (PMC),** I want to review remarks from my Approving Officer, so that I can understand the feedback and identify what needs to be corrected.
+> **As an Officer (PMC),** I want to review remarks from my approvers, so that I can understand the feedback and identify what needs to be corrected.
 
 **Acceptance criteria**
 
-- [x] Clearly indicate when a new Approving Officer remark is available.
+- [x] Clearly indicate when a new remark from an approver is available.
 - [x] Open the remarks or discussion panel from the returned submission.
 - [x] View each remark with the author and timestamp.
 - [x] View the complete remark history in chronological order.
-- [x] Keep the Approving Officer remarks visible while reviewing the returned worksheet.
+- [x] Keep the returning approver's remark visible while reviewing the returned worksheet, naming their level.
 
 ## 3.6 Correct and resubmit a returned worksheet
 
-> **As an Officer (PMC),** I want to correct my returned worksheet and resubmit it, so that the issues raised by my Approving Officer can be resolved and approval can proceed.
+> **As an Officer (PMC),** I want to correct my returned worksheet and resubmit it, so that the issues raised by my approver can be resolved and approval can proceed.
 
 **Acceptance criteria**
 
 - [x] Clearly identify the submission as Returned.
 - [x] View remarks in the discussion panel.
 - [x] Edit the returned worksheet.
-- [x] Resubmit the revised worksheet to the same Approving Officer.
-- [x] Change the workflow status to Resubmitted.
+- [x] Resubmit the revised worksheet straight to the level that returned it; the levels before it keep their approvals.
+- [x] Change the workflow status to In review, tagged Resubmitted.
 
 ---
 
 # Epic 4: Review and Approval
 
-**Primary persona: Approving Officer**
+**Primary persona: Approver**
 
 ## 4.1 View submissions awaiting review
 
-> **As an Approving Officer,** I want to view submissions assigned to me for review, so that I can manage my approval workload.
+> **As an approver,** I want to view the submissions I approve, so that I can manage my approval workload.
 
 **Acceptance criteria**
 
-- [x] View submissions awaiting my decision.
-- [x] See the Officer and relevant request details.
-- [x] See submission status and applicable deadline information.
+- [x] View every submitted worksheet with me in its approval chain, at any level. Drafts are not shown.
+- [x] Group the list by template, with a template filter.
+- [x] See which are awaiting my decision (at my level now), which are with other levels, which were returned to the Officer, and which are finished.
+- [x] See the Officer, relevant request details, status, approval (the level it is with) and deadline.
 - [x] Open a submission directly from the review list.
-- [x] Land on the review list after signing in whenever there are worksheets to approve, even with worksheets of my own, and see Reviews before Worksheets in the header.
+- [x] Land on the review list after signing in whenever there are worksheets to approve, even with worksheets of my own, and see Reviews before Worksheets in the header. Its badge counts the worksheets awaiting my decision.
 
 ## 4.2 Review an Officer submission
 
-> **As an Approving Officer,** I want to review the submitted worksheet and its values, so that I can verify the information before deciding.
+> **As an approver,** I want to review the submitted worksheet and its values, so that I can verify the information before deciding.
 
 **Acceptance criteria**
 
-- [x] Open the submitted worksheet in read-only review mode. The AO does not edit; any correction goes back to the Officer via Return (4.3).
+- [x] Open the submitted worksheet. It is read-only unless it is at my level.
+- [x] While it is at my level, correct its values in the worksheet grid, autosaved like the Officer's. The project and approvers stay the Officer's.
+- [x] Record each correction in the audit history with the fields changed, and show who last edited the values and when.
 - [x] Review every template-defined field.
 
 ## 4.3 Return a submission with remarks
 
-> **As an Approving Officer,** I want to return a submission and explain what must be corrected, so that the Officer can revise the information.
+> **As an approver,** I want to return a submission and explain what must be corrected, so that the Officer can revise the information.
 
 **Acceptance criteria**
 
 - [x] Return the submission to the Officer, giving the reason in the Return dialog. The reason is required and is posted to the remarks thread.
-- [x] Change the workflow status to Returned.
-- [x] Make the remark visible to the Officer.
+- [x] Change the workflow status to Returned, remembering the level that returned it: the resubmission comes straight back to that level.
+- [x] Make the remark visible to the Officer and the other approvers.
 
 ## 4.4 Approve a submission
 
-> **As an Approving Officer,** I want to approve an acceptable submission, so that it can be included in the PMO's consolidated reporting.
+> **As an approver,** I want to approve an acceptable submission, so that it moves on to the next level, or to the PMO's consolidated reporting after the last.
 
 **Acceptance criteria**
 
-- [x] Approve the complete submission after a plain confirmation. It asks for no remark: anything else to say goes in the remarks panel.
-- [x] Change the workflow status to Approved.
+- [x] Approve the submission at my level after a plain confirmation that says where it goes next. It asks for no remark: anything else to say goes in the remarks panel.
+- [x] Pass it to the next level, or, at the last level, change the workflow status to Approved.
 - [x] Make the approved worksheet available in the Master Worksheet.
 - [x] Update PMO progress and submission status.
+- [x] Only the approver at the deciding level can approve or return it.
+
+## 4.5 View approval progress
+
+> **As an Officer, approver or PMO,** I want to see where a worksheet is in its approval chain, so that I know who has approved it and who it is waiting for.
+
+**Acceptance criteria**
+
+- [x] Show each worksheet's progress step by step: submitted, each level with its approver and when they approved, then the outcome.
+- [x] Mark the level it is with, the level that returned it, levels still to come, and levels the deadline closed.
+- [x] Show the same progress in one line in the Officer's inbox, the review list and the PMO's submission tracking.
 
 ---
 
@@ -463,16 +481,16 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 
 ## 5.1 Auto-approve after the deadline
 
-> **As a PMO,** I want submitted items that remain undecided after the deadline to be automatically approved, so that the collation exercise can progress without an outstanding AO decision.
+> **As a PMO,** I want submitted items that remain undecided after the deadline to be automatically approved, so that the collation exercise can progress without outstanding approvals.
 
 **Acceptance criteria**
 
-- [x] Auto-approve submissions that are awaiting an AO decision (Submitted or Resubmitted) when the request deadline passes.
+- [x] Auto-approve submissions that are in review, at any level, when the request deadline passes. Approvals already given stay on record.
 - [x] Auto-approve Draft and Returned worksheets that have any values filled in, as filled, keeping blank cells.
 - [x] Mark Drafts with no values as Not submitted and exclude them from the Master Worksheet.
 - [x] Lock worksheets after the deadline. The deadline is a calendar date that closes at 23:59 SGT.
 - [x] Lock at the deadline itself, whenever the sweep runs: every save, submit, decision and remark checks the deadline. The status changes on the sweep's next run: on Kubernetes, the `xsemble-deadlines` CronJob runs `npm run jobs:deadlines` every five minutes (Singapore time); locally and in Docker Compose, the app runs it every minute (`DEADLINE_SWEEP_INTERVAL_SECONDS`).
-- [x] Record the status as Auto-approved, distinct from Approved by AO.
+- [x] Record the status as Auto-approved, distinct from Approved at the last level.
 - [x] Include Auto-approved worksheets in the Master Worksheet.
 
 ---
@@ -506,7 +524,7 @@ _Built as part of Phase 1._
 **Acceptance criteria**
 
 - [x] Sign in with the email held in the people directory and a password. The super admin is a person too, with their own email.
-- [x] One account per person. The PMO flag, and any Officer or AO assignments, decide what the account sees.
+- [x] One account per person. The PMO flag, and any Officer or approver assignments, decide what the account sees.
 - [x] Hash passwords with argon2id, with a minimum length of 12.
 - [x] Rate-limit logins per client IP, and lock the account after repeated failures. The client IP is the `X-Forwarded-For` entry added by the app's own proxies (`TRUSTED_PROXY_COUNT`), never one the client can forge.
 - [x] Give the same reply for an unknown email, a wrong password, and a locked or disabled account ("The email or password is not correct. Check them and try again."), so the reply never reveals whether an account exists.
@@ -562,14 +580,13 @@ _Built as part of Phase 1._
 
 # Workflow status model
 
-| Status        | Primary owner     | Meaning                                                                       |
-| ------------- | ----------------- | ----------------------------------------------------------------------------- |
-| Draft         | Officer           | Worksheet is still being prepared.                                            |
-| Submitted     | Approving Officer | Officer has submitted the worksheet for review.                               |
-| Returned      | Officer           | AO has returned the worksheet with remarks.                                   |
-| Resubmitted   | Approving Officer | Officer has corrected and resubmitted the worksheet.                          |
-| Approved      | PMO / System      | AO has approved the submission; the worksheet is available for consolidation. |
-| Auto-approved | PMO / System      | System approved an eligible undecided submission after the deadline.          |
-| Not submitted | PMO / System      | Deadline passed with no values; excluded from the Master Worksheet.           |
+| Status        | Primary owner      | Meaning                                                                                         |
+| ------------- | ------------------ | ----------------------------------------------------------------------------------------------- |
+| Draft         | Officer            | Worksheet is still being prepared.                                                              |
+| In review     | Approver (a level) | Submitted; the approver at the current level decides. Each approval moves it to the next level. |
+| Returned      | Officer            | An approver returned it with remarks; resubmitting resumes at that approver's level.            |
+| Approved      | PMO / System       | Approved at every level; the worksheet is available for consolidation.                          |
+| Auto-approved | PMO / System       | System approved an eligible undecided worksheet after the deadline.                             |
+| Not submitted | PMO / System       | Deadline passed with no values; excluded from the Master Worksheet.                             |
 
-Submitted and Resubmitted both display as "Awaiting review", with a "Resubmitted" tag on the second. These are the stored statuses, plus Not submitted.
+In review shows the level it is with ("In review · DD"), with a "Resubmitted" tag after a return. These are the stored statuses; the level is stored beside them.

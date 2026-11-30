@@ -42,7 +42,7 @@ export function DeleteRequestDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={`Delete ${request.name}?`}
-      description={`This permanently deletes the request and its ${plural(request.worksheets, "worksheet")}${approved}, with their remarks. Officers and Approving Officers lose access to it. This cannot be undone.`}
+      description={`This permanently deletes the request and its ${plural(request.worksheets, "worksheet")}${approved}, with their remarks. Officers and approvers lose access to it. This cannot be undone.`}
       confirmLabel="Delete request"
       destructive
       pending={pending}

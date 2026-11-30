@@ -4,7 +4,7 @@ import { type RawCell, rawToText } from "./excel-import";
 
 /**
  * 2.3 — Name, Email and Department columns. A person is identified by email, so it is required,
- * and each officer is listed once. Officers choose their own project and Approving Officer on
+ * and each officer is listed once. Officers choose their own project and approvers on
  * their worksheet (3.4), so the group doesn't hold them.
  */
 export type GroupUploadRow = {

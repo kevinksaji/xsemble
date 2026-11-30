@@ -35,7 +35,7 @@ export async function searchPeople(
 }
 
 /**
- * 3.4 — who an officer can choose as their Approving Officer: anyone with an active account (an AO
+ * 3.4 — who an officer can choose as an approver: anyone with an active account (an approver
  * reviews in the app), other than the officer themselves.
  */
 export async function searchApprovers(

@@ -36,7 +36,7 @@ const STATUS: Record<WorksheetRowStatus, { label: string; tone: Tone }> = {
 /**
  * 2.2 / 2.7 / 2.10 — every worksheet the launch would create, one row each: its officer (the PMC
  * column), whether it matches the pre-fill source, and the values it would start with, one column
- * per field. A row is what one officer sees; they add their project and Approving Officer later.
+ * per field. A row is what one officer sees; they add their project and approvers later.
  */
 export function WorksheetsTable({
   fields,

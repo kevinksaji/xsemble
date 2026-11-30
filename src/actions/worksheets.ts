@@ -5,145 +5,98 @@ import { z } from "zod";
 
 import { actorOf, requireUser } from "@/lib/auth/dal";
 import { defineAction } from "@/lib/define-action";
-import { remarkTurn } from "@/lib/domain/status";
-import { worksheetValuesSchema } from "@/lib/domain/worksheet";
-import { failure, ok } from "@/lib/errors/result";
+import { ok } from "@/lib/errors/result";
+import {
+  decideSchema,
+  saveDetailsSchema,
+  saveValuesSchema,
+  submitWorksheetSchema,
+} from "@/lib/schemas/worksheets";
 import { readSheetUpload } from "@/lib/spreadsheet";
 import { decideSubmission } from "@/repositories/approvals";
 import { type PersonSummary, searchApprovers } from "@/repositories/people";
-import { addRemark, editRemark, markRemarksRead } from "@/repositories/remarks";
-import { getSubmission, remarkParticipant } from "@/repositories/submissions";
 import {
+  saveSubmissionDetails,
   saveWorksheetValues,
   submitWorksheet,
 } from "@/repositories/worksheets";
 
-const worksheetInput = z.object({
-  submissionId: z.uuid(),
-  values: worksheetValuesSchema,
-  /** 3.4 — the officer's own project and Approving Officer; both may still be empty in a draft. */
-  project: z.string().max(300).nullable(),
-  approverPersonId: z.uuid().nullable(),
-  revision: z.number().int().min(0),
-});
+/** Worksheet writes: values, the officer's details, submit, and approvers' decisions. */
 
-const draftOf = (d: z.output<typeof worksheetInput>) => ({
-  values: d.values,
-  project: d.project,
-  approverPersonId: d.approverPersonId,
-});
-
-/** 3.2 — autosave (draft retained before submission). */
-export const saveWorksheetAction = defineAction(
-  { name: "worksheets.save", auth: requireUser, input: worksheetInput },
-  async (input, { user }) => {
+/** 3.2 / 4.2 — autosave of the values by whoever holds the worksheet. */
+export const saveValuesAction = defineAction(
+  {
+    name: "worksheets.save_values",
+    auth: requireUser,
+    input: saveValuesSchema,
+  },
+  async ({ submissionId, values, revision }, { user }) => {
     const saved = await saveWorksheetValues(
-      input.submissionId,
-      user.personId,
-      draftOf(input),
-      input.revision,
+      actorOf(user),
+      submissionId,
+      user,
+      values,
+      revision,
+    );
+    return saved.ok ? ok({ revision: saved.revision }) : saved;
+  },
+);
+
+/** 3.4 — the officer's project and approvers, saved with the draft. */
+export const saveDetailsAction = defineAction(
+  {
+    name: "worksheets.save_details",
+    auth: requireUser,
+    input: saveDetailsSchema,
+  },
+  async ({ submissionId, project, chain, revision }, { user }) => {
+    const saved = await saveSubmissionDetails(
+      submissionId,
+      user,
+      { project, chain },
+      revision,
     );
     return saved.ok ? ok({ revision: saved.revision }) : saved;
   },
 );
 
 /**
- * 3.4 / 3.6 — submit or resubmit the worksheet. A cell that blocks submission comes back in the
- * field errors under `values.<field id>` (see `valueIssuesFrom`).
+ * 3.4 / 3.6 — submit or resubmit the worksheet as saved. Missing details come back under
+ * `project` and `chain.<level>`, cells that block it under `values.<field id>`.
  */
 export const submitWorksheetAction = defineAction(
-  { name: "worksheets.submit", auth: requireUser, input: worksheetInput },
-  async (input, { user }) => {
+  {
+    name: "worksheets.submit",
+    auth: requireUser,
+    input: submitWorksheetSchema,
+  },
+  async ({ submissionId, revision }, { user }) => {
     const submitted = await submitWorksheet(
       actorOf(user),
-      input.submissionId,
-      user.personId,
-      draftOf(input),
-      input.revision,
+      submissionId,
+      user,
+      revision,
     );
     if (!submitted.ok) return submitted;
     revalidatePath("/worksheets");
-    return ok({ status: submitted.status });
+    return ok({ level: submitted.level, resubmitted: submitted.resubmitted });
   },
 );
 
-/** 4.3 / 4.4 — AO decision. Returning requires a remark. */
+/** 4.3 / 4.4 — the deciding approver approves, or returns it with a reason. */
 export const decideSubmissionAction = defineAction(
-  {
-    name: "worksheets.decide",
-    auth: requireUser,
-    input: z.object({
-      submissionId: z.uuid(),
-      decision: z.enum(["return", "approve"]),
-      remark: z.string().trim().max(5_000).nullable(),
-    }),
-  },
+  { name: "worksheets.decide", auth: requireUser, input: decideSchema },
   async ({ submissionId, decision, remark }, { user }) => {
     const decided = await decideSubmission(
       actorOf(user),
       submissionId,
-      user.personId,
+      user,
       decision,
       remark,
     );
     if (!decided.ok) return decided;
     revalidatePath("/reviews");
-    return ok({ status: decided.status });
-  },
-);
-
-// ─── Remarks ──────────────────────────────────────────────────────────────────
-
-const remarkBody = z.string().trim().min(1, "Write a remark first.").max(5_000);
-
-/** 3.3 / 4.3 — a party may add remarks during their own turn, before the deadline. */
-export const addRemarkAction = defineAction(
-  {
-    name: "remarks.add",
-    auth: requireUser,
-    input: z.object({ submissionId: z.uuid(), body: remarkBody }),
-  },
-  async ({ submissionId, body }, { user }) => {
-    const sub = await getSubmission(submissionId);
-    if (!sub) return failure("not_found");
-    const role = remarkParticipant(sub, user);
-    if (!role) return failure("remarks_not_participant");
-    if (sub.deadlineAt.getTime() <= Date.now())
-      return failure("remarks_closed");
-    if (remarkTurn(sub.status) !== role)
-      return failure(
-        role === "officer" ? "remarks_officer_turn" : "remarks_approver_turn",
-      );
-    await addRemark(sub.id, user.id, body);
-    return ok();
-  },
-);
-
-/** 3.3 — authors can edit or delete (`body: null`) their own remark until the turn ends. */
-export const updateRemarkAction = defineAction(
-  {
-    name: "remarks.update",
-    auth: requireUser,
-    input: z.object({ remarkId: z.uuid(), body: remarkBody.nullable() }),
-  },
-  async ({ remarkId, body }, { user }) => {
-    const updated = await editRemark(remarkId, user.id, body);
-    return updated ? ok() : failure("remark_locked");
-  },
-);
-
-/** 3.5 — clears the "new remark" indicator for the viewer: the officer or their AO (3.3). */
-export const markRemarksReadAction = defineAction(
-  {
-    name: "remarks.mark_read",
-    auth: requireUser,
-    input: z.object({ submissionId: z.uuid() }),
-  },
-  async ({ submissionId }, { user }) => {
-    const sub = await getSubmission(submissionId);
-    if (!sub || !remarkParticipant(sub, user)) return failure("not_found");
-    await markRemarksRead(sub.id, user.id);
-    return ok();
+    return ok({ status: decided.status, nextLevel: decided.nextLevel });
   },
 );
 
@@ -157,7 +110,7 @@ export const parseWorksheetFileAction = defineAction(
   (formData) => readSheetUpload(formData),
 );
 
-/** 3.4 — the Approving Officers an officer can pick from. A read for the picker, so it returns data. */
+/** 3.4 — the people an officer can pick as approvers. A read for the picker, so it returns data. */
 export async function searchApproversAction(
   q: string,
 ): Promise<PersonSummary[]> {

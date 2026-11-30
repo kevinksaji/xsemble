@@ -2,30 +2,58 @@ import "server-only";
 
 import { and, eq, sql } from "drizzle-orm";
 
-import { collationRequests, people, remarks, submissions } from "@/db/schema";
+import {
+  collationRequests,
+  people,
+  remarks,
+  submissionApprovers,
+  submissions,
+} from "@/db/schema";
 import { getDb } from "@/lib/db";
-import { type SubmissionStatus, transition } from "@/lib/domain/status";
+import { type AccessUser, viewerOf } from "@/lib/domain/access";
+import {
+  approve,
+  returnAt,
+  type SubmissionStatus,
+  turnHolder,
+} from "@/lib/domain/review";
 import { type ActionFailure, failure } from "@/lib/errors/result";
 
 import { type Actor, recordAudit } from "./audit";
+import { loadChains, partiesOf } from "./submissions";
 
-/** AO decisions (4.3, 4.4). */
+/** Approvers' decisions, level by level (4.3, 4.4). */
 
+type Decision = {
+  status: SubmissionStatus;
+  /** The level deciding next, when it moved on to one. */
+  nextLevel: string | null;
+};
+
+/**
+ * 4.3 / 4.4 — the approver at the deciding level approves (on to the next level, or approved
+ * after the last) or returns it to the officer with a reason, posted to the remarks thread.
+ * Approvals of earlier levels stay: resubmitting resumes at the level that returned it.
+ */
 export async function decideSubmission(
   actor: NonNullable<Actor>,
   id: string,
-  approverPersonId: string,
+  user: AccessUser,
   decision: "return" | "approve",
   remark: string | null,
-): Promise<{ ok: true; status: SubmissionStatus } | ActionFailure> {
+): Promise<({ ok: true } & Decision) | ActionFailure> {
   return getDb().transaction(async (tx) => {
     const [row] = await tx
       .select({
         status: submissions.status,
-        deadlineAt: collationRequests.deadlineAt,
-        requestName: collationRequests.name,
+        currentLevel: submissions.currentLevel,
+        reviewRound: submissions.reviewRound,
+        officerPersonId: submissions.officerPersonId,
         project: submissions.project,
         officerName: people.name,
+        requestName: collationRequests.name,
+        approvalLevels: collationRequests.approvalLevels,
+        deadlineAt: collationRequests.deadlineAt,
       })
       .from(submissions)
       .innerJoin(
@@ -33,44 +61,74 @@ export async function decideSubmission(
         eq(collationRequests.id, submissions.requestId),
       )
       .innerJoin(people, eq(people.id, submissions.officerPersonId))
-      .where(
-        and(
-          eq(submissions.id, id),
-          eq(submissions.approverPersonId, approverPersonId),
-        ),
-      )
+      .where(eq(submissions.id, id))
       .for("update", { of: submissions });
     if (!row) return failure("not_found");
-    if (row.deadlineAt.getTime() <= Date.now())
-      return failure("submission_auto_approved");
-    if (decision === "return" && !remark?.trim())
+    const chain = (await loadChains(tx, [id])).get(id) ?? [];
+    const parties = partiesOf({ ...row, chain });
+    const viewer = viewerOf(parties, user, "approver");
+    if (viewer?.kind !== "approver") return failure("not_found");
+    if (parties.deadlinePassed) return failure("submission_auto_approved");
+    const holder = turnHolder(parties.state);
+    if (holder?.kind !== "approver") return failure("status_changed");
+    if (!viewer.levels.includes(holder.level)) return failure("not_your_turn");
+    const reason = remark?.trim() ?? "";
+    if (decision === "return" && !reason)
       return failure("return_needs_remark", { field: "remark" });
-    const t = transition(row.status, decision);
+
+    const levels = row.approvalLevels;
+    const t =
+      decision === "approve"
+        ? approve(parties.state, holder.level, levels.length)
+        : returnAt(parties.state, holder.level);
     if (!t.ok) return failure("status_changed");
-    if (remark?.trim())
-      await tx.insert(remarks).values({
-        submissionId: id,
-        authorUserId: actor.id,
-        body: remark.trim(),
-      });
+    const { next } = t;
+    const final = next.status === "approved";
+
+    if (decision === "approve")
+      await tx
+        .update(submissionApprovers)
+        .set({ approvedAt: sql`now()`, approvedById: actor.id })
+        .where(
+          and(
+            eq(submissionApprovers.submissionId, id),
+            eq(submissionApprovers.level, holder.level),
+          ),
+        );
+    else
+      // Written in the same transaction as the turn changes, so it is shared with the officer.
+      await tx
+        .insert(remarks)
+        .values({ submissionId: id, authorUserId: actor.id, body: reason });
     await tx
       .update(submissions)
       .set({
-        status: t.next,
-        statusChangedAt: sql`now()`,
-        decidedAt: decision === "approve" ? sql`now()` : null,
-        decidedById: decision === "approve" ? actor.id : null,
+        status: next.status,
+        currentLevel: next.currentLevel,
+        turnStartedAt: sql`now()`,
         revision: sql`${submissions.revision} + 1`,
+        ...(final && { decidedAt: sql`now()`, decidedById: actor.id }),
       })
       .where(eq(submissions.id, id));
+
+    const level = levels[holder.level].name;
+    const position = `${level} (${holder.level + 1} of ${levels.length})`;
     await recordAudit(tx, {
       actor,
       action:
         decision === "approve" ? "submission.approve" : "submission.return",
       entityType: "submission",
       entityId: id,
-      summary: `${decision === "approve" ? "Approved" : "Returned"} ${row.officerName}'s "${row.requestName}"${row.project ? ` · ${row.project}` : ""}`,
+      summary: `${decision === "approve" ? (final ? "Approved (final)" : "Approved") : "Returned"} ${row.officerName}'s "${row.requestName}"${row.project ? ` · ${row.project}` : ""} as ${position}`,
+      details: { level: holder.level, final },
     });
-    return { ok: true, status: t.next };
+    return {
+      ok: true,
+      status: next.status,
+      nextLevel:
+        next.status === "in_review" && next.currentLevel !== null
+          ? levels[next.currentLevel].name
+          : null,
+    };
   });
 }

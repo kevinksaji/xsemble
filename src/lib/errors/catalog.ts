@@ -280,39 +280,50 @@ export const ERRORS = {
     kind: "precondition_failed",
     message: "The deadline has passed, so this worksheet is locked.",
   },
-  worksheet_with_approver: {
+  not_your_turn: {
     kind: "precondition_failed",
     message:
-      "This worksheet is with your Approving Officer, so it cannot be edited now.",
+      "This worksheet is not with you at the moment, so you cannot change it now.",
   },
   worksheet_stale: {
     kind: "conflict",
     message:
       "This worksheet changed in another tab or window. Reload to continue.",
   },
-  approver_fixed: {
+  approval_chain_fixed: {
     kind: "precondition_failed",
     message:
-      "Your Approving Officer cannot change after the worksheet has been submitted.",
+      "Your approvers cannot change after the worksheet has been submitted.",
+  },
+  approval_chain_invalid: {
+    kind: "invalid_input",
+    message:
+      "Some of the approvers you chose cannot approve this worksheet. Choose someone else where shown.",
   },
   approver_is_self: {
     kind: "invalid_input",
-    message: "You cannot be your own Approving Officer. Choose someone else.",
+    message: "You cannot approve your own worksheet. Choose someone else.",
+  },
+  approver_repeated: {
+    kind: "invalid_input",
+    message:
+      "This person already approves at another level. Choose someone else.",
   },
   approver_inactive: {
     kind: "invalid_input",
     message:
-      "This person does not have an active account. Choose another Approving Officer.",
+      "This person does not have an active account. Choose someone else.",
   },
   submission_details_missing: {
     kind: "invalid_input",
     message:
-      "Enter your project and choose your Approving Officer before you submit.",
+      "Enter your project and choose an approver for every level before you submit.",
   },
   project_required: { kind: "invalid_input", message: "Enter your project." },
   approver_required: {
     kind: "invalid_input",
-    message: "Choose your Approving Officer.",
+    message: ({ level }: { level: string }) =>
+      `Choose who approves as ${level}.`,
   },
   worksheet_empty: {
     kind: "invalid_input",
@@ -345,7 +356,7 @@ export const ERRORS = {
   // ─── Remarks (3.3, 4.3) ───────────────────────────────────────────────────────
   remarks_not_participant: {
     kind: "forbidden",
-    message: "Only the officer and their Approving Officer can add remarks.",
+    message: "Only the officer and their approvers can add remarks.",
   },
   remarks_closed: {
     kind: "precondition_failed",

@@ -1,7 +1,7 @@
 /**
  * What the header shows each person (7.1). Pure so it can be tested: the PMO and super
  * admin flags decide the PMO / admin items, and the person's assignments decide the Officer and
- * Approving Officer items. Pages and actions still re-check access on the server; this is
+ * Approver items. Pages and actions still re-check access on the server; this is
  * navigation only.
  */
 export type NavItem = { href: string; label: string; badge?: number };
@@ -16,12 +16,12 @@ export type NavCounts = {
   /** Worksheets the person is the officer on. */
   assigned: number;
   needsAttention: number;
-  /** Worksheets the person is the Approving Officer on, submitted or not. */
+  /** Submitted worksheets with the person in their approval chain. */
   reviewing: number;
   awaitingReview: number;
 };
 
-/** An Approving Officer: they have worksheets to approve, whether or not they also have their own. */
+/** An approver: they have worksheets to approve, whether or not they also have their own. */
 function isApproverFirst(counts: NavCounts | null): boolean {
   return (counts?.reviewing ?? 0) > 0;
 }
@@ -87,6 +87,6 @@ export function roleLabelsFor(
     user.isSuperAdmin && "Super admin",
     user.isPmo && "PMO",
     (counts?.assigned ?? 0) > 0 && "Officer",
-    (counts?.reviewing ?? 0) > 0 && "Approving Officer",
+    (counts?.reviewing ?? 0) > 0 && "Approver",
   ].filter((r): r is string => Boolean(r));
 }

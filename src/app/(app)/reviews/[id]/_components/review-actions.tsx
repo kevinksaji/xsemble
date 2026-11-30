@@ -27,17 +27,30 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useServerAction } from "@/hooks/use-server-action";
 import { errorMessage } from "@/lib/errors/catalog";
+import type { ActionResult } from "@/lib/errors/result";
 
 /**
- * 4.3 return: a dialog that asks for the reason (required), posted to the remarks thread.
- * 4.4 approve: a plain confirmation; anything else to say goes in the remarks panel.
+ * 4.3 return: a dialog that asks for the reason (required), posted to the remarks thread; the
+ * officer's resubmission comes straight back to this level.
+ * 4.4 approve: a plain confirmation saying where it goes next (the next level, or the PMO).
+ * Pending edits are saved first (`beforeDecide`), so the decision is about what was saved.
  */
 export function ReviewActions({
   submissionId,
   canDecide,
+  level,
+  nextLevel,
+  beforeDecide,
+  className,
 }: {
   submissionId: string;
   canDecide: boolean;
+  /** The deciding level, e.g. "DD". */
+  level: string;
+  /** The level after this one; null when this is the last. */
+  nextLevel: string | null;
+  beforeDecide: () => Promise<ActionResult<unknown>>;
+  className?: string;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<"return" | "approve" | null>(null);
@@ -54,17 +67,22 @@ export function ReviewActions({
       return;
     }
     run(
-      () =>
-        decideSubmissionAction({
+      async () => {
+        const saved = await beforeDecide();
+        if (!saved.ok) return saved;
+        return decideSubmissionAction({
           submissionId,
           decision: mode,
           remark: mode === "return" ? remark.trim() : null,
-        }),
+        });
+      },
       {
-        success:
-          mode === "approve"
-            ? "Submission approved"
-            : "Returned to the officer",
+        success: (d) =>
+          mode === "return"
+            ? "Returned to the officer"
+            : d.nextLevel
+              ? `Approved and sent to ${d.nextLevel}`
+              : "Approved. It goes to the PMO.",
         onSuccess: () => router.push("/reviews"),
         inline: true,
         onError: (f) => {
@@ -79,7 +97,7 @@ export function ReviewActions({
   };
 
   return (
-    <ActionBar>
+    <ActionBar className={className}>
       <Button
         variant="ghost"
         render={<Link href="/reviews" />}
@@ -95,15 +113,19 @@ export function ReviewActions({
           </Button>
           <Button onClick={() => setMode("approve")}>
             <CheckIcon />
-            Approve submission
+            {nextLevel ? `Approve and send to ${nextLevel}` : "Approve (final)"}
           </Button>
         </div>
       )}
       <ConfirmDialog
         open={mode === "approve"}
         onOpenChange={(o) => !o && setMode(null)}
-        title="Approve this submission?"
-        description="Its values go into the PMO's Master Worksheet."
+        title={`Approve as ${level}?`}
+        description={
+          nextLevel
+            ? `It goes to ${nextLevel} for the next approval.`
+            : "This is the final approval: its values go into the PMO's Master Worksheet."
+        }
         confirmLabel="Approve"
         pending={pending}
         onConfirm={decide}
@@ -116,7 +138,8 @@ export function ReviewActions({
           <DialogHeader>
             <DialogTitle>Return to the officer?</DialogTitle>
             <DialogDescription>
-              The officer can correct the worksheet and resubmit it to you.
+              The officer can correct the worksheet. When they resubmit, it
+              comes straight back to you.
             </DialogDescription>
           </DialogHeader>
           <Field data-invalid={Boolean(remarkError)}>
@@ -139,7 +162,8 @@ export function ReviewActions({
             />
             <FieldError id="decision-remark-error">{remarkError}</FieldError>
             <FieldDescription>
-              Posted to the remarks thread, where the officer sees it.
+              Posted to the remarks thread, where the officer and the other
+              approvers see it.
             </FieldDescription>
           </Field>
           <DialogFooter>

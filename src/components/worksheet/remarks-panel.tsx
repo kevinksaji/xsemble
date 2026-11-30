@@ -7,7 +7,7 @@ import {
   addRemarkAction,
   markRemarksReadAction,
   updateRemarkAction,
-} from "@/actions/worksheets";
+} from "@/actions/remarks";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
@@ -160,8 +160,7 @@ export function RemarksPanel({
             <EmptyHeader>
               <EmptyTitle className="text-sm">No remarks yet</EmptyTitle>
               <EmptyDescription className="text-xs">
-                Remarks are shared between the officer and their Approving
-                Officer.
+                Remarks are shared between the officer and their approvers.
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -185,7 +184,7 @@ export function RemarksPanel({
                             <Avatar size="sm" title={r.authorName}>
                               <AvatarFallback
                                 className={cn(
-                                  r.authorRole === "approver" &&
+                                  r.author.kind === "approver" &&
                                     "bg-primary/15 text-primary",
                                 )}
                               >
@@ -236,6 +235,14 @@ export function RemarksPanel({
                               </Bubble>
                             )}
                             <MessageFooter className="gap-1">
+                              {r.author.kind !== "other" && (
+                                <span>
+                                  {r.author.kind === "approver"
+                                    ? r.author.levelName
+                                    : "Officer"}{" "}
+                                  ·
+                                </span>
+                              )}
                               <time dateTime={r.createdAt.toISOString()}>
                                 {formatDateTime(r.createdAt)}
                                 {r.editedAt && " · edited"}

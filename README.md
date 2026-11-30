@@ -2,10 +2,12 @@
 
 Internal data-collation tool for PMG.
 
-A PMO builds a template (or imports one from Excel), launches a collation request to a group of
-officers, each officer fills one worksheet, names its project, and submits it to the Approving
-Officer (AO) they choose, AOs approve or return with remarks, and the PMO downloads every approved
-worksheet as one line of a Master Worksheet. Undecided work is auto-approved at the deadline.
+A PMO builds a template (or imports one from Excel) and launches a collation request to a group of
+officers, with its approval levels (Head, DD, Director by default). Each officer fills one
+worksheet, names its project, picks an approver for each level and submits it. Each approver in
+turn approves it (on to the next level), corrects its values, or returns it with remarks; a
+resubmission resumes at the level that returned it. The PMO downloads every approved worksheet as
+one line of a Master Worksheet. Undecided work is auto-approved at the deadline.
 
 - Requirements (the user stories): [`docs/PLAN.md`](docs/PLAN.md)
 - Conventions, architecture and layering: [`CLAUDE.md`](CLAUDE.md)

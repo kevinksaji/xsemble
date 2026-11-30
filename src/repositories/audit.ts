@@ -23,7 +23,7 @@ type AuditAction =
   | "submission.approve"
   | "submission.auto_approve"
   | "submission.not_submitted"
-  | "submission.change_approver"
+  | "submission.edit"
   | "account.bootstrap"
   | "account.create"
   | "account.activate"

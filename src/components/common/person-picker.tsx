@@ -30,7 +30,7 @@ const TYPING_REASONS = ["input-change", "input-clear", "input-paste"];
 
 /**
  * Searches people server-side with `search` (shadcn Combobox, filtering off): the whole directory
- * for a PMO building a group, or the possible Approving Officers for an officer (3.4).
+ * for a PMO building a group, or the possible approvers for an officer (3.4).
  * Without `value` it is an "add someone" search that clears after each pick; with `value`
  * it shows the parent's current choice whenever the popup is closed.
  */

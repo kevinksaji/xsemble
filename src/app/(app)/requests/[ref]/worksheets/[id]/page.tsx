@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { FactItem } from "@/components/common/key-value-item";
+import { ApprovalProgress } from "@/components/worksheet/approval-progress";
 import { SubmissionSummary } from "@/components/worksheet/submission-summary";
 import { WorksheetCard } from "@/components/worksheet/worksheet-card";
 import { worksheetQuery } from "@/data/worksheets";
@@ -31,9 +32,6 @@ export default async function PmoWorksheetPage({
         ]}
         facts={
           <>
-            <FactItem label="Approving Officer">
-              {s.approverName ?? "—"}
-            </FactItem>
             <FactItem label="Last submitted">
               {when(s.lastSubmittedAt)}
             </FactItem>
@@ -49,12 +47,15 @@ export default async function PmoWorksheetPage({
           </>
         }
       />
-      {/* 3.3 — no remarks: they are private to the officer and their Approving Officer. */}
-      <WorksheetCard
-        fields={s.fields}
-        values={s.values}
-        officerName={s.officerName}
-      />
+      {/* 3.3 — no remarks: they are private to the officer and their approvers. */}
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <WorksheetCard
+          fields={s.fields}
+          values={s.values}
+          officerName={s.officerName}
+        />
+        <ApprovalProgress steps={view.progress} />
+      </div>
     </>
   );
 }

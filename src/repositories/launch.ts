@@ -11,6 +11,7 @@ import {
 } from "@/db/schema";
 import { generateRequestRef } from "@/lib/auth/tokens";
 import { type Db, getDb, type Tx } from "@/lib/db";
+import type { ApprovalLevel } from "@/lib/domain/approval-levels";
 import { mapValuesToFields } from "@/lib/domain/copy-rows";
 import { deadlineAtFromDate } from "@/lib/domain/deadline";
 import type { TemplateField } from "@/lib/domain/fields";
@@ -20,7 +21,7 @@ import {
   nameKey,
 } from "@/lib/domain/officer";
 import { checkPrefillRows, type PrefillRow } from "@/lib/domain/prefill-rows";
-import { APPROVED } from "@/lib/domain/status";
+import { isApproved } from "@/lib/domain/review";
 import {
   hasValues,
   pickFieldValues,
@@ -35,7 +36,7 @@ import { createTemplateInTx, templateNameTaken } from "./templates";
 
 /**
  * Launching a request and adding officers to it (2.1, 2.7, 2.10). A request goes to one group;
- * each recipient is a member of it and gets one worksheet, whose project and Approving Officer
+ * each recipient is a member of it and gets one worksheet, whose project and approvers
  * they choose themselves before submitting (3.4).
  */
 
@@ -185,7 +186,7 @@ async function loadRequestSource(
     // Only an approved worksheet carries its values over; the others still count as an officer.
     rows: worksheets.map((w): PrefillRow => ({
       officer: w.officer,
-      values: APPROVED.includes(w.status) ? w.values : {},
+      values: isApproved(w.status) ? w.values : {},
     })),
   };
 }
@@ -332,6 +333,8 @@ export async function launchRequest(
     deadlineDate: string;
     groupId: string;
     memberIds: string[];
+    /** 2.1 — the approval levels, checked by `approvalLevelsSchema`. */
+    approvalLevels: ApprovalLevel[];
     template: LaunchTemplate;
     prefill: LaunchPrefill | null;
   },
@@ -397,6 +400,7 @@ async function launchInTx(
       templateName: template.name,
       templateVersion: template.version,
       fields: template.fields,
+      approvalLevels: input.approvalLevels,
       groupId: group.id,
       deadlineDate: input.deadlineDate,
       deadlineAt: deadlineAtFromDate(input.deadlineDate),
@@ -419,6 +423,7 @@ async function launchInTx(
       templateId: template.id,
       templateVersion: template.version,
       groupId: group.id,
+      approvalLevels: input.approvalLevels.map((l) => l.name),
       ...source?.audit,
     },
   });

@@ -2,51 +2,51 @@ import type { Metadata } from "next";
 
 import { StatCard, StatGrid } from "@/components/common/stat-card";
 import { PageHeader } from "@/components/layout/page-header";
-import { InboxTable } from "@/components/worksheet/inbox-table";
 import { reviewQueueQuery } from "@/data/worksheets";
 import { requireUser } from "@/lib/auth/dal";
-import { APPROVED, AWAITING_REVIEW } from "@/lib/domain/status";
+
+import { isApprovedByMe, isAwaitingMe } from "./_components/queue-rules";
+import { ReviewQueueTable } from "./_components/review-queue-table";
 
 export const metadata: Metadata = { title: "Reviews" };
 
+/** 4.1 — the worksheets this person approves at some level, grouped by template. */
 export default async function ReviewsPage() {
   await requireUser();
   const items = await reviewQueueQuery();
-  const awaiting = items.filter((i) => AWAITING_REVIEW.includes(i.status));
+  const awaiting = items.filter(isAwaitingMe);
   return (
     <>
       <PageHeader
         title="Reviews"
-        description="Worksheets submitted to you for approval."
+        description="Worksheets you approve at one level of their approval chain."
       />
       <StatGrid>
         <StatCard
           label="All submissions"
           value={items.length}
-          hint="Submitted to you"
+          hint="You are one of their approvers"
         />
         <StatCard
-          label="Awaiting review"
+          label="Awaiting you"
           value={awaiting.length}
-          hint="Need your decision"
+          hint="At your level now"
           tone="info"
         />
         <StatCard
-          label="Approved"
-          value={items.filter((i) => APPROVED.includes(i.status)).length}
-          hint="Including auto-approved"
+          label="Approved by you"
+          value={items.filter(isApprovedByMe).length}
+          hint="At your level"
           tone="success"
         />
         <StatCard
           label="Due within 3 days"
-          value={
-            awaiting.filter((i) => !i.deadlinePassed && i.daysLeft <= 3).length
-          }
+          value={awaiting.filter((i) => i.daysLeft <= 3).length}
           hint="Auto-approved at the deadline"
           tone="danger"
         />
       </StatGrid>
-      <InboxTable items={items} mode="review" />
+      <ReviewQueueTable items={items} />
     </>
   );
 }

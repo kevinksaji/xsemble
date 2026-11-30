@@ -71,6 +71,20 @@
       "when": 1794648552620,
       "tag": "0009_drop_template_based_on",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796024526977,
+      "tag": "0010_approval_chain",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796024557041,
+      "tag": "0011_review_statuses",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,7 @@
 
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { KeyValueItem, KeyValueList } from "@/components/common/key-value-item";
+import type { ApprovalLevel } from "@/lib/domain/approval-levels";
 import { formatDate } from "@/lib/domain/deadline";
 
 /** 2.2 — the "Launch collation request?" confirmation before launching. */
@@ -13,6 +14,7 @@ export function ConfirmLaunchDialog({
   name,
   recipients,
   deadline,
+  approvalLevels,
 }: {
   open: boolean;
   onBack: () => void;
@@ -21,6 +23,7 @@ export function ConfirmLaunchDialog({
   name: string;
   recipients: number;
   deadline: string;
+  approvalLevels: ApprovalLevel[];
 }) {
   return (
     <ConfirmDialog
@@ -38,6 +41,9 @@ export function ConfirmLaunchDialog({
         <KeyValueItem label="Recipients">{recipients} selected</KeyValueItem>
         <KeyValueItem label="Deadline">
           {formatDate(deadline)}, 11:59pm SGT
+        </KeyValueItem>
+        <KeyValueItem label="Approval levels">
+          {approvalLevels.map((l) => l.name.trim()).join(" → ")}
         </KeyValueItem>
       </KeyValueList>
     </ConfirmDialog>

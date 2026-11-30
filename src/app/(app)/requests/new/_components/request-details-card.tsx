@@ -25,12 +25,13 @@ import type {
   LaunchFormValues,
 } from "@/lib/schemas/requests";
 
+import { ApprovalLevelsField } from "./approval-levels-field";
 import { DeadlineField } from "./deadline-field";
 
 /**
  * 2.1 — the request's details, the first card of the launch page: its template (chosen, or named
- * when it is new), then the exercise's name, description and deadline. Each field shows its
- * error once the page is submitted.
+ * when it is new), then the exercise's name, description, deadline and approval levels. Each
+ * field shows its error once the page is submitted.
  */
 export function RequestDetailsCard({
   form,
@@ -116,6 +117,7 @@ export function RequestDetailsCard({
               />
             )}
           />
+          <ApprovalLevelsField form={form} />
         </FieldGroup>
       </CardContent>
     </Card>

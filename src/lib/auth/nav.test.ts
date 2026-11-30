@@ -103,7 +103,7 @@ describe("role labels", () => {
         { ...person, isPmo: true },
         { ...none, assigned: 1, reviewing: 1 },
       ),
-    ).toEqual(["PMO", "Officer", "Approving Officer"]);
+    ).toEqual(["PMO", "Officer", "Approver"]);
     expect(roleLabelsFor(person, none)).toEqual([]);
   });
 });

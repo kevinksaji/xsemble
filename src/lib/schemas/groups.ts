@@ -12,7 +12,7 @@ const isEmail = (value: string | null | undefined) =>
 /**
  * 2.3 — one row of the group dialog: an officer (PMC). A person is identified by email: `personId`
  * null means a new person, typed in or uploaded, who needs a name and an email. Display-only fields
- * of existing people are ignored on save. Officers choose their own project and Approving Officer
+ * of existing people are ignored on save. Officers choose their own project and approvers
  * on their worksheet (3.4), so a member is just the person.
  */
 const groupMemberSchema = z

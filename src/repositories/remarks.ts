@@ -2,39 +2,50 @@ import "server-only";
 
 import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 
-import { people, remarkReads, remarks, submissions, users } from "@/db/schema";
+import {
+  collationRequests,
+  people,
+  remarkReads,
+  remarks,
+  submissions,
+  users,
+} from "@/db/schema";
 import { getDb } from "@/lib/db";
-import { remarkTurn } from "@/lib/domain/status";
 
-import { getSubmission } from "./submissions";
+import type { SubmissionDetail } from "./submissions";
 
-/** Remarks (3.3, 3.5, 4.3). */
+/** The remarks thread of a worksheet, between its officer and its approvers (3.3, 3.5, 4.3). */
+
+/** Who wrote a remark: the officer, or the approver at a level (named, e.g. "DD"). */
+type RemarkAuthor =
+  | { kind: "officer" }
+  | { kind: "approver"; levelName: string }
+  | { kind: "other" };
 
 export type RemarkView = {
   id: string;
   body: string;
   authorUserId: string;
   authorName: string;
-  authorRole: "officer" | "approver" | "other";
+  author: RemarkAuthor;
   createdAt: Date;
   editedAt: Date | null;
   canEdit: boolean;
 };
 
 /**
- * A remark becomes visible to the other party once the turn it was written in ends
- * (the next status change): officer notes appear for the AO on submission (3.3), AO
- * remarks appear for the officer on return (4.3). Authors always see their own.
- *
- * 3.3 — the thread is private to the officer and their AO, so only they can be the viewer; the
- * PMO is not a role here.
+ * A remark is shared with the rest of the thread once the turn it was written in ends (the
+ * worksheet changes hands): the officer's notes on submission (3.3), an approver's when they
+ * decide (4.3). Authors always see their own. Only thread members call this (`threadMember`).
  */
 export async function listRemarks(
-  submissionId: string,
-  viewer: { userId: string; role: "officer" | "approver" },
+  sub: SubmissionDetail,
+  viewer: {
+    userId: string;
+    /** Whether the viewer may write now (their turn, before the deadline). */
+    canRemark: boolean;
+  },
 ): Promise<RemarkView[]> {
-  const sub = await getSubmission(submissionId);
-  if (!sub) return [];
   const rows = await getDb()
     .select({
       id: remarks.id,
@@ -44,9 +55,9 @@ export async function listRemarks(
       authorPersonId: users.personId,
       createdAt: remarks.createdAt,
       editedAt: remarks.editedAt,
-      // Written during the current turn: after the last status change. Compared in the database,
-      // where timestamps keep microseconds (a JS Date keeps only milliseconds).
-      inCurrentTurn: sql<boolean>`${remarks.createdAt} > ${submissions.statusChangedAt}`,
+      // Written during the current turn. Compared in the database, where timestamps keep
+      // microseconds (a JS Date keeps only milliseconds).
+      inCurrentTurn: sql<boolean>`${remarks.createdAt} > ${submissions.turnStartedAt}`,
     })
     .from(remarks)
     .innerJoin(submissions, eq(submissions.id, remarks.submissionId))
@@ -54,41 +65,30 @@ export async function listRemarks(
     .innerJoin(people, eq(people.id, users.personId))
     .where(
       and(
-        eq(remarks.submissionId, submissionId),
+        eq(remarks.submissionId, sub.id),
         isNull(remarks.deletedAt),
-        // The other party's remarks appear once the turn they were written in has ended.
         or(
           eq(remarks.authorUserId, viewer.userId),
-          sql`${remarks.createdAt} <= ${submissions.statusChangedAt}`,
+          sql`${remarks.createdAt} <= ${submissions.turnStartedAt}`,
         ),
       ),
     )
     .orderBy(asc(remarks.createdAt));
-  const turn = remarkTurn(sub.status);
-  const open = sub.deadlineAt.getTime() > Date.now();
-  return rows.map((r) => {
-    const authorRole =
-      r.authorPersonId === sub.officerPersonId
-        ? "officer"
-        : r.authorPersonId === sub.approverPersonId
-          ? "approver"
-          : "other";
-    return {
-      id: r.id,
-      body: r.body,
-      authorUserId: r.authorUserId,
-      authorName: r.authorName,
-      authorRole,
-      createdAt: r.createdAt,
-      editedAt: r.editedAt,
-      // 3.3 — editable by its author until the turn ends (e.g. before submission).
-      canEdit:
-        open &&
-        r.authorUserId === viewer.userId &&
-        turn === viewer.role &&
-        r.inCurrentTurn,
-    };
-  });
+  const authorOf = (personId: string): RemarkAuthor => {
+    if (personId === sub.officerPersonId) return { kind: "officer" };
+    const link = sub.chain.find((c) => c.personId === personId);
+    const level = link && sub.approvalLevels[link.level];
+    return level
+      ? { kind: "approver", levelName: level.name }
+      : { kind: "other" };
+  };
+  return rows.map(({ authorPersonId, inCurrentTurn, ...r }) => ({
+    ...r,
+    author: authorOf(authorPersonId),
+    // 3.3 — editable by its author until the turn it was written in ends.
+    canEdit:
+      viewer.canRemark && r.authorUserId === viewer.userId && inCurrentTurn,
+  }));
 }
 
 export async function addRemark(
@@ -103,27 +103,17 @@ export async function addRemark(
   return row;
 }
 
+/**
+ * 3.3 — the author edits (or, with `body: null`, deletes) their remark while the turn it was
+ * written in lasts, before the deadline. Returns false when it is not theirs, or no longer
+ * editable.
+ */
 export async function editRemark(
   remarkId: string,
   authorUserId: string,
   body: string | null,
 ): Promise<boolean> {
-  const db = getDb();
-  const [row] = await db
-    .select({
-      submissionId: remarks.submissionId,
-      createdAt: remarks.createdAt,
-    })
-    .from(remarks)
-    .where(
-      and(
-        eq(remarks.id, remarkId),
-        eq(remarks.authorUserId, authorUserId),
-        isNull(remarks.deletedAt),
-      ),
-    );
-  if (!row) return false;
-  const result = await db
+  const result = await getDb()
     .update(remarks)
     .set(
       body === null
@@ -133,7 +123,15 @@ export async function editRemark(
     .where(
       and(
         eq(remarks.id, remarkId),
-        sql`${remarks.createdAt} > (select status_changed_at from ${submissions} where id = ${row.submissionId})`,
+        eq(remarks.authorUserId, authorUserId),
+        isNull(remarks.deletedAt),
+        sql`exists (
+          select 1 from ${submissions}
+          join ${collationRequests} on ${collationRequests.id} = ${submissions.requestId}
+          where ${submissions.id} = ${remarks.submissionId}
+            and ${remarks.createdAt} > ${submissions.turnStartedAt}
+            and ${collationRequests.deadlineAt} > now()
+        )`,
       ),
     )
     .returning({ id: remarks.id });

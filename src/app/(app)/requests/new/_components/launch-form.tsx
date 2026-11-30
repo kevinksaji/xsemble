@@ -23,6 +23,7 @@ import type { GroupWithMembers } from "@/data/groups";
 import type { CopyPreview, CopySource } from "@/data/requests";
 import { useServerAction } from "@/hooks/use-server-action";
 import { useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes-warning";
+import { DEFAULT_APPROVAL_LEVELS } from "@/lib/domain/approval-levels";
 import { dateFromDaysFromToday } from "@/lib/domain/deadline";
 import type { TemplateField } from "@/lib/domain/fields";
 import { keepTicks } from "@/lib/domain/group-ticks";
@@ -51,7 +52,15 @@ import { WorksheetsTable } from "./worksheets-table";
 export type LaunchStart = "existing" | "copy" | "blank";
 
 /** The request's own details (name, description, deadline). */
-const DETAILS_FIELDS = ["name", "description", "deadlineDate"] as const;
+const DETAILS_FIELDS = [
+  "name",
+  "description",
+  "deadlineDate",
+  "approvalLevels",
+] as const;
+/** Whether a field path belongs to the request's details, e.g. `approvalLevels.1.name`. */
+const isDetailsPath = (path: string) =>
+  DETAILS_FIELDS.some((f) => path === f || path.startsWith(`${f}.`));
 
 const CHOOSE_TEMPLATE = "Choose a template";
 
@@ -103,6 +112,7 @@ export function LaunchForm({
       name: template?.name ?? draft?.name ?? "",
       description: "",
       deadlineDate: dateFromDaysFromToday(14),
+      approvalLevels: DEFAULT_APPROVAL_LEVELS.map((level) => ({ ...level })),
       groupId: "",
       memberIds: [],
     },
@@ -116,10 +126,18 @@ export function LaunchForm({
     draft ?? { name: "", fields: [] },
     designing ? templateNames : undefined,
   );
-  const [name, description, deadline, groupId, memberIds] = useWatch({
-    control: form.control,
-    name: ["name", "description", "deadlineDate", "groupId", "memberIds"],
-  });
+  const [name, description, deadline, groupId, memberIds, approvalLevels] =
+    useWatch({
+      control: form.control,
+      name: [
+        "name",
+        "description",
+        "deadlineDate",
+        "groupId",
+        "memberIds",
+        "approvalLevels",
+      ],
+    });
   const [draftName, draftFields] = useWatch({
     control: templateForm.control,
     name: ["name", "fields"],
@@ -170,6 +188,7 @@ export function LaunchForm({
               name: errors.name,
               description: errors.description,
               deadlineDate: errors.deadlineDate,
+              approvalLevels: errors.approvalLevels,
             },
             form.setFocus,
           ),
@@ -195,6 +214,7 @@ export function LaunchForm({
     deadline,
     groupId,
     memberIds,
+    approvalLevels,
     draftName,
     draftFields,
     form,
@@ -249,11 +269,7 @@ export function LaunchForm({
       else form.setError(path as "name", { type: "server", message });
     }
     const first = paths[0];
-    if (
-      first &&
-      (first.startsWith("template.") ||
-        (DETAILS_FIELDS as readonly string[]).includes(first))
-    ) {
+    if (first && (first.startsWith("template.") || isDetailsPath(first))) {
       requestAnimationFrame(() =>
         first.startsWith("template.")
           ? templateForm.setFocus(first.slice("template.".length) as "name")
@@ -301,6 +317,7 @@ export function LaunchForm({
           name: values.name,
           description: values.description,
           deadlineDate: values.deadlineDate,
+          approvalLevels: values.approvalLevels,
           groupId: values.groupId,
           memberIds: members.map((m) => m.id),
           template: chosen,
@@ -450,6 +467,7 @@ export function LaunchForm({
         name={name}
         recipients={members.length}
         deadline={deadline}
+        approvalLevels={approvalLevels}
       />
     </div>
   );

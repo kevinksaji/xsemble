@@ -25,6 +25,7 @@ const SAMPLE_PARAMS: Partial<Record<ErrorCode, unknown>> = {
   prefill_rejected: { source: "budget.xlsx" },
   already_in_request: { names: ["Sarah Tan", "Bryan Koh"] },
   worksheet_has_issues: { count: 2 },
+  approver_required: { level: "DD" },
 };
 
 describe("error catalog", () => {

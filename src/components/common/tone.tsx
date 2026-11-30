@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 
 import { Badge } from "@/components/ui/badge";
-import type { StatusTone } from "@/lib/domain/status";
+import type { StatusTone } from "@/lib/domain/review";
 import { cn } from "@/lib/utils";
 
 /** The app's semantic colours. Colours come from theme tokens, never raw palette classes. */

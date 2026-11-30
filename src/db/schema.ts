@@ -35,8 +35,9 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import type { ApprovalLevel } from "@/lib/domain/approval-levels";
 import type { TemplateField } from "@/lib/domain/fields";
-import { SUBMISSION_STATUSES } from "@/lib/domain/status";
+import { SUBMISSION_STATUSES } from "@/lib/domain/review";
 import type { WorksheetValues } from "@/lib/domain/worksheet";
 
 // ─── Shared columns ─────────────────────────────────────────────────────────────
@@ -105,7 +106,7 @@ export const accountStatus = pgEnum("account_status", [
 
 /**
  * Sign-in accounts. Roles are flags, not a table. PMO and super admin are separate roles: the
- * super admin can't be given the PMO flag (7.2). Officer and AO aren't stored here at all; they
+ * super admin can't be given the PMO flag (7.2). Officer and approver aren't stored here at all; they
  * come from each worksheet's assignments.
  */
 export const users = pgTable(
@@ -227,7 +228,7 @@ export const groups = pgTable(
 );
 
 /**
- * A member is an officer (PMC). Each officer chooses their own project and Approving Officer on
+ * A member is an officer (PMC). Each officer chooses their own project and approvers on
  * their worksheet, so a group is just its people, each listed once.
  */
 export const groupMembers = pgTable(
@@ -284,12 +285,13 @@ export const templates = pgTable(
 
 // ─── Collation requests & submissions (Epics 2–5) ──────────────────────────────
 //
-//   templates ─┐                                    ┌── remarks
-//              ├─► collation_requests ──1:n── submissions ──┤
+//   templates ─┐                                    ┌── submission_approvers (the chain)
+//              ├─► collation_requests ──1:n── submissions ──┼── remarks
 //   groups ────┘                                    └── remark_reads
 //
-// A collation request is one launch of a template to a group. Each officer in the group gets one
-// submission (shown in the UI as their "worksheet").
+// A collation request is one launch of a template to a group, with its approval levels. Each
+// officer gets one submission (shown in the UI as their "worksheet"), approved level by level
+// by the approvers the officer chose.
 
 export const collationRequests = pgTable(
   "collation_requests",
@@ -312,6 +314,8 @@ export const collationRequests = pgTable(
     templateVersion: integer("template_version").notNull(),
     /** 1.5 — frozen copy of the template fields at launch. */
     fields: jsonb("fields").$type<TemplateField[]>().notNull(),
+    /** 2.1 — the approval levels, in order (Head, DD, Director …), frozen at launch. */
+    approvalLevels: jsonb("approval_levels").$type<ApprovalLevel[]>().notNull(),
     /** The calendar day the PMO picked, as "YYYY-MM-DD" (`mode: "string"` — no JS Date, no timezone shifts). */
     deadlineDate: date("deadline_date", { mode: "string" }).notNull(),
     /** 23:59 SGT on deadline_date. */
@@ -332,14 +336,13 @@ export const collationRequests = pgTable(
 );
 
 /**
- * Where a worksheet is in its workflow. The values come from `SUBMISSION_STATUSES` in
- * `src/lib/domain/status.ts` (which also holds the allowed transitions), so code and database
- * share one list:
- *   draft → submitted → approved
- *                     ↘ returned → resubmitted → approved / returned …
- *   At the deadline, the sweep (`deadlineOutcome`) makes anything awaiting review, or still
- *   with the officer but filled in, `auto_approved`; a worksheet left empty becomes
- *   `not_submitted` (Epic 5).
+ * Where a worksheet is in its review cycle. The values come from `SUBMISSION_STATUSES` in
+ * `src/lib/domain/review.ts`, which also holds the transitions, so code and database share one
+ * list:
+ *   draft → in_review (level 0 → 1 → … ) → approved
+ *                     ↘ returned → in_review at the level that returned it …
+ *   At the deadline, the sweep (`atDeadline`) makes anything in review, or still with the officer
+ *   but filled in, `auto_approved`; a worksheet left empty becomes `not_submitted` (Epic 5).
  */
 export const submissionStatus = pgEnum(
   "submission_status",
@@ -347,8 +350,9 @@ export const submissionStatus = pgEnum(
 );
 
 /**
- * 2.1 — one worksheet per officer per request. The officer sets its project and picks its
- * Approving Officer before submitting (3.4), so both are empty until then.
+ * 2.1 — one worksheet per officer per request. The officer sets its project and picks an
+ * approver per level before submitting (3.4); until then the project is empty and the chain
+ * (`submission_approvers`) incomplete.
  */
 export const submissions = pgTable(
   "submissions",
@@ -365,10 +369,6 @@ export const submissions = pgTable(
     project: text("project"),
     /** The officer's department, copied from their person record when the worksheet is created. */
     department: text("department"),
-    /** The Approving Officer the officer chose; null until chosen. */
-    approverPersonId: uuid("approver_person_id").references(() => people.id, {
-      onDelete: "restrict",
-    }),
     status: submissionStatus("status").notNull().default("draft"),
     /** The worksheet's single set of values, keyed by template field id (3.2). */
     values: jsonb("values")
@@ -376,21 +376,30 @@ export const submissions = pgTable(
       .notNull()
       .default(sql`'{}'::jsonb`),
     /**
-     * Bumped on every change (autosave, submit, AO decision, deadline sweep). A save or submit
+     * Bumped on every change (autosave, submit, decision, deadline sweep). A save or submit
      * names the revision it started from and is refused if it changed since, so a stale tab
      * can't overwrite newer work.
      */
     revision: integer("revision").notNull().default(0),
+    /** In review: the level deciding. Returned: the level it resumes at (4.3). Otherwise null. */
+    currentLevel: integer("current_level"),
+    /** Times submitted; above 1 means resubmitted. */
+    reviewRound: integer("review_round").notNull().default(0),
     /**
-     * When `status` last changed. Remarks written after this belong to the current round of
-     * review (3.5).
+     * When the worksheet last changed hands (submit, a level's approval, return, the deadline).
+     * Remarks written after this belong to the current turn and are not yet shared (3.3).
      */
-    statusChangedAt: timestamp("status_changed_at", { withTimezone: true })
+    turnStartedAt: timestamp("turn_started_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
+    /** 4.2 — the last edit of the values, by the officer or the approver whose turn it was. */
+    valuesEditedAt: timestamp("values_edited_at", { withTimezone: true }),
+    valuesEditedById: uuid("values_edited_by_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
     firstSubmittedAt: timestamp("first_submitted_at", { withTimezone: true }),
     lastSubmittedAt: timestamp("last_submitted_at", { withTimezone: true }),
-    // Who approved or returned it, and when. `decidedById` is null for auto-approval.
+    // The final approval: when, and by whom. `decidedById` is null for auto-approval.
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     decidedById: uuid("decided_by_id").references(() => users.id, {
       onDelete: "set null",
@@ -401,15 +410,42 @@ export const submissions = pgTable(
   (t) => [
     // 2.1 — in one request each officer has exactly one worksheet.
     uniqueIndex("submissions_officer_uq").on(t.requestId, t.officerPersonId),
-    // One index per way worksheets are listed: by request (PMO), by officer (inbox),
-    // by approver (reviews).
+    // One index per way worksheets are listed: by request (PMO), by officer (inbox). Approvers
+    // find theirs through `submission_approvers`.
     index("submissions_request_idx").on(t.requestId),
     index("submissions_officer_idx").on(t.officerPersonId),
-    index("submissions_approver_idx").on(t.approverPersonId),
   ],
 );
 
-/** The comment thread on a worksheet, between the officer and their Approving Officer (3.3). */
+/**
+ * 3.4 / 4.4 — a worksheet's approval chain: the approver the officer chose for each of the
+ * request's levels, and when each approved. Approvals stay when a later level returns the
+ * worksheet, since resubmitting resumes at that level (4.3).
+ */
+export const submissionApprovers = pgTable(
+  "submission_approvers",
+  {
+    id: id(),
+    submissionId: uuid("submission_id")
+      .notNull()
+      .references(() => submissions.id, { onDelete: "cascade" }),
+    /** Position in the request's `approval_levels`. */
+    level: integer("level").notNull(),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "restrict" }),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    approvedById: uuid("approved_by_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+  },
+  (t) => [
+    uniqueIndex("submission_approvers_level_uq").on(t.submissionId, t.level),
+    index("submission_approvers_person_idx").on(t.personId),
+  ],
+);
+
+/** The comment thread on a worksheet, between the officer and their approvers (3.3). */
 export const remarks = pgTable(
   "remarks",
   {

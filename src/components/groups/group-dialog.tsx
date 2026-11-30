@@ -82,7 +82,7 @@ function defaultsFor(group?: GroupWithMembers): GroupFormValues {
 
 /**
  * 2.3 / 2.11 — create a group of officers, or edit a saved one (`group`): manually or from a CSV /
- * Excel list (Name, Email, Department). Officers choose their own project and Approving Officer on
+ * Excel list (Name, Email, Department). Officers choose their own project and approvers on
  * their worksheet (3.4). An edit mounts a fresh dialog per group, so the form always starts from
  * that group's saved state.
  */

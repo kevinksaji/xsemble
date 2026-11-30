@@ -116,6 +116,7 @@ describe("launch form (2.1 / 2.2)", () => {
     name: "Q4 collection",
     description: "",
     deadlineDate: dateFromDaysFromToday(7),
+    approvalLevels: [{ name: "Head" }, { name: "DD" }, { name: "Director" }],
     groupId: uuid(),
     memberIds: ["m1"],
   };
@@ -126,23 +127,27 @@ describe("launch form (2.1 / 2.2)", () => {
         name: " ",
         description: "",
         deadlineDate: dateFromDaysFromToday(-1),
+        approvalLevels: [],
         groupId: "",
         memberIds: [],
       }),
     ).toEqual([
       "Enter an exercise name",
       "The deadline cannot be in the past. Choose today or a later date.",
+      "Add at least one approval level",
       "Choose a group",
       "Select at least one recipient",
     ]);
   });
 
-  it("allows today's deadline and turns a blank description into null", () => {
+  it("allows today's deadline, turns a blank description into null and trims level names", () => {
     const parsed = launchFormSchema.parse({
       ...valid,
       deadlineDate: dateFromDaysFromToday(0),
+      approvalLevels: [{ name: " Head " }],
     });
     expect(parsed.description).toBeNull();
+    expect(parsed.approvalLevels).toEqual([{ name: "Head" }]);
   });
 
   it("is idempotent, and its details are what the launch action accepts", () => {
