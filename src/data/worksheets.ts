@@ -67,10 +67,12 @@ export async function worksheetQuery(
     return null;
   const locked = isPastDeadline(sub.deadlineAt);
   const viewerRole = as;
-  const remarks = await listRemarks(sub.id, {
-    userId: user.id,
-    role: viewerRole,
-  });
+  // 3.3 — remarks are a private thread between the officer and their AO: the PMO's view never
+  // loads them, so their text never reaches a PMO screen.
+  const remarks =
+    viewerRole === "pmo"
+      ? []
+      : await listRemarks(sub.id, { userId: user.id, role: viewerRole });
   const officerCanEdit =
     as === "officer" && !locked && OFFICER_EDITABLE.includes(sub.status);
   return {
@@ -81,7 +83,7 @@ export async function worksheetQuery(
     officerCanEdit,
     canDecide:
       as === "approver" && !locked && AWAITING_REVIEW.includes(sub.status),
-    // Whoever's turn it is may remark, until the deadline.
+    // Whoever's turn it is may remark, until the deadline. It is never the PMO's turn (3.3).
     canRemark: !locked && remarkTurn(sub.status) === as,
   };
 }

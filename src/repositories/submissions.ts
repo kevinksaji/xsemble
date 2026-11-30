@@ -66,6 +66,18 @@ export function canView(
   return null;
 }
 
+/**
+ * 3.3 — who is in a worksheet's remarks thread: its officer and its Approving Officer, privately.
+ * The PMO can view the worksheet (`canView`) but is not in the thread.
+ */
+export function remarkParticipant(
+  sub: { officerPersonId: string; approverPersonId: string | null },
+  user: { personId: string; isPmo: boolean },
+): "officer" | "approver" | null {
+  const role = canView(sub, user);
+  return role === "officer" || role === "approver" ? role : null;
+}
+
 // ─── Officer inbox (3.1) ──────────────────────────────────────────────────────
 
 export type InboxItem = {

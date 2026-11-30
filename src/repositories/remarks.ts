@@ -25,10 +25,13 @@ export type RemarkView = {
  * A remark becomes visible to the other party once the turn it was written in ends
  * (the next status change): officer notes appear for the AO on submission (3.3), AO
  * remarks appear for the officer on return (4.3). Authors always see their own.
+ *
+ * 3.3 — the thread is private to the officer and their AO, so only they can be the viewer; the
+ * PMO is not a role here.
  */
 export async function listRemarks(
   submissionId: string,
-  viewer: { userId: string; role: "officer" | "approver" | "pmo" },
+  viewer: { userId: string; role: "officer" | "approver" },
 ): Promise<RemarkView[]> {
   const sub = await getSubmission(submissionId);
   if (!sub) return [];
@@ -82,7 +85,6 @@ export async function listRemarks(
       canEdit:
         open &&
         r.authorUserId === viewer.userId &&
-        viewer.role !== "pmo" &&
         turn === viewer.role &&
         r.inCurrentTurn,
     };

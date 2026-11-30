@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { FactItem } from "@/components/common/key-value-item";
-import { RemarksPanel } from "@/components/worksheet/remarks-panel";
 import { SubmissionSummary } from "@/components/worksheet/submission-summary";
 import { WorksheetCard } from "@/components/worksheet/worksheet-card";
 import { worksheetQuery } from "@/data/worksheets";
@@ -13,7 +12,7 @@ export const metadata: Metadata = { title: "Worksheet" };
 
 const when = (at: Date | null) => (at ? formatDateTime(at) : "—");
 
-/** 2.5 — PMO follow-up view of one submission (read-only). */
+/** 2.5 — PMO follow-up view of one submission (read-only), without its private remarks (3.3). */
 export default async function PmoWorksheetPage({
   params,
 }: PageProps<"/requests/[ref]/worksheets/[id]">) {
@@ -50,21 +49,12 @@ export default async function PmoWorksheetPage({
           </>
         }
       />
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <WorksheetCard
-          fields={s.fields}
-          values={s.values}
-          officerName={s.officerName}
-        />
-        <RemarksPanel
-          submissionId={s.id}
-          viewerId={view.viewer.userId}
-          remarks={view.remarks}
-          canRemark={false}
-          placeholder=""
-          hideComposer
-        />
-      </div>
+      {/* 3.3 — no remarks: they are private to the officer and their Approving Officer. */}
+      <WorksheetCard
+        fields={s.fields}
+        values={s.values}
+        officerName={s.officerName}
+      />
     </>
   );
 }

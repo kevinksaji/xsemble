@@ -101,7 +101,6 @@ export function RemarksPanel({
   canRemark,
   placeholder,
   helper,
-  hideComposer = false,
 }: {
   submissionId: string;
   remarks: RemarkView[];
@@ -110,7 +109,6 @@ export function RemarksPanel({
   canRemark: boolean;
   placeholder: string;
   helper?: string;
-  hideComposer?: boolean;
 }) {
   const [draft, setDraft] = useBrowserDraft(
     `xsemble:remark-draft:${submissionId}`,
@@ -279,7 +277,7 @@ export function RemarksPanel({
             </MessageScroller>
           </MessageScrollerProvider>
         )}
-        {canRemark && !hideComposer && (
+        {canRemark && (
           <InputGroup>
             <InputGroupTextarea
               value={draft}
@@ -318,7 +316,7 @@ export function RemarksPanel({
             </InputGroupAddon>
           </InputGroup>
         )}
-        {canRemark && !hideComposer && (
+        {canRemark && (
           <p className="-mt-2 text-xs text-muted-foreground">
             Unsent drafts are saved on this browser.
           </p>

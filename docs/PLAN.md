@@ -369,6 +369,7 @@ Roles come from identity. PMO is a global flag on an account. Officer and AO rol
 - [x] Retain saved remarks when the Officer saves the worksheet as a draft.
 - [x] Make the Officer's remarks visible to the assigned Approving Officer after submission.
 - [x] Retain the remark history when a worksheet is returned and resubmitted.
+- [x] Keep remarks a private thread between the Officer and their Approving Officer. The PMO cannot see them, including from the request's worksheet view.
 
 ## 3.4 Submit a worksheet
 

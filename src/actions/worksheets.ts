@@ -12,7 +12,7 @@ import { readSheetUpload } from "@/lib/spreadsheet";
 import { decideSubmission } from "@/repositories/approvals";
 import { type PersonSummary, searchApprovers } from "@/repositories/people";
 import { addRemark, editRemark, markRemarksRead } from "@/repositories/remarks";
-import { canView, getSubmission } from "@/repositories/submissions";
+import { getSubmission, remarkParticipant } from "@/repositories/submissions";
 import {
   saveWorksheetValues,
   submitWorksheet,
@@ -106,9 +106,8 @@ export const addRemarkAction = defineAction(
   async ({ submissionId, body }, { user }) => {
     const sub = await getSubmission(submissionId);
     if (!sub) return failure("not_found");
-    const role = canView(sub, user);
-    if (role !== "officer" && role !== "approver")
-      return failure("remarks_not_participant");
+    const role = remarkParticipant(sub, user);
+    if (!role) return failure("remarks_not_participant");
     if (sub.deadlineAt.getTime() <= Date.now())
       return failure("remarks_closed");
     if (remarkTurn(sub.status) !== role)
@@ -133,7 +132,7 @@ export const updateRemarkAction = defineAction(
   },
 );
 
-/** 3.5 — clears the "new remark" indicator for the viewer. */
+/** 3.5 — clears the "new remark" indicator for the viewer: the officer or their AO (3.3). */
 export const markRemarksReadAction = defineAction(
   {
     name: "remarks.mark_read",
@@ -142,7 +141,7 @@ export const markRemarksReadAction = defineAction(
   },
   async ({ submissionId }, { user }) => {
     const sub = await getSubmission(submissionId);
-    if (!sub || !canView(sub, user)) return failure("not_found");
+    if (!sub || !remarkParticipant(sub, user)) return failure("not_found");
     await markRemarksRead(sub.id, user.id);
     return ok();
   },
