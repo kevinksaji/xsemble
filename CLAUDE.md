@@ -5,10 +5,14 @@ data-collation tool.
 
 ## Requirements — always read first
 
-- **[`docs/PLAN.md`](docs/PLAN.md)** (the user stories) is the single source of truth for
-  what the product must do. Read the relevant epic/story before changing behaviour in that area.
-  It holds the platform, workflow and data rules too, inside the stories they apply to. Tick a
-  story's acceptance criteria only once they're implemented and verified in code.
+- **[`docs/TECHNICAL_DOCUMENTATION.md`](docs/TECHNICAL_DOCUMENTATION.md)**, Part B
+  (the user stories), is the single source of truth for what the product must do. Read the
+  relevant epic/story before changing behaviour in that area. It holds the platform, workflow and
+  data rules too, inside the stories they apply to. Tick a story's acceptance criteria only once
+  they're implemented and verified in code. Part A of the same document is the system reference
+  (architecture, data model, domain rules, operations); keep it in step with the code.
+- [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) is the end-user guide; update it when user-facing
+  behaviour or labels change.
 - Architecture and layering are described below; the data model is `src/db/schema.ts`.
 - Reference story IDs (e.g. `// 2.7`, `// 7.2`) in code comments where a rule comes from the doc.
 

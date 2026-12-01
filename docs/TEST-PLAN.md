@@ -5,7 +5,8 @@ A walkthrough of every feature, in an order where each part sets up the data the
 
 - Each row has an **ID**, the **steps** to do, and the **expected** result. If the app does
   something else, write down the ID and what you saw.
-- Story numbers (e.g. 2.7) refer to [`PLAN.md`](PLAN.md).
+- Story numbers (e.g. 2.7) refer to Part B of
+  [`TECHNICAL_DOCUMENTATION.md`](TECHNICAL_DOCUMENTATION.md#part-b-requirements).
 - Text in quotes is what the screen should say, word for word.
 - **Bold** words are buttons, links, tabs or menu items to click.
 - "⋯" is the actions menu at the end of a table row.

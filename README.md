@@ -9,7 +9,9 @@ turn approves it (on to the next level), corrects its values, or returns it with
 resubmission resumes at the level that returned it. The PMO downloads every approved worksheet as
 one line of a Master Worksheet. Undecided work is auto-approved at the deadline.
 
-- Requirements (the user stories): [`docs/PLAN.md`](docs/PLAN.md)
+- Technical documentation, including the requirements (user stories):
+  [`docs/TECHNICAL_DOCUMENTATION.md`](docs/TECHNICAL_DOCUMENTATION.md)
+- User guide for every role: [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)
 - Conventions, architecture and layering: [`CLAUDE.md`](CLAUDE.md)
 
 ## Stack
