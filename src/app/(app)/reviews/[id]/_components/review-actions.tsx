@@ -79,7 +79,7 @@ export function ReviewActions({
       {
         success: (d) =>
           mode === "return"
-            ? "Returned to the officer"
+            ? "Returned to officer"
             : d.nextLevel
               ? `Approved and sent to ${d.nextLevel}`
               : "Approved. It goes to the PMO.",

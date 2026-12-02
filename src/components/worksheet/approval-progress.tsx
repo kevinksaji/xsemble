@@ -28,10 +28,16 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import type { ApprovalLevel } from "@/lib/domain/approval-levels";
 import { formatDateTime } from "@/lib/domain/deadline";
 import {
   type ChainLink,
+  levelSteps,
   type ProgressStep,
   type ReviewState,
   stageSummary,
@@ -97,7 +103,31 @@ export function ApprovalProgress({ steps }: { steps: ProgressStep[] }) {
   );
 }
 
-/** 4.5 — the same progress in one table cell: the level deciding and its approver, or the outcome. */
+/** A level's segment in the progress bar, coloured like its badge in the progress card. */
+const SEGMENT_CLASSES: Record<StepState, string> = {
+  done: "bg-success",
+  current: "bg-info",
+  returned: "bg-warning",
+  upcoming: "bg-muted",
+  closed: "bg-muted-foreground/25",
+};
+
+/** "Head: Done, Head Lim, 3 December 2026, 4:05pm". */
+function stepText(step: ProgressStep): string {
+  return [
+    `${step.label}: ${STEP_STATES[step.state].label}`,
+    step.person,
+    step.at ? formatDateTime(step.at) : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/**
+ * 4.5 — the same progress in one table cell: the level deciding and its approver (or the
+ * outcome), over a bar with one segment per level. Hovering the bar lists every level; screen
+ * readers read the same list.
+ */
 export function ApprovalStage({
   review,
   levels,
@@ -108,5 +138,32 @@ export function ApprovalStage({
   chain: readonly ChainLink[];
 }) {
   const { title, detail } = stageSummary(review, levels, chain);
-  return <TwoLineCell strong={false} title={title} detail={detail} />;
+  const steps = levelSteps(review, levels, chain);
+  return (
+    <div className="flex min-w-36 flex-col gap-1.5">
+      <TwoLineCell strong={false} title={title} detail={detail} />
+      <Tooltip>
+        <TooltipTrigger
+          render={<ol aria-label="Approval levels" className="flex gap-0.5" />}
+        >
+          {steps.map((step) => (
+            <li
+              key={step.key}
+              className={cn(
+                "h-1.5 flex-1 rounded-full",
+                SEGMENT_CLASSES[step.state],
+              )}
+            >
+              <span className="sr-only">{stepText(step)}</span>
+            </li>
+          ))}
+        </TooltipTrigger>
+        <TooltipContent className="flex-col items-start gap-0.5">
+          {steps.map((step) => (
+            <span key={step.key}>{stepText(step)}</span>
+          ))}
+        </TooltipContent>
+      </Tooltip>
+    </div>
+  );
 }

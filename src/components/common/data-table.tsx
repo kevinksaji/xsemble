@@ -19,11 +19,17 @@ import {
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { Fragment, type ReactNode } from "react";
+import { ChevronRightIcon } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
 import { PaginationBar } from "@/components/common/pagination-bar";
 import { SearchInput } from "@/components/common/search-input";
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import {
   Table,
@@ -117,8 +123,10 @@ export function DataTableToolbar({
  * shadcn "Data Table" recipe: shadcn Table + TanStack Table. Column definitions describe
  * headers, cells, filtering and sorting; the caller owns search / filter / sort state.
  *
- * With `groupBy`, a full-width header row (the group's name and how many rows it has) starts
- * each group. Sort by the grouping column first so a group's rows sit together.
+ * With `groupBy`, each group gets a full-width header row (its name and how many rows it has)
+ * that opens and closes the group's rows (shadcn Collapsible). Sort by the grouping column first
+ * so a group's rows sit together. A grouped table is not paged, so a closed group never leaves a
+ * page half empty.
  */
 export function DataTable<TData extends RowData>({
   columns,
@@ -152,17 +160,19 @@ export function DataTable<TData extends RowData>({
   noun?: string;
   /** False when the server pages the data (audit); then no footer is rendered. */
   paginated?: boolean;
-  /** The group a row belongs to, shown as a header row above the group. */
+  /** The group a row belongs to, shown as a header row that opens and closes the group. */
   groupBy?: (row: TData) => string;
   className?: string;
 }) {
+  const paged = paginated && !groupBy;
   const table = useTable({
     features,
     columns,
     data,
     initialState: { pagination: { pageIndex: 0, pageSize: PAGE_SIZE } },
-    // Server-paged data (audit) arrives as the page to show, so the table must not slice it.
-    manualPagination: !paginated,
+    // Server-paged data (audit) arrives as the page to show, and a grouped table shows every
+    // row, so neither is sliced here.
+    manualPagination: !paged,
     getRowId,
     globalFilterFn: "includesString",
     state: {
@@ -174,17 +184,41 @@ export function DataTable<TData extends RowData>({
       ),
     },
   });
+  // Groups the user closed, by name: kept while they search, filter or sort.
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const rows = table.getRowModel().rows;
   const { pageIndex, pageSize } = table.state.pagination;
-  const filteredRows = table.getPrePaginatedRowModel().rows;
-  const filteredTotal = filteredRows.length;
-  const groupSizes = new Map<string, number>();
-  if (groupBy)
-    for (const row of filteredRows) {
-      const group = groupBy(row.original);
-      groupSizes.set(group, (groupSizes.get(group) ?? 0) + 1);
-    }
+  const filteredTotal = table.getPrePaginatedRowModel().rows.length;
   const columnCount = table.getVisibleLeafColumns().length;
+
+  const renderRow = (row: (typeof rows)[number]) => (
+    <TableRow
+      key={row.id}
+      className={cn(
+        onRowClick && "cursor-pointer",
+        rowClassName?.(row.original),
+      )}
+      onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+    >
+      {row.getVisibleCells().map((cell) => (
+        <TableCell
+          key={cell.id}
+          className={columnClass(cell.column.columnDef.meta)}
+        >
+          <table.FlexRender cell={cell} />
+        </TableCell>
+      ))}
+    </TableRow>
+  );
+
+  const groups: { name: string; rows: typeof rows }[] = [];
+  if (groupBy)
+    for (const row of rows) {
+      const name = groupBy(row.original);
+      const last = groups.at(-1);
+      if (last?.name === name) last.rows.push(row);
+      else groups.push({ name, rows: [row] });
+    }
 
   return (
     <div className="flex flex-col gap-2">
@@ -208,8 +242,8 @@ export function DataTable<TData extends RowData>({
               </TableRow>
             ))}
           </TableHeader>
-          <TableBody>
-            {rows.length === 0 ? (
+          {rows.length === 0 ? (
+            <TableBody>
               <TableRow>
                 <TableCell
                   colSpan={columnCount}
@@ -222,54 +256,33 @@ export function DataTable<TData extends RowData>({
                   </Empty>
                 </TableCell>
               </TableRow>
-            ) : (
-              rows.map((row, index) => {
-                const group = groupBy?.(row.original);
-                const startsGroup =
-                  group !== undefined &&
-                  (index === 0 ||
-                    groupBy?.(rows[index - 1].original) !== group);
-                return (
-                  <Fragment key={row.id}>
-                    {startsGroup && (
-                      <TableRow className="bg-muted/50 hover:bg-muted/50">
-                        <TableCell
-                          colSpan={columnCount}
-                          className="font-medium"
-                        >
-                          {group}{" "}
-                          <span className="font-normal text-muted-foreground">
-                            ({groupSizes.get(group)})
-                          </span>
-                        </TableCell>
-                      </TableRow>
-                    )}
-                    <TableRow
-                      className={cn(
-                        onRowClick && "cursor-pointer",
-                        rowClassName?.(row.original),
-                      )}
-                      onClick={
-                        onRowClick ? () => onRowClick(row.original) : undefined
-                      }
-                    >
-                      {row.getVisibleCells().map((cell) => (
-                        <TableCell
-                          key={cell.id}
-                          className={columnClass(cell.column.columnDef.meta)}
-                        >
-                          <table.FlexRender cell={cell} />
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  </Fragment>
-                );
-              })
-            )}
-          </TableBody>
+            </TableBody>
+          ) : groupBy ? (
+            groups.map((group) => (
+              <TableGroup
+                key={group.name}
+                name={group.name}
+                count={group.rows.length}
+                columnCount={columnCount}
+                open={!closed.has(group.name)}
+                onOpenChange={(open) =>
+                  setClosed((current) => {
+                    const next = new Set(current);
+                    if (open) next.delete(group.name);
+                    else next.add(group.name);
+                    return next;
+                  })
+                }
+              >
+                {group.rows.map(renderRow)}
+              </TableGroup>
+            ))
+          ) : (
+            <TableBody>{rows.map(renderRow)}</TableBody>
+          )}
         </Table>
       </div>
-      {paginated && (
+      {paged && (
         <PaginationBar
           page={pageIndex + 1}
           pages={Math.max(1, table.getPageCount())}
@@ -281,6 +294,61 @@ export function DataTable<TData extends RowData>({
         />
       )}
     </div>
+  );
+}
+
+/**
+ * One group of a grouped table: a grey header row whose button opens and closes the group's
+ * rows. Each is its own row group (`<tbody>`), so the table keeps one set of column headers.
+ */
+function TableGroup({
+  name,
+  count,
+  columnCount,
+  open,
+  onOpenChange,
+  children,
+}: {
+  name: string;
+  count: number;
+  columnCount: number;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <Collapsible
+      open={open}
+      onOpenChange={onOpenChange}
+      // A table cannot hold a wrapper element between its row groups.
+      render={(props) => <>{props.children}</>}
+    >
+      <TableBody>
+        <TableRow className="bg-muted/50 hover:bg-muted/50">
+          <TableCell colSpan={columnCount} className="py-1">
+            <CollapsibleTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="-ml-2 font-medium"
+                />
+              }
+            >
+              <ChevronRightIcon
+                aria-hidden
+                className={cn("transition-transform", open && "rotate-90")}
+              />
+              {name}
+              <span className="font-normal text-muted-foreground">
+                ({count})
+              </span>
+            </CollapsibleTrigger>
+          </TableCell>
+        </TableRow>
+      </TableBody>
+      <CollapsibleContent render={<TableBody />}>{children}</CollapsibleContent>
+    </Collapsible>
   );
 }
 

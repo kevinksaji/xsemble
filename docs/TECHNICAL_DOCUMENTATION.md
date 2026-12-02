@@ -14,15 +14,14 @@ It has two parts:
 
 Related documents:
 
-| Document                                           | What it is for                                      |
-| -------------------------------------------------- | --------------------------------------------------- |
-| [`USER_GUIDE.md`](USER_GUIDE.md)                   | How to use xSemble, for every role                  |
-| [`../CLAUDE.md`](../CLAUDE.md)                     | Coding conventions for contributors and agents      |
-| [`../README.md`](../README.md)                     | Quick start, commands and deployment checklist      |
-| [`DEMO.md`](DEMO.md)                               | A scripted demo on seeded data                      |
-| [`TEST-PLAN.md`](TEST-PLAN.md)                     | The full manual test plan                           |
-| [`TEST-RECENT-CHANGES.md`](TEST-RECENT-CHANGES.md) | Manual tests for the most recent features           |
-| [`sample-data/README.md`](sample-data/README.md)   | Sample spreadsheets used by the demo and test plans |
+| Document                                         | What it is for                                      |
+| ------------------------------------------------ | --------------------------------------------------- |
+| [`USER_GUIDE.md`](USER_GUIDE.md)                 | How to use xSemble, for every role                  |
+| [`../CLAUDE.md`](../CLAUDE.md)                   | Coding conventions for contributors and agents      |
+| [`../README.md`](../README.md)                   | Quick start, commands and deployment checklist      |
+| [`DEMO.md`](DEMO.md)                             | A scripted demo on seeded data                      |
+| [`TEST-PLAN.md`](TEST-PLAN.md)                   | Manual test plan for the seeded approval flow       |
+| [`sample-data/README.md`](sample-data/README.md) | Sample spreadsheets used by the demo and test plans |
 
 ---
 
@@ -422,11 +421,13 @@ At the deadline (atDeadline):
 - Helpers: `isApproved` (approved or auto-approved: counts for the Master Worksheet),
   `isWithOfficer` (draft, returned, not submitted), `isFinished`, `turnHolder`.
 
-**Progress (4.5).** `progressSteps` builds the step list shown in the Approval progress card:
-"Submitted"/"Resubmitted", one step per level (`done`, `current`, `returned`, `upcoming` or
-`closed`), then the outcome. `stageSummary` gives the two-line table version, e.g.
-"DD (2 of 3)" / "Faisal", "Returned by DD" / "With the officer", or "Auto-approved" / "1 of 3
-levels approved".
+**Progress (4.5).** `levelSteps` gives one step per approval level (`done` with who and when,
+`current`, `returned`, `upcoming` or `closed`); the Approval progress card lists them, and the
+worksheet's status badge shows the outcome. Tables show
+`ApprovalStage`: `stageSummary`'s two lines, e.g. "DD (2 of 3)" / "Faisal", "Returned by DD" /
+"With the officer", or "Auto-approved" / "1 of 3 levels approved", over a bar with one segment per
+level from `levelSteps` (green done, blue current, orange returned, grey to come or closed), with
+a tooltip and screen-reader text listing every level.
 
 ### 7.2 Access (`access.ts`)
 
@@ -660,7 +661,8 @@ The Officer's page (`/worksheets/[id]`) shows the request details, **Submission 
 
 The review queue (`/reviews`) lists every submitted worksheet with the user in its chain, grouped by
 template, with stat cards (All submissions, Awaiting you, Approved by you, Due within 3 days) and
-filters. A worksheet is **awaiting** the user when it is In review at their level before the
+filters. Each template's grey header row opens and closes its rows (`DataTable`'s `groupBy`), and
+the grouped list is not paged. A worksheet is **awaiting** the user when it is In review at their level before the
 deadline.
 
 The review page (`/reviews/[id]`) is read-only unless it is at the user's level. Then the approver
@@ -917,7 +919,9 @@ These are summarised from `CLAUDE.md`, which is authoritative.
   component: a thin layer on the shadcn Table with Excel-style column letters, a locked PMC column,
   Tab between cells, Enter/Tab/blur to commit, Escape to cancel, and multi-cell paste.
 - **Tables**: always `DataTable` (+ `DataTableToolbar`, `filterBy`, `filtersFrom`); row actions in
-  a "⋯" `RowActionsMenu`; `PaginationBar` for footers.
+  a "⋯" `RowActionsMenu`; `PaginationBar` for footers. With `groupBy`, each group's header row is a
+  shadcn `Collapsible` trigger and its rows a row group (`<tbody>`) it opens and closes, under one
+  set of column headers; a grouped table is not paged.
 - **Forms**: interactive forms use React Hook Form + `zodResolver` with the schema shared with the
   action (`src/lib/schemas/`); simple server-decided forms (sign-in, setup, change password) use
   native `<form action>` + `useActionState`. Check on submit, never while typing; never disable
@@ -971,7 +975,7 @@ All environment variables are validated at startup by `src/env.ts` (t3-env + Zod
 | `TRUSTED_PROXY_COUNT`             | `1`                     | Proxies appending to `X-Forwarded-For` (1 with one ingress, 2 with a load balancer too)   |
 | `LOG_LEVEL`                       | `info`                  | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`                            |
 | `SKIP_ENV_VALIDATION`             | (unset)                 | `true` skips validation (not normally needed; the Docker build sets placeholders instead) |
-| `SEED_PASSWORD`                   | (unset)                 | Seed only: demo accounts get this password; otherwise the seed prints setup links         |
+| `SEED_PASSWORD`                   | (unset)                 | Seed only, required by it: every demo account's password (at least 12 characters)         |
 
 The super admin is created **once**, on first boot, if none exists (`ensureSuperAdmin` in
 `src/lib/bootstrap.ts`). Changing the variables later has no effect; use the Accounts page or the
@@ -1026,8 +1030,8 @@ explicitly asks in that message (see `CLAUDE.md`).
     mapping, schemas, client IP, navigation, spreadsheet reading, Excel dropdown lists.
   - Copy and style guards: `copy.test.ts` (no contractions or "please" in UI text) and
     `styles.test.ts` (theme tokens, type scale, no `font-mono`).
-- **Manual testing**: [`TEST-PLAN.md`](TEST-PLAN.md) walks through every feature in order;
-  [`TEST-RECENT-CHANGES.md`](TEST-RECENT-CHANGES.md) covers the latest changes. Sample files are
+- **Manual testing**: [`TEST-PLAN.md`](TEST-PLAN.md) walks through the approval flow on the
+  seeded data, role by role and stage by stage. Sample files are
   in [`sample-data/`](sample-data/README.md).
 
 ## 17. Deployment and operations
@@ -1117,7 +1121,7 @@ export. Values are JSON, so no migration is needed unless existing data changes.
 
 **Adding a workflow transition**: add it to `review.ts` as a pure function with tests; apply it in
 a repository inside a transaction with a row lock and a revision bump; record an audit event; add
-error codes to the catalog; update `access.ts` if who may act changes; update `progressSteps` and
+error codes to the catalog; update `access.ts` if who may act changes; update `levelSteps` and
 `stageSummary`.
 
 **Adding an error**: add a code to `ERRORS` with the right kind and SGDS-compliant wording; run the
@@ -1528,8 +1532,8 @@ component.
 **Acceptance criteria**
 
 - [x] View every submitted worksheet with me in its approval chain, at any level. Drafts are not shown.
-- [x] Group the list by template, with a template filter.
-- [x] See which are awaiting my decision (at my level now), which are with other levels, which were returned to the Officer, and which are finished.
+- [x] Group the list by template, with a template filter. Each template's header row opens and closes its worksheets, under one set of column headers.
+- [x] See which are awaiting my decision (at my level now), which are with other levels, which were returned to Officer, and which are finished.
 - [x] See the Officer, relevant request details, status, approval (the level it is with) and deadline.
 - [x] Open a submission directly from the review list.
 - [x] Land on the review list after signing in whenever there are worksheets to approve, even with worksheets of my own, and see Reviews before Worksheets in the header. Its badge counts the worksheets awaiting my decision.
@@ -1573,7 +1577,7 @@ component.
 
 **Acceptance criteria**
 
-- [x] Show each worksheet's progress step by step: submitted, each level with its approver and when they approved, then the outcome.
+- [x] Show each worksheet's progress level by level: each level with its approver and when they approved.
 - [x] Mark the level it is with, the level that returned it, levels still to come, and levels the deadline closed.
 - [x] Show the same progress in one line in the Officer's inbox, the review list and the PMO's submission tracking.
 

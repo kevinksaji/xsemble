@@ -178,8 +178,15 @@ A **Resubmitted** tag shows that a worksheet was returned and sent again.
 - Approving at the last level makes the worksheet **Approved**.
 - Returning needs a reason, which the Officer sees in the remarks.
 
-The **Approval progress** panel on every worksheet shows each step: who it is with now, who has
-approved and when, who returned it, and what is still to come.
+The **Approval progress** panel on every worksheet lists each approval level: who has approved and
+when, the level it is with now, the level that returned it, and the levels still to come. The
+worksheet's status at the top shows whether it is approved.
+
+Lists of worksheets (your Worksheets, Reviews, and the PMO's Submission Tracking) show the same in
+their **Approval** column: where the worksheet is, over a bar with one segment per level. Green is
+approved, blue is the level it is with now, orange is the level that returned it, and grey is
+still to come or closed by the deadline. Point at the bar to see each level, its approver and when
+they approved.
 
 ### 3.3 Deadlines
 
@@ -233,13 +240,13 @@ Select a row to open the worksheet.
 
 The worksheet page has these parts:
 
-| Part                   | What it does                                               |
-| ---------------------- | ---------------------------------------------------------- |
-| Request details        | The request's name, description from the PMO, and deadline |
-| **Submission details** | Your **Project** and your **approvers**, one per level     |
-| **Worksheet**          | The grid where you enter values                            |
-| **Approval progress**  | Where the worksheet is in its approval chain               |
-| **Remarks**            | Your private conversation with your approvers              |
+| Part                   | What it does                                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------------------------------- |
+| Request details        | The request's name and description from the PMO, with the deadline and status as badges at the top right |
+| **Submission details** | Your **Project** and your **approvers**, one per level                                                   |
+| **Worksheet**          | The grid where you enter values                                                                          |
+| **Approval progress**  | Where the worksheet is in its approval chain                                                             |
+| **Remarks**            | Your private conversation with your approvers                                                            |
 
 If the page says "Read only. It is not with you at the moment.", the worksheet is with an
 approver, or the deadline has passed.
@@ -378,7 +385,9 @@ You see a worksheet only after it has been submitted.
 ### 5.1 Your review queue
 
 Select **Reviews** to see every submitted worksheet that has you in its approval chain, grouped by
-template.
+template. Each template starts with a grey row: select it to close the template's worksheets, and
+select it again to open them. A closed template stays closed while you search, filter or sort.
+The list is not split into pages, so every worksheet is on one page.
 
 At the top are counts: **All submissions**, **Awaiting you**, **Approved by you** and **Due
 within 3 days**.
@@ -386,7 +395,7 @@ within 3 days**.
 To find a worksheet:
 
 - **Search** by request, Officer or project.
-- **Filter** by **Status** (**Awaiting you**, **With other levels**, **Returned to the officer**,
+- **Filter** by **Status** (**Awaiting you**, **With other levels**, **Returned to officer**,
   **Approved / closed**), **Template** or **Deadline**.
 - **Sort** the list as you need.
 
@@ -400,7 +409,7 @@ Select a row to open the worksheet. You see the Officer, the request details, th
 
 - When it is **at your level**, you can correct values, write remarks, and approve or return it.
 - Otherwise it is **read-only**: for example, it is still with an earlier level, already
-  approved, or returned to the Officer.
+  approved, or returned to Officer.
 
 **Correcting values.** While it is at your level, you can change any value in the grid. Changes
 save automatically. Each correction is recorded in the audit history with the columns you changed,

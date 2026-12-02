@@ -35,13 +35,14 @@ Open http://localhost:3000 and sign in with the `SUPER_ADMIN_EMAIL` / `SUPER_ADM
 Demo data (local database only):
 
 ```bash
-SEED_PASSWORD="a-long-local-password" npm run seed   # demo accounts use that password
-npm run seed                                         # …or print one-time setup links instead
+npm run dev:seeded   # reset the local database, seed it, start the app (needs SEED_PASSWORD in .env)
 ```
 
-Demo accounts sign in with their email: `pat.pmo@example.gov.sg` (PMO), `sarah.tan@…`,
-`rahim.osman@…`, `bryan.koh@…`, `nicole.chua@…` (officers), `director.chen@…`, `dd.faisal@…` (AOs),
-all at `example.gov.sg`.
+The seed creates two open requests with worksheets at every approval stage. Demo accounts sign in
+with their email and `SEED_PASSWORD`: `pat.pmo@example.gov.sg` (PMO), `sarah.tan@…`,
+`aisha.rahman@…`, `rahim.osman@…`, `bryan.koh@…`, `nicole.chua@…` (officers), `head.lim@…`,
+`dd.faisal@…`, `director.chen@…` (approvers), all at `example.gov.sg`. See
+[`docs/DEMO.md`](docs/DEMO.md).
 
 ## Commands
 

@@ -4,7 +4,7 @@ import {
   approve,
   atDeadline,
   type ChainLink,
-  progressSteps,
+  levelSteps,
   returnAt,
   type ReviewState,
   stageSummary,
@@ -118,65 +118,53 @@ describe("approval progress (4.5)", () => {
       approvedAt: level < approvedUpTo ? at : null,
     }));
   const steps = (s: ReviewState, approvedUpTo = 0) =>
-    progressSteps({
-      state: s,
-      levels,
-      chain: chain(approvedUpTo),
-      officerName: "Sarah Tan",
-      lastSubmittedAt: at,
-      decidedAt: at,
-    }).map((step) => [step.label, step.person, step.state]);
+    levelSteps(s, levels, chain(approvedUpTo)).map((step) => [
+      step.label,
+      step.person,
+      step.state,
+    ]);
 
-  it("shows a draft with the officer and every level to come", () => {
+  it("shows a draft with every level to come", () => {
     expect(steps(state("draft"))).toEqual([
-      ["Submitted", "Sarah Tan", "current"],
       ["Head", "Head Lim", "upcoming"],
       ["DD", "DD Faisal", "upcoming"],
       ["Director", "Director Chen", "upcoming"],
-      ["Approved", null, "upcoming"],
     ]);
   });
 
-  it("shows approvals done and the deciding level", () => {
+  it("shows approvals done, with when, and the deciding level", () => {
     expect(steps(state("in_review", 1, 1), 1)).toEqual([
-      ["Submitted", "Sarah Tan", "done"],
       ["Head", "Head Lim", "done"],
       ["DD", "DD Faisal", "current"],
       ["Director", "Director Chen", "upcoming"],
-      ["Approved", null, "upcoming"],
     ]);
+    expect(levelSteps(state("in_review", 1, 1), levels, chain(1))[0].at).toBe(
+      at,
+    );
   });
 
   it("shows which level returned it, keeping earlier approvals", () => {
     expect(steps(state("returned", 1, 1), 1)).toEqual([
-      ["Submitted", "Sarah Tan", "current"],
       ["Head", "Head Lim", "done"],
       ["DD", "DD Faisal", "returned"],
       ["Director", "Director Chen", "upcoming"],
-      ["Approved", null, "upcoming"],
     ]);
-    expect(steps(state("in_review", 1, 2), 1)[0][0]).toBe("Resubmitted");
   });
 
-  it("shows the outcome, and levels the deadline skipped as closed", () => {
+  it("shows every level done once approved, and levels the deadline skipped as closed", () => {
     expect(steps(state("approved", null, 1), 3).map((s) => s[2])).toEqual([
-      "done",
-      "done",
       "done",
       "done",
       "done",
     ]);
     expect(steps(state("auto_approved", null, 1), 1)).toEqual([
-      ["Submitted", "Sarah Tan", "done"],
       ["Head", "Head Lim", "done"],
       ["DD", "DD Faisal", "closed"],
       ["Director", "Director Chen", "closed"],
-      ["Auto-approved", null, "done"],
     ]);
-    expect(steps(state("not_submitted"))[0][2]).toBe("closed");
-    expect(steps(state("not_submitted")).at(-1)).toEqual([
-      "Not submitted",
-      null,
+    expect(steps(state("not_submitted")).map((s) => s[2])).toEqual([
+      "closed",
+      "closed",
       "closed",
     ]);
   });

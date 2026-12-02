@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   // so it would add Suspense/`instant` ceremony with no caching benefit.
   serverExternalPackages: ["@node-rs/argon2", "exceljs"],
   experimental: {
+    // Next.js's agent-assisted upgrades: offer security releases only.
+    agentUpgrade: "security",
     authInterrupts: true,
     serverActions: {
       // Excel and CSV files are read by Server Actions; keep headroom over the 10 MB limit

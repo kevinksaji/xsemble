@@ -37,7 +37,7 @@ const STATUS_FILTERS: FilterOption[] = [
   { value: "all", label: "All statuses" },
   { value: "mine", label: "Awaiting you" },
   { value: "others", label: "With other levels" },
-  { value: "returned", label: "Returned to the officer" },
+  { value: "returned", label: "Returned to officer" },
   { value: "finished", label: "Approved / closed" },
 ];
 

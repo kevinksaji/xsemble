@@ -9,7 +9,7 @@ import {
   type WorksheetView as View,
 } from "@/lib/domain/access";
 import { daysFromToday, isPastDeadline } from "@/lib/domain/deadline";
-import { progressSteps, reviewStateOf } from "@/lib/domain/review";
+import { levelSteps, reviewStateOf } from "@/lib/domain/review";
 import { listRemarks } from "@/repositories/remarks";
 import {
   getSubmission,
@@ -80,14 +80,11 @@ export async function worksheetQuery(id: string, view: View) {
     viewer: { ...viewer, userId: user.id },
     access,
     review: parties.state,
-    progress: progressSteps({
-      state: parties.state,
-      levels: submission.approvalLevels,
-      chain: submission.chain,
-      officerName: submission.officerName,
-      lastSubmittedAt: submission.lastSubmittedAt,
-      decidedAt: submission.decidedAt,
-    }),
+    progress: levelSteps(
+      parties.state,
+      submission.approvalLevels,
+      submission.chain,
+    ),
     // 3.3 — the thread is the officer's and the approvers', never the PMO's.
     remarks: access.inThread
       ? await listRemarks(submission, {

@@ -168,44 +168,27 @@ export type StepState =
 
 export type ProgressStep = {
   key: string;
-  /** "Submitted", a level's name, or the outcome ("Approved"). */
+  /** The level's name. */
   label: string;
-  /** Who acts at this step, when known. */
+  /** The approver at this level, when known. */
   person: string | null;
   state: StepState;
   at: Date | null;
 };
 
 /**
- * 4.5 — the worksheet's way through the cycle, in order: the officer's submission, each approval
- * level, then the outcome. Approvals kept from before a return still show as done.
+ * 4.5 — one step per approval level: approved (with who and when), the level it is with, the
+ * level that returned it, levels still to come, or levels the deadline closed. Approvals kept
+ * from before a return still show as done. The approval progress card and the tables' progress
+ * bar both show these.
  */
-export function progressSteps(input: {
-  state: ReviewState;
-  levels: readonly { name: string }[];
-  chain: readonly ChainLink[];
-  officerName: string;
-  lastSubmittedAt: Date | null;
-  decidedAt: Date | null;
-}): ProgressStep[] {
-  const { state, levels, chain } = input;
-  const holder = turnHolder(state);
+export function levelSteps(
+  state: ReviewState,
+  levels: readonly { name: string }[],
+  chain: readonly ChainLink[],
+): ProgressStep[] {
   const finished = isFinished(state.status);
-
-  const submitted: ProgressStep = {
-    key: "submitted",
-    label: state.round > 1 ? "Resubmitted" : "Submitted",
-    person: input.officerName,
-    state:
-      holder?.kind === "officer"
-        ? "current"
-        : state.status === "not_submitted"
-          ? "closed"
-          : "done",
-    at: holder?.kind === "officer" ? null : input.lastSubmittedAt,
-  };
-
-  const levelSteps = levels.map((level, index): ProgressStep => {
+  return levels.map((level, index): ProgressStep => {
     const link = chain.find((c) => c.level === index);
     const step = (stepState: StepState, at: Date | null = null) => ({
       key: `level-${index}`,
@@ -219,25 +202,6 @@ export function progressSteps(input: {
       return step(state.status === "returned" ? "returned" : "current");
     return step(finished ? "closed" : "upcoming");
   });
-
-  const outcome: ProgressStep = {
-    key: "outcome",
-    label:
-      state.status === "auto_approved"
-        ? "Auto-approved"
-        : state.status === "not_submitted"
-          ? "Not submitted"
-          : "Approved",
-    person: null,
-    state: isApproved(state.status)
-      ? "done"
-      : state.status === "not_submitted"
-        ? "closed"
-        : "upcoming",
-    at: isApproved(state.status) ? input.decidedAt : null,
-  };
-
-  return [submitted, ...levelSteps, outcome];
 }
 
 /**
