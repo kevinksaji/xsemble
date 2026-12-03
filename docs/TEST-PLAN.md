@@ -2,7 +2,8 @@
 
 A walkthrough of the approval flow on the seeded demo data: what each role sees, every action at
 every stage, and what the deadline does. **Do the parts in order**: each part starts from the state
-the previous one left, and the expected counts depend on it.
+the previous one left, and the expected counts depend on it. The exception is Part 10 (approving
+several at once), which starts from a fresh seed.
 
 - Each row has an **ID**, the **steps** to do, and the **expected** result. If the app does
   something else, write down the ID and what you saw.

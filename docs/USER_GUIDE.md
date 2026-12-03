@@ -400,7 +400,8 @@ To find a worksheet:
 - **Sort** the list as you need.
 
 A worksheet is **Awaiting you** when it is at your level now. The **Reviews** badge in the header
-counts these.
+counts these. You can tick several and approve them together (see
+[Approve several at once](#approve-several-at-once)).
 
 ### 5.2 Review a worksheet
 

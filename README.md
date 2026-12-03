@@ -9,6 +9,7 @@ turn approves it (on to the next level), corrects its values, or returns it with
 resubmission resumes at the level that returned it. The PMO downloads every approved worksheet as
 one line of a Master Worksheet. Undecided work is auto-approved at the deadline.
 
+- **New to the code?** Start with the reading roadmap: [`docs/ONBOARDING.md`](docs/ONBOARDING.md)
 - Technical documentation, including the requirements (user stories):
   [`docs/TECHNICAL_DOCUMENTATION.md`](docs/TECHNICAL_DOCUMENTATION.md)
 - User guide for every role: [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)

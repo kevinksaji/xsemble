@@ -14,14 +14,15 @@ It has two parts:
 
 Related documents:
 
-| Document                                         | What it is for                                      |
-| ------------------------------------------------ | --------------------------------------------------- |
-| [`USER_GUIDE.md`](USER_GUIDE.md)                 | How to use xSemble, for every role                  |
-| [`../CLAUDE.md`](../CLAUDE.md)                   | Coding conventions for contributors and agents      |
-| [`../README.md`](../README.md)                   | Quick start, commands and deployment checklist      |
-| [`DEMO.md`](DEMO.md)                             | A scripted demo on seeded data                      |
-| [`TEST-PLAN.md`](TEST-PLAN.md)                   | Manual test plan for the seeded approval flow       |
-| [`sample-data/README.md`](sample-data/README.md) | Sample spreadsheets used by the demo and test plans |
+| Document                                         | What it is for                                          |
+| ------------------------------------------------ | ------------------------------------------------------- |
+| [`ONBOARDING.md`](ONBOARDING.md)                 | Reading roadmap through the codebase for new developers |
+| [`USER_GUIDE.md`](USER_GUIDE.md)                 | How to use xSemble, for every role                      |
+| [`../CLAUDE.md`](../CLAUDE.md)                   | Coding conventions for contributors and agents          |
+| [`../README.md`](../README.md)                   | Quick start, commands and deployment checklist          |
+| [`DEMO.md`](DEMO.md)                             | A scripted demo on seeded data                          |
+| [`TEST-PLAN.md`](TEST-PLAN.md)                   | Manual test plan for the seeded approval flow           |
+| [`sample-data/README.md`](sample-data/README.md) | Sample spreadsheets used by the demo and test plans     |
 
 ---
 
@@ -133,22 +134,23 @@ Key points:
 
 ## 4. Technology stack
 
-| Concern      | Choice                                                                                      |
-| ------------ | ------------------------------------------------------------------------------------------- |
-| Runtime      | Node 26 (`.nvmrc`, `engines`), managed with `nvm` locally                                   |
-| Framework    | Next.js 16.4 App Router, React 19.3, TypeScript (strict)                                    |
-| Database     | PostgreSQL 17, via Drizzle ORM 0.45 and `pg` (connection pool)                              |
-| Migrations   | `drizzle-kit` generates SQL from `src/db/schema.ts` into `drizzle/`                         |
-| UI           | shadcn/ui on Base UI (not Radix), Tailwind CSS 4, Lucide icons, Geist font, `sonner` toasts |
-| Tables       | TanStack Table v9 behind one `DataTable` component                                          |
-| Forms        | React Hook Form 7 + Zod 4 (`@hookform/resolvers`), or native forms with `useActionState`    |
-| Validation   | Zod everywhere: env vars (t3-env), action inputs, form schemas                              |
-| Spreadsheets | `exceljs` (read/write `.xlsx`), `csv-parse` (`.csv`), `jszip` (raw xlsx XML for dropdowns)  |
-| Passwords    | `@node-rs/argon2` (argon2id)                                                                |
-| Dates        | `date-fns`; all deadlines in SGT (UTC+8, no DST)                                            |
-| Logging      | `pino`, JSON lines on stdout                                                                |
-| Tests        | Vitest 5 with PGlite (in-process Postgres, no Docker)                                       |
-| Packaging    | Multi-stage Dockerfile (`runner` and `tools` targets), Docker Compose, Kubernetes           |
+| Concern      | Choice                                                                                             |
+| ------------ | -------------------------------------------------------------------------------------------------- |
+| Runtime      | Node 26 (`.nvmrc`, `engines`), managed with `nvm` locally                                          |
+| Framework    | Next.js 16.4 App Router, React 19.3, TypeScript (strict)                                           |
+| Database     | PostgreSQL 17, via Drizzle ORM 0.45 and `pg` (connection pool)                                     |
+| Migrations   | `drizzle-kit` generates SQL from `src/db/schema.ts` into `drizzle/`                                |
+| ER diagram   | `drizzle-dbml-generator` writes `docs/schema.dbml` from `src/db/schema.ts` (`npm run schema:dbml`) |
+| UI           | shadcn/ui on Base UI (not Radix), Tailwind CSS 4, Lucide icons, Geist font, `sonner` toasts        |
+| Tables       | TanStack Table v9 behind one `DataTable` component                                                 |
+| Forms        | React Hook Form 7 + Zod 4 (`@hookform/resolvers`), or native forms with `useActionState`           |
+| Validation   | Zod everywhere: env vars (t3-env), action inputs, form schemas                                     |
+| Spreadsheets | `exceljs` (read/write `.xlsx`), `csv-parse` (`.csv`), `jszip` (raw xlsx XML for dropdowns)         |
+| Passwords    | `@node-rs/argon2` (argon2id)                                                                       |
+| Dates        | `date-fns`; all deadlines in SGT (UTC+8, no DST)                                                   |
+| Logging      | `pino`, JSON lines on stdout                                                                       |
+| Tests        | Vitest 5 with PGlite (in-process Postgres, no Docker)                                              |
+| Packaging    | Multi-stage Dockerfile (`runner` and `tools` targets), Docker Compose, Kubernetes                  |
 
 `next.config.ts` sets `output: "standalone"`, keeps `@node-rs/argon2` and `exceljs` as server
 externals, enables `authInterrupts` (for `forbidden()`), and raises the Server Action body limit to
@@ -1117,7 +1119,8 @@ npm run dev:local       # Postgres in Docker (127.0.0.1:5434) + migrate + next d
 ```
 
 Demo data: `npm run dev:seeded` resets the local database, seeds it and starts the dev server.
-Seeded accounts and the demo script are in [`DEMO.md`](DEMO.md).
+Seeded accounts and the demo script are in [`DEMO.md`](DEMO.md). New to the code? Follow the
+reading roadmap in [`ONBOARDING.md`](ONBOARDING.md).
 
 | Command                             | What it does                                                                          |
 | ----------------------------------- | ------------------------------------------------------------------------------------- |
@@ -1150,8 +1153,8 @@ explicitly asks in that message (see `CLAUDE.md`).
   - Pure domain rules: review cycle, access matrix, approval levels, currency, column matching,
     look-alike names, pre-fill rows, worksheet import and rows, group ticks.
   - The workflow end to end against a real database (`src/repositories/workflow.test.ts`): launch,
-    pre-fill, submit, approve level by level, return and resume, approver edits, remarks
-    visibility, deadline sweep, deletes.
+    pre-fill, submit, approve level by level, approve several at once (skipped worksheets and
+    their reasons), return and resume, approver edits, remarks visibility, deadline sweep, deletes.
   - Migrations that transform data (`src/db/migrations.test.ts`).
   - Infrastructure: `defineAction`, error catalog wording, presentation by kind, form error
     mapping, schemas, client IP, navigation, spreadsheet reading, Excel dropdown lists.

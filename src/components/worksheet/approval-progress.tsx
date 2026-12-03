@@ -57,8 +57,9 @@ const STEP_STATES: Record<
 };
 
 /**
- * 4.5 — a worksheet's way through its approval chain, step by step: submitted, each level with
- * its approver, then the outcome. Shown to the officer, the approvers and the PMO.
+ * 4.5 — a worksheet's way through its approval chain, level by level: each level with its
+ * approver and when they approved. The outcome is the worksheet's status badge. Shown to the
+ * officer, the approvers and the PMO.
  */
 export function ApprovalProgress({ steps }: { steps: ProgressStep[] }) {
   return (

@@ -53,7 +53,8 @@ workflow, so its approval progress, remarks and audit history match.
 2. **An approver's queue.** Sign in as Head Lim. **Reviews** (badge: 2 awaiting) lists every
    worksheet with Head Lim in its chain: Aisha's and Rahim's await a decision; the rest are with
    other levels, returned or approved. Open Aisha's, read her remark, then **Approve and send to
-   DD**.
+   DD**. Or approve both together: tick the header checkbox, select **Approve 2** in the bar at
+   the bottom, and confirm.
 3. **The middle level.** Sign in as Faisal. Rahim's worksheet shows Head's correction ("Last
    edited") and remark. Approve it on to the Director, or **Return to officer** with a reason.
 4. **The last level.** Sign in as Director Chen. Approve Nicole's with **Approve (final)**: it
