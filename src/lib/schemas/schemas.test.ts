@@ -3,6 +3,7 @@ import type { z } from "zod";
 
 import { dateFromDaysFromToday } from "@/lib/domain/deadline";
 import type { TemplateField } from "@/lib/domain/fields";
+import { errorMessage } from "@/lib/errors/catalog";
 import { schemaProblems } from "@/lib/forms";
 
 import { accountFormSchema } from "./accounts";
@@ -14,6 +15,7 @@ import {
   saveTemplateSchema,
   templateFormSchema,
 } from "./templates";
+import { approveManySchema, MAX_BULK_APPROVE } from "./worksheets";
 
 const uuid = () => crypto.randomUUID();
 
@@ -321,5 +323,28 @@ describe("account form (7.2)", () => {
       accountFormSchema.parse({ ...account, email: "  rahim@example.gov.sg " })
         .email,
     ).toBe("rahim@example.gov.sg");
+  });
+});
+
+describe("approve several (4.4)", () => {
+  it("takes 1 to 200 worksheet ids, counting each once", () => {
+    const id = uuid();
+    expect(
+      approveManySchema.parse({ submissionIds: [id, id, uuid()] })
+        .submissionIds,
+    ).toHaveLength(2);
+    expectIdempotent(approveManySchema, { submissionIds: [id] });
+    expect(approveManySchema.safeParse({ submissionIds: [] }).success).toBe(
+      false,
+    );
+    expect(
+      approveManySchema.safeParse({ submissionIds: ["not-an-id"] }).success,
+    ).toBe(false);
+    const tooMany = approveManySchema.safeParse({
+      submissionIds: Array.from({ length: MAX_BULK_APPROVE + 1 }, uuid),
+    });
+    expect(tooMany.error?.issues[0].message).toBe(
+      errorMessage("too_many_selected", { max: MAX_BULK_APPROVE }),
+    );
   });
 });

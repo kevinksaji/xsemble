@@ -343,6 +343,11 @@ export const ERRORS = {
   },
 
   // ─── Review (Epic 4) ──────────────────────────────────────────────────────────
+  too_many_selected: {
+    kind: "invalid_input",
+    message: ({ max }: { max: number }) =>
+      `Select ${max} worksheets or fewer, then approve again.`,
+  },
   submission_auto_approved: {
     kind: "precondition_failed",
     message:

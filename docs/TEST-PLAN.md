@@ -274,7 +274,22 @@ its Master Worksheet, and the request shows **Overdue**.
 
 ---
 
-## Part 10 — Automated checks
+## Part 10 — Approve several at once (4.4), on a fresh seed
+
+This part needs the starting state again: stop the app and run `npm run dev:seeded`. Use two tabs
+in the approver window.
+
+| ID   | Steps                                                                                                                                                                                         | Expected                                                                                                                                                                                                                                                                                  |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B-01 | Sign in as **Head Lim**. **Reviews**.                                                                                                                                                         | Only Aisha's _Q4 Project Status_ and Rahim's _Q4 Budget Confirmation_ rows have a checkbox; rows at other levels and finished ones have none. The column header and the grey **Project Status** row (both requests use that template) each have a checkbox. No bar at the bottom.         |
+| B-02 | Tick Aisha's checkbox. Then select **Clear selection**.                                                                                                                                       | Ticking does not open the worksheet. A bar appears at the bottom: "1 selected", **Clear selection**, **Approve 1**. Clearing unticks it and the bar goes.                                                                                                                                 |
+| B-03 | Tick the grey **Project Status** row's checkbox. Then type `rahim` in the search. Then select **Reset**.                                                                                      | Both worksheets are ticked, and so is the header checkbox; the bar says "2 selected". Searching clears the selection and the bar goes.                                                                                                                                                    |
+| B-04 | Tick the header checkbox. In tab 2, open Rahim's _Q4 Budget Confirmation_ and **Return to officer** with the reason `Check the budget.`. Back in tab 1 (do not reload), select **Approve 2**. | Both are ticked; the bar says "2 selected". The confirmation is titled "Approve 2 worksheets?" and lists "Goes to DD": Aisha Rahman (Q4 Project Status, HR Portal 3), and "Goes to Director": Rahim Osman (Q4 Budget Confirmation, Payroll Modernisation).                                |
+| B-05 | Select **Approve 2** in the confirmation.                                                                                                                                                     | An orange box above the list: "Approved 1 worksheet. 1 could not be approved.", listing "Rahim Osman, Q4 Budget Confirmation: This worksheet's status has changed. Reload to see where it is now." Aisha's row now reads "DD (2 of 3)"; Awaiting you is **0** and the Reviews badge goes. |
+| B-06 | Sign in as **Deputy Director Faisal**. **Reviews**. Tick the header checkbox, select **Approve 2**, then confirm.                                                                             | The confirmation lists Aisha's and Rahim's _Q4 Project Status_ under "Goes to Director". A toast says "Approved 2 worksheets."; both rows read "Director (3 of 3)" and Awaiting you is **0**.                                                                                             |
+| B-07 | As **Pat**, **Audit**, filter by **Submission**.                                                                                                                                              | Each approval from B-05 and B-06 is its own entry, worded like a single approval, e.g. "Approved Aisha Rahman's "Q4 Project Status" · HR Portal 3 as Head (1 of 3)". Rahim's return is there, and no approval of his _Q4 Budget Confirmation_.                                            |
+
+## Part 11 — Automated checks
 
 ```bash
 npm run check    # typecheck + lint + format:check + vitest (incl. the full workflow test on PGlite)
@@ -296,7 +311,7 @@ npm run check    # typecheck + lint + format:check + vitest (incl. the full work
 | 4.1 Review queue                     | N-04, Q-01 – Q-06, F-11, F-16                   |
 | 4.2 Review, approver corrections     | Q-03, F-01, F-06, F-12                          |
 | 4.3 Return                           | F-14, F-15                                      |
-| 4.4 Approve                          | F-04, F-07, F-12, F-13, F-17, F-18              |
+| 4.4 Approve                          | F-04, F-07, F-12, F-13, F-17, F-18, B-01 – B-07 |
 | 4.5 Approval progress                | P-05, P-09, O-02, F-05, F-10, F-17, D-04        |
 | 5.1 Deadline automation              | D-01 – D-05                                     |
 | 7.1 Sign-in, landing pages           | N-01 – N-07                                     |

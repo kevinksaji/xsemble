@@ -55,6 +55,7 @@ with their email and `SEED_PASSWORD`: `pat.pmo@example.gov.sg` (PMO), `sarah.tan
 | `npm run format`                    | Prettier, writing changes                                                 |
 | `npm run build`                     | Production build (`output: "standalone"`)                                 |
 | `npm run drizzle:generate`          | Generate a SQL migration from `src/db/schema.ts`                          |
+| `npm run schema:dbml`               | Write `docs/schema.dbml` (ER diagram source) from `src/db/schema.ts`      |
 | `npm run drizzle:check`             | Validate the migration history                                            |
 | `npm run drizzle:studio`            | Browse the database with Drizzle Studio                                   |
 | `npm run migrate`                   | Apply pending migrations to `DATABASE_URL`                                |

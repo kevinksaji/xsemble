@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { worksheetValuesSchema } from "@/lib/domain/worksheet";
+import { errorMessage } from "@/lib/errors/catalog";
 
 const submissionId = z.uuid();
 /** The revision the write started from; a newer one means another tab changed it. */
@@ -37,6 +38,20 @@ export const decideSchema = z.object({
   submissionId,
   decision: z.enum(["return", "approve"]),
   remark: z.string().trim().max(5_000).nullable(),
+});
+
+/** 4.4 — the most worksheets approved in one go from the review list. */
+export const MAX_BULK_APPROVE = 200;
+
+/** 4.4 — approve several worksheets at once from the review list; duplicates count once. */
+export const approveManySchema = z.object({
+  submissionIds: z
+    .array(submissionId)
+    .min(1)
+    .max(MAX_BULK_APPROVE, {
+      error: errorMessage("too_many_selected", { max: MAX_BULK_APPROVE }),
+    })
+    .transform((ids) => [...new Set(ids)]),
 });
 
 const remarkBody = z.string().trim().min(1, "Write a remark first.").max(5_000);

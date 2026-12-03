@@ -427,6 +427,26 @@ No remark is needed. If you want to add a comment, write it in **Remarks** befor
 - At the last level, it becomes **Approved** ("Approved. It goes to the PMO.") and appears in the
   Master Worksheet.
 
+#### Approve several at once
+
+On **Reviews**, each worksheet awaiting you has a checkbox. Worksheets at other levels, returned
+to the Officer or finished have none.
+
+1. Tick the worksheets to approve. The checkbox in the column header ticks every worksheet
+   awaiting you that the list shows; the checkbox on a template's grey row ticks that template's.
+2. A bar at the bottom shows how many you selected. Select **Approve** in that bar.
+3. Check the list: it shows each worksheet under where it goes next (the next level, or the PMO
+   for a final approval). Select **Approve** to confirm.
+
+Each worksheet is approved at your level, exactly as if you approved it on its own page. Changing
+the search or a filter clears your selection, so you only approve what you can see.
+
+If a worksheet changed after you selected it (for example, it was returned in another window, or
+its deadline passed), it is not approved. An orange box above the list names each one and says
+why; the others are still approved.
+
+To return a worksheet, open it: each return needs its own reason.
+
 ### 5.4 Return to the Officer
 
 If something needs to change:

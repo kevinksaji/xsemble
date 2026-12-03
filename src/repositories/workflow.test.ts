@@ -17,7 +17,7 @@ import { failure } from "@/lib/errors/result";
 import { createTestDb } from "@/test/db";
 
 import { createAccount } from "./accounts";
-import { decideSubmission } from "./approvals";
+import { approveSubmissions, decideSubmission } from "./approvals";
 import {
   bootstrapSuperAdmin,
   consumeSetupToken,
@@ -1121,5 +1121,173 @@ describe("managing groups (2.11)", () => {
       .from(auditEvents)
       .where(eq(auditEvents.action, "group.delete"));
     expect(audit.summary).toBe('Deleted group "Swapped"');
+  });
+});
+
+describe("approving several at once from the review list (4.4)", () => {
+  it("approves those at the approver's level and skips the rest with the reason", async () => {
+    const officers = [
+      await makeAccount("Officer One", "one"),
+      await makeAccount("Officer Two", "two"),
+      await makeAccount("Officer Three", "three"),
+    ];
+    const actorOf = (p: Person) => ({ id: p.userId, label: p.name });
+    const userOf = (p: Person) => ({ personId: p.personId, isPmo: false });
+    const group = await createGroup(pmo, {
+      name: "Bulk",
+      description: null,
+      members: officers.map((o) => ({ person: { personId: o.personId } })),
+    });
+    if (!group.ok) throw new Error(group.message);
+    const members = (await listGroupsWithMembers()).find(
+      (g) => g.name === "Bulk",
+    )!.members;
+    const template = await createTemplate(pmo, {
+      name: "Bulk approval",
+      fields,
+    });
+
+    /** Launches a request to `who`, fills and submits each worksheet with `chain` as approvers. */
+    const launchAndSubmit = async (
+      name: string,
+      levels: string[],
+      chain: Person[],
+      who: Person[],
+    ) => {
+      const launched = await launchRequest(pmo, {
+        name,
+        description: null,
+        deadlineDate: "2099-12-31",
+        approvalLevels: levels.map((l) => ({ name: l })),
+        groupId: group.id,
+        memberIds: who.map((o) => members.find((m) => m.name === o.name)!.id),
+        template: { kind: "existing", templateId: template.id },
+        prefill: null,
+      });
+      if (!launched.ok) throw new Error(launched.message);
+      const request = (await getRequestByRef(launched.ref))!;
+      const ids: Record<string, string> = {};
+      for (const t of await listTracking(request.id)) {
+        const officer = who.find((o) => o.name === t.officerName)!;
+        const rev = async () => (await getSubmission(t.id))!.revision;
+        await saveWorksheetValues(
+          actorOf(officer),
+          t.id,
+          userOf(officer),
+          { metric: "Uptime", value: 99 } as never,
+          await rev(),
+        );
+        await saveSubmissionDetails(
+          t.id,
+          userOf(officer),
+          {
+            project: `${officer.name} project`,
+            chain: chain.map((c) => c.personId),
+          },
+          await rev(),
+        );
+        const submitted = await submitWorksheet(
+          actorOf(officer),
+          t.id,
+          userOf(officer),
+          await rev(),
+        );
+        if (!submitted.ok) throw new Error(submitted.message);
+        ids[officer.name] = t.id;
+      }
+      return { request, ids };
+    };
+
+    const [one, two, three] = officers;
+    // Head then DD: one and two wait at Head; three has moved on to DD.
+    const twoLevel = await launchAndSubmit(
+      "Bulk two levels",
+      ["Head", "DD"],
+      [head, faisal],
+      [one, two, three],
+    );
+    expect(
+      (
+        await decideSubmission(
+          actorOf(head),
+          twoLevel.ids["Officer Three"],
+          userOf(head),
+          "approve",
+          null,
+        )
+      ).ok,
+    ).toBe(true);
+    // Head is the only level: approving is final.
+    const oneLevel = await launchAndSubmit(
+      "Bulk one level",
+      ["Head"],
+      [head],
+      [one],
+    );
+    // Past its deadline, not yet swept.
+    const late = await launchAndSubmit("Bulk late", ["Head"], [head], [two]);
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    await db
+      .update(collationRequests)
+      .set({ deadlineAt: yesterday, deadlineDate: sgtToday(yesterday) })
+      .where(eq(collationRequests.id, late.request.id));
+
+    const movedOn = twoLevel.ids["Officer Three"];
+    const before = (await getSubmission(movedOn))!.revision;
+    const unknown = "00000000-0000-4000-8000-000000000000";
+    const result = await approveSubmissions(actorOf(head), userOf(head), [
+      twoLevel.ids["Officer One"],
+      twoLevel.ids["Officer One"], // sent twice, approved once
+      twoLevel.ids["Officer Two"],
+      movedOn,
+      oneLevel.ids["Officer One"],
+      late.ids["Officer Two"],
+      unknown,
+    ]);
+
+    const byId = <T extends { id: string }>(rows: T[]) =>
+      [...rows].sort((a, b) => a.id.localeCompare(b.id));
+    expect(byId(result.approved)).toEqual(
+      byId([
+        { id: twoLevel.ids["Officer One"], nextLevel: "DD" },
+        { id: twoLevel.ids["Officer Two"], nextLevel: "DD" },
+        { id: oneLevel.ids["Officer One"], nextLevel: null },
+      ]),
+    );
+    expect(byId(result.skipped)).toEqual(
+      byId([
+        { id: movedOn, code: "not_your_turn" },
+        { id: late.ids["Officer Two"], code: "submission_auto_approved" },
+        { id: unknown, code: "not_found" },
+      ]),
+    );
+
+    // Each moved on exactly as if approved one by one.
+    expect(await getSubmission(twoLevel.ids["Officer One"])).toMatchObject({
+      status: "in_review",
+      currentLevel: 1,
+    });
+    expect((await navCounts(faisal.personId)).awaitingReview).toBe(3);
+    const final = (await getSubmission(oneLevel.ids["Officer One"]))!;
+    expect(final.status).toBe("approved");
+    expect(final.decidedAt).not.toBeNull();
+    expect(
+      (await listMasterRows(oneLevel.request.id)).map((m) => m.officerName),
+    ).toEqual(["Officer One"]);
+    // Skipped worksheets are untouched.
+    expect((await getSubmission(movedOn))!.revision).toBe(before);
+    expect((await getSubmission(late.ids["Officer Two"]))!.status).toBe(
+      "in_review",
+    );
+
+    // 7.4 — one audit event per approval, marked as approved in bulk.
+    const bulk = await db
+      .select()
+      .from(auditEvents)
+      .where(sql`${auditEvents.details} ->> 'bulk' = 'true'`);
+    expect(bulk.map((e) => e.entityId).sort()).toEqual(
+      result.approved.map((a) => a.id).sort(),
+    );
+    expect(bulk.every((e) => e.action === "submission.approve")).toBe(true);
   });
 });

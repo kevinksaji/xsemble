@@ -7,13 +7,14 @@ import { actorOf, requireUser } from "@/lib/auth/dal";
 import { defineAction } from "@/lib/define-action";
 import { ok } from "@/lib/errors/result";
 import {
+  approveManySchema,
   decideSchema,
   saveDetailsSchema,
   saveValuesSchema,
   submitWorksheetSchema,
 } from "@/lib/schemas/worksheets";
 import { readSheetUpload } from "@/lib/spreadsheet";
-import { decideSubmission } from "@/repositories/approvals";
+import { approveSubmissions, decideSubmission } from "@/repositories/approvals";
 import { type PersonSummary, searchApprovers } from "@/repositories/people";
 import {
   saveSubmissionDetails,
@@ -97,6 +98,23 @@ export const decideSubmissionAction = defineAction(
     if (!decided.ok) return decided;
     revalidatePath("/reviews");
     return ok({ status: decided.status, nextLevel: decided.nextLevel });
+  },
+);
+
+/**
+ * 4.4 — approve several worksheets from the review list. Each id is checked again on the server
+ * as if approved one by one; any that cannot be approved now are skipped with their reason.
+ */
+export const approveSubmissionsAction = defineAction(
+  {
+    name: "worksheets.approve_many",
+    auth: requireUser,
+    input: approveManySchema,
+  },
+  async ({ submissionIds }, { user }) => {
+    const result = await approveSubmissions(actorOf(user), user, submissionIds);
+    if (result.approved.length > 0) revalidatePath("/reviews");
+    return ok(result);
   },
 );
 

@@ -25,6 +25,7 @@ import { type ReactNode, useState } from "react";
 import { PaginationBar } from "@/components/common/pagination-bar";
 import { SearchInput } from "@/components/common/search-input";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Collapsible,
   CollapsibleContent,
@@ -88,6 +89,23 @@ export function filtersFrom(
     .map(([id, value]) => ({ id, value }));
 }
 
+/**
+ * Row selection (shadcn Data Table recipe): a leading checkbox column, owned by the caller. Only
+ * rows passing `canSelect` get a box; the header box (and, when grouped, each group's box)
+ * selects or clears every selectable row it covers that the search and filters leave visible.
+ */
+export type RowSelection<TData> = {
+  selected: ReadonlySet<string>;
+  onChange: (next: ReadonlySet<string>) => void;
+  canSelect: (row: TData) => boolean;
+  /** Accessible name of a row's box: "Select Aisha Rahman's worksheet". */
+  label: (row: TData) => string;
+  /** Accessible name of the header box: "Select every worksheet awaiting you". */
+  allLabel: string;
+  /** Accessible name of a group's box, given the group's name. */
+  groupLabel?: (group: string) => string;
+};
+
 /** shadcn data-table toolbar: search box, filter controls and Reset. */
 export function DataTableToolbar({
   search,
@@ -127,6 +145,8 @@ export function DataTableToolbar({
  * that opens and closes the group's rows (shadcn Collapsible). Sort by the grouping column first
  * so a group's rows sit together. A grouped table is not paged, so a closed group never leaves a
  * page half empty.
+ *
+ * With `selection`, a leading checkbox column selects rows (see `RowSelection`).
  */
 export function DataTable<TData extends RowData>({
   columns,
@@ -142,6 +162,7 @@ export function DataTable<TData extends RowData>({
   noun = "rows",
   paginated = true,
   groupBy,
+  selection,
   className,
 }: {
   columns: DataTableColumn<TData>[];
@@ -162,6 +183,7 @@ export function DataTable<TData extends RowData>({
   paginated?: boolean;
   /** The group a row belongs to, shown as a header row that opens and closes the group. */
   groupBy?: (row: TData) => string;
+  selection?: RowSelection<TData>;
   className?: string;
 }) {
   const paged = paginated && !groupBy;
@@ -189,7 +211,29 @@ export function DataTable<TData extends RowData>({
   const rows = table.getRowModel().rows;
   const { pageIndex, pageSize } = table.state.pagination;
   const filteredTotal = table.getPrePaginatedRowModel().rows.length;
-  const columnCount = table.getVisibleLeafColumns().length;
+  const columnCount =
+    table.getVisibleLeafColumns().length + (selection ? 1 : 0);
+
+  /** The selectable rows' ids among `of`, and a box that selects or clears all of them. */
+  const selectableIds = (of: typeof rows) =>
+    selection
+      ? of.filter((r) => selection.canSelect(r.original)).map((r) => r.id)
+      : [];
+  const selectAllBox = (ids: string[], label: string) =>
+    selection && ids.length > 0 ? (
+      <Checkbox
+        aria-label={label}
+        checked={ids.every((id) => selection.selected.has(id))}
+        onCheckedChange={(checked) => {
+          const next = new Set(selection.selected);
+          for (const id of ids) {
+            if (checked) next.add(id);
+            else next.delete(id);
+          }
+          selection.onChange(next);
+        }}
+      />
+    ) : null;
 
   const renderRow = (row: (typeof rows)[number]) => (
     <TableRow
@@ -200,6 +244,23 @@ export function DataTable<TData extends RowData>({
       )}
       onClick={onRowClick ? () => onRowClick(row.original) : undefined}
     >
+      {selection && (
+        // The box's own cell: a click here never opens the row.
+        <TableCell className="w-8" onClick={(e) => e.stopPropagation()}>
+          {selection.canSelect(row.original) && (
+            <Checkbox
+              aria-label={selection.label(row.original)}
+              checked={selection.selected.has(row.id)}
+              onCheckedChange={(checked) => {
+                const next = new Set(selection.selected);
+                if (checked) next.add(row.id);
+                else next.delete(row.id);
+                selection.onChange(next);
+              }}
+            />
+          )}
+        </TableCell>
+      )}
       {row.getVisibleCells().map((cell) => (
         <TableCell
           key={cell.id}
@@ -229,6 +290,14 @@ export function DataTable<TData extends RowData>({
           <TableHeader>
             {table.getHeaderGroups().map((group) => (
               <TableRow key={group.id}>
+                {selection && (
+                  <TableHead className="w-8">
+                    {selectAllBox(
+                      selectableIds(table.getPrePaginatedRowModel().rows),
+                      selection.allLabel,
+                    )}
+                  </TableHead>
+                )}
                 {group.headers.map((header) => (
                   <TableHead
                     key={header.id}
@@ -265,6 +334,11 @@ export function DataTable<TData extends RowData>({
                 count={group.rows.length}
                 columnCount={columnCount}
                 open={!closed.has(group.name)}
+                selectBox={selectAllBox(
+                  selectableIds(group.rows),
+                  selection?.groupLabel?.(group.name) ??
+                    `Select every row in ${group.name}`,
+                )}
                 onOpenChange={(open) =>
                   setClosed((current) => {
                     const next = new Set(current);
@@ -307,6 +381,7 @@ function TableGroup({
   columnCount,
   open,
   onOpenChange,
+  selectBox,
   children,
 }: {
   name: string;
@@ -314,6 +389,8 @@ function TableGroup({
   columnCount: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Selects the group's selectable rows, when the table has row selection. */
+  selectBox?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -326,24 +403,27 @@ function TableGroup({
       <TableBody>
         <TableRow className="bg-muted/50 hover:bg-muted/50">
           <TableCell colSpan={columnCount} className="py-1">
-            <CollapsibleTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="-ml-2 font-medium"
+            <div className="flex items-center gap-2">
+              {selectBox}
+              <CollapsibleTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="-ml-2 font-medium"
+                  />
+                }
+              >
+                <ChevronRightIcon
+                  aria-hidden
+                  className={cn("transition-transform", open && "rotate-90")}
                 />
-              }
-            >
-              <ChevronRightIcon
-                aria-hidden
-                className={cn("transition-transform", open && "rotate-90")}
-              />
-              {name}
-              <span className="font-normal text-muted-foreground">
-                ({count})
-              </span>
-            </CollapsibleTrigger>
+                {name}
+                <span className="font-normal text-muted-foreground">
+                  ({count})
+                </span>
+              </CollapsibleTrigger>
+            </div>
           </TableCell>
         </TableRow>
       </TableBody>

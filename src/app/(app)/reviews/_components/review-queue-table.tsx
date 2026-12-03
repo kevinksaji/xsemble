@@ -10,6 +10,7 @@ import {
   filterBy,
   filtersFrom,
 } from "@/components/common/data-table";
+import { ErrorSummary } from "@/components/common/error-summary";
 import {
   type FilterOption,
   FilterSelect,
@@ -30,7 +31,13 @@ import {
 } from "@/components/worksheet/inbox-columns";
 import type { InboxRow } from "@/data/worksheets";
 import { isFinished } from "@/lib/domain/review";
+import { errorMessage } from "@/lib/errors/catalog";
 
+import {
+  BulkApproveBar,
+  type BulkApproveResult,
+  worksheets,
+} from "./bulk-approve-bar";
 import { isAwaitingMe } from "./queue-rules";
 
 const STATUS_FILTERS: FilterOption[] = [
@@ -81,6 +88,8 @@ const columns = [
 /**
  * 4.1 — every submitted worksheet the viewer approves at some level, grouped by template, with
  * where each is in its approval chain. "Awaiting you" are the ones at the viewer's level now.
+ * 4.4 — those can be ticked and approved together. Changing the search, a filter or the sort
+ * clears the selection, so a worksheet the viewer can no longer see is never approved.
  */
 export function ReviewQueueTable({ items }: { items: InboxRow[] }) {
   const router = useRouter();
@@ -89,6 +98,44 @@ export function ReviewQueueTable({ items }: { items: InboxRow[] }) {
   const [template, setTemplate] = useState("all");
   const [deadline, setDeadline] = useState("all");
   const [sort, setSort] = useState<SortKey>(SORT_KEYS[0]);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [result, setResult] = useState<{
+    approved: number;
+    skipped: string[];
+    key: number;
+  } | null>(null);
+
+  // Only worksheets still awaiting the viewer stay selected, e.g. after the list refreshes.
+  const awaiting = useMemo(
+    () => new Map(items.filter(isAwaitingMe).map((i) => [i.id, i])),
+    [items],
+  );
+  const selectedRows = [...ticked].flatMap((id) => awaiting.get(id) ?? []);
+  const selected = new Set(selectedRows.map((i) => i.id));
+
+  /** A setter that also clears the selection. */
+  const clearing =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      set(value);
+      setTicked(new Set());
+    };
+
+  /** 4.4 — all approved: the toast says so. Some skipped: list them, with why, above the list. */
+  const reportResult = ({ approved, skipped }: BulkApproveResult) => {
+    setTicked(new Set());
+    if (skipped.length === 0) return setResult(null);
+    const byId = new Map(items.map((i) => [i.id, i]));
+    setResult({
+      approved: approved.length,
+      skipped: skipped.map(({ id, code }) => {
+        const row = byId.get(id);
+        const which = row ? `${row.officerName}, ${row.requestName}: ` : "";
+        return `${which}${errorMessage(code)}`;
+      }),
+      key: Date.now(),
+    });
+  };
 
   const templateOptions = useMemo(
     () => [
@@ -102,9 +149,21 @@ export function ReviewQueueTable({ items }: { items: InboxRow[] }) {
 
   return (
     <section className="flex flex-col gap-3">
+      {result && (
+        <ErrorSummary
+          tone="warning"
+          title={`${
+            result.approved > 0
+              ? `Approved ${worksheets(result.approved)}.`
+              : "No worksheets were approved."
+          } ${result.skipped.length} could not be approved.`}
+          problems={result.skipped}
+          focusKey={result.key}
+        />
+      )}
       <DataTableToolbar
         search={search}
-        onSearchChange={setSearch}
+        onSearchChange={clearing(setSearch)}
         placeholder="Search request, officer or project"
         onReset={() => {
           setSearch("");
@@ -112,29 +171,30 @@ export function ReviewQueueTable({ items }: { items: InboxRow[] }) {
           setTemplate("all");
           setDeadline("all");
           setSort(SORT_KEYS[0]);
+          setTicked(new Set());
         }}
       >
         <FilterSelect
           value={status}
-          onChange={setStatus}
+          onChange={clearing(setStatus)}
           options={STATUS_FILTERS}
           label="Status"
         />
         <FilterSelect
           value={template}
-          onChange={setTemplate}
+          onChange={clearing(setTemplate)}
           options={templateOptions}
           label="Template"
         />
         <FilterSelect
           value={deadline}
-          onChange={setDeadline}
+          onChange={clearing(setDeadline)}
           options={DEADLINE_FILTERS}
           label="Deadline"
         />
         <FilterSelect
           value={sort}
-          onChange={(v) => setSort(v as SortKey)}
+          onChange={clearing((v: string) => setSort(v as SortKey))}
           options={sortOptions(SORT_KEYS)}
           label="Sort"
         />
@@ -156,6 +216,19 @@ export function ReviewQueueTable({ items }: { items: InboxRow[] }) {
             : "Nothing matches these filters."
         }
         noun="worksheets"
+        selection={{
+          selected,
+          onChange: setTicked,
+          canSelect: isAwaitingMe,
+          label: (i) => `Select ${i.officerName}'s ${i.requestName} worksheet`,
+          allLabel: "Select every worksheet awaiting you",
+          groupLabel: (name) => `Select every ${name} worksheet awaiting you`,
+        }}
+      />
+      <BulkApproveBar
+        rows={selectedRows}
+        onClear={() => setTicked(new Set())}
+        onDone={reportResult}
       />
     </section>
   );

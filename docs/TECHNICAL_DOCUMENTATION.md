@@ -274,22 +274,132 @@ The schema lives in `src/db/schema.ts`, which is the source of truth. All ids ar
 
 ### 6.1 Entity relationships
 
-```
-people ──1:0..1── users ──1:n── sessions
-   │                 └──1:n── setup_tokens
-   │
-   ├──n:1── group_members ──n:1── groups
-   │
-   ├── submissions.officer_person_id
-   └── submission_approvers.person_id
+GitHub and VS Code (with the _Markdown Preview Mermaid Support_ extension) draw this diagram. It
+shows the main relationships and key columns. Left out for readability: the `created_by`,
+`updated_by`, `approved_by`, `decided_by` and `values_edited_by` links to `users`, all
+`ON DELETE SET NULL`. The full generated schema, with every column, index and foreign key, is
+`docs/schema.dbml` (`npm run schema:dbml`; open it with a DBML preview extension).
 
-templates ─┐ (set null on delete)
-groups ────┼─► collation_requests ──1:n── submissions ──┬── submission_approvers (the chain)
-           │      (cascade delete)                      ├── remarks
-                                                        └── remark_reads
+```mermaid
+---
+config:
+  layout: elk
+---
+erDiagram
+    people ||--o| users : "has account"
+    users ||--o{ sessions : "signs in"
+    users ||--o{ setup_tokens : "set up or reset by"
+    groups ||--o{ group_members : has
+    people ||--o{ group_members : "member of"
+    templates |o--o{ collation_requests : "launched from (set null)"
+    groups |o--o{ collation_requests : "sent to (set null)"
+    collation_requests ||--o{ submissions : "one per officer (cascade)"
+    people ||--o{ submissions : "officer of"
+    submissions ||--o{ submission_approvers : "approval chain (cascade)"
+    people ||--o{ submission_approvers : "approver at a level"
+    submissions ||--o{ remarks : "thread (cascade)"
+    users ||--o{ remarks : writes
+    submissions ||--o{ remark_reads : "read marks (cascade)"
+    users ||--o{ remark_reads : reads
+    users |o--o{ audit_events : "actor (set null)"
 
-login_attempts     (sliding-window sign-in throttle, pruned daily)
-audit_events       (append-only; actor set null if the user is deleted)
+    people {
+        uuid id PK
+        text name
+        text email UK "unique ignoring case"
+        text department
+    }
+    users {
+        uuid id PK
+        uuid person_id FK,UK
+        text password_hash "null until set"
+        account_status status "pending, active, disabled"
+        boolean is_pmo
+        boolean is_super_admin
+    }
+    sessions {
+        text id PK "sha256 of the cookie token"
+        uuid user_id FK
+        timestamptz expires_at
+    }
+    setup_tokens {
+        uuid id PK
+        text token_hash UK
+        uuid user_id FK
+        setup_token_purpose purpose "setup, reset"
+        timestamptz used_at
+    }
+    groups {
+        uuid id PK
+        text name UK
+    }
+    group_members {
+        uuid id PK
+        uuid group_id FK
+        uuid person_id FK
+        integer position
+    }
+    templates {
+        uuid id PK
+        text name UK
+        jsonb fields "the columns"
+        integer version "optimistic lock"
+    }
+    collation_requests {
+        uuid id PK
+        text ref UK "req_7k2m9q"
+        uuid template_id FK
+        uuid group_id FK
+        jsonb fields "frozen at launch"
+        jsonb approval_levels "frozen at launch"
+        date deadline_date
+        timestamptz deadline_at "23:59 SGT"
+        timestamptz closed_at "set by the sweep"
+    }
+    submissions {
+        uuid id PK
+        uuid request_id FK
+        uuid officer_person_id FK
+        text project
+        submission_status status
+        jsonb values
+        integer revision "optimistic lock"
+        integer current_level
+        integer review_round
+        timestamptz decided_at
+    }
+    submission_approvers {
+        uuid id PK
+        uuid submission_id FK
+        integer level "unique per submission"
+        uuid person_id FK
+        timestamptz approved_at
+    }
+    remarks {
+        uuid id PK
+        uuid submission_id FK
+        uuid author_user_id FK
+        text body
+        timestamptz deleted_at "soft delete"
+    }
+    remark_reads {
+        uuid submission_id FK
+        uuid user_id FK
+        timestamptz last_read_at
+    }
+    audit_events {
+        uuid id PK
+        uuid actor_user_id FK
+        text action
+        text entity_type
+        text entity_id "not a foreign key"
+        text summary
+    }
+    login_attempts {
+        uuid id PK
+        text key "ip:addr"
+        boolean succeeded
+    }
 ```
 
 ### 6.2 Tables
@@ -678,6 +788,18 @@ may correct values (autosaved, audited as `submission.edit` with the fields chan
 `decideSubmission` re-checks the turn under a row lock and refuses with `not_your_turn`,
 `status_changed` or `submission_auto_approved` (deadline passed).
 
+**Approving several at once (4.4).** On the review queue, each worksheet awaiting the user has a
+checkbox (`DataTable`'s `selection`); the header box selects every visible one, and each grey
+template row's box selects that template's. Changing the search, a filter or the sort clears the
+selection, so a hidden worksheet is never approved. A sticky bar shows the count and **Approve N**,
+which opens a confirmation listing each worksheet under where it goes next (a level, or the PMO).
+`approveSubmissionsAction` (`worksheets.approve_many`, at most 200 ids) calls
+`approveSubmissions`, which runs the same checks as `decideSubmission` (shared `decideInTx`), one
+transaction per worksheet in id order (no deadlocks between approvers). A worksheet that cannot be
+approved now is skipped with its code and never holds back the rest; the queue lists the skipped
+ones with the reason in an orange summary. Each approval writes its own `submission.approve` audit
+event with `details.bulk = true`. Returning stays one at a time, since each needs its own reason.
+
 ### 8.6 Remarks (3.3, 3.5, 4.3)
 
 - Thread members are the Officer and every approver in the chain. **The PMO never sees remarks.**
@@ -777,32 +899,33 @@ header stays on those pages.
 
 ### 9.2 Server Actions
 
-| Action                                   | Auth                          | Does                                                 |
-| ---------------------------------------- | ----------------------------- | ---------------------------------------------------- |
-| `auth.login`                             | public                        | Sign in (form action)                                |
-| `logoutAction`                           | signed in                     | Sign out                                             |
-| `auth.change_password`                   | signed in                     | Change password; signs out other sessions            |
-| `auth.complete_setup`                    | public                        | Set password from a link                             |
-| `accounts.create`                        | super admin                   | New account or activate a person; returns setup link |
-| `accounts.reset_link`                    | super admin                   | Issue a reset link                                   |
-| `accounts.set_disabled`                  | super admin                   | Disable or enable                                    |
-| `accounts.set_pmo`                       | super admin                   | Grant or remove PMO                                  |
-| `groups.create` / `.update` / `.delete`  | PMO                           | Group writes                                         |
-| `groups.parse_file`                      | PMO                           | Read a group upload                                  |
-| `searchPeopleAction`                     | PMO                           | People picker search                                 |
-| `templates.save` / `.delete`             | PMO                           | Template writes                                      |
-| `templates.parse_spreadsheet`            | PMO                           | Read an Excel file for column import                 |
-| `requests.launch`                        | PMO                           | Launch                                               |
-| `requests.add_officers`                  | PMO                           | Add Officers after launch                            |
-| `requests.delete`                        | PMO                           | Delete a request                                     |
-| `requests.parse_prefill`                 | PMO                           | Read a pre-fill file against a template              |
-| `worksheets.save_values`                 | signed in (access re-checked) | Autosave values                                      |
-| `worksheets.save_details`                | signed in (Officer)           | Project and chain                                    |
-| `worksheets.submit`                      | signed in (Officer)           | Submit / resubmit                                    |
-| `worksheets.decide`                      | signed in (approver)          | Approve or return                                    |
-| `worksheets.parse_file`                  | signed in                     | Read a worksheet import file                         |
-| `searchApproversAction`                  | signed in                     | Approver picker search                               |
-| `remarks.add` / `.update` / `.mark_read` | signed in (thread member)     | Remarks                                              |
+| Action                                   | Auth                          | Does                                                                           |
+| ---------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------ |
+| `auth.login`                             | public                        | Sign in (form action)                                                          |
+| `logoutAction`                           | signed in                     | Sign out                                                                       |
+| `auth.change_password`                   | signed in                     | Change password; signs out other sessions                                      |
+| `auth.complete_setup`                    | public                        | Set password from a link                                                       |
+| `accounts.create`                        | super admin                   | New account or activate a person; returns setup link                           |
+| `accounts.reset_link`                    | super admin                   | Issue a reset link                                                             |
+| `accounts.set_disabled`                  | super admin                   | Disable or enable                                                              |
+| `accounts.set_pmo`                       | super admin                   | Grant or remove PMO                                                            |
+| `groups.create` / `.update` / `.delete`  | PMO                           | Group writes                                                                   |
+| `groups.parse_file`                      | PMO                           | Read a group upload                                                            |
+| `searchPeopleAction`                     | PMO                           | People picker search                                                           |
+| `templates.save` / `.delete`             | PMO                           | Template writes                                                                |
+| `templates.parse_spreadsheet`            | PMO                           | Read an Excel file for column import                                           |
+| `requests.launch`                        | PMO                           | Launch                                                                         |
+| `requests.add_officers`                  | PMO                           | Add Officers after launch                                                      |
+| `requests.delete`                        | PMO                           | Delete a request                                                               |
+| `requests.parse_prefill`                 | PMO                           | Read a pre-fill file against a template                                        |
+| `worksheets.save_values`                 | signed in (access re-checked) | Autosave values                                                                |
+| `worksheets.save_details`                | signed in (Officer)           | Project and chain                                                              |
+| `worksheets.submit`                      | signed in (Officer)           | Submit / resubmit                                                              |
+| `worksheets.decide`                      | signed in (approver)          | Approve or return                                                              |
+| `worksheets.approve_many`                | signed in (approver)          | Approve several from the review queue; skips any that changed, with the reason |
+| `worksheets.parse_file`                  | signed in                     | Read a worksheet import file                                                   |
+| `searchApproversAction`                  | signed in                     | Approver picker search                                                         |
+| `remarks.add` / `.update` / `.mark_read` | signed in (thread member)     | Remarks                                                                        |
 
 ### 9.3 Route Handlers
 
@@ -921,7 +1044,10 @@ These are summarised from `CLAUDE.md`, which is authoritative.
 - **Tables**: always `DataTable` (+ `DataTableToolbar`, `filterBy`, `filtersFrom`); row actions in
   a "⋯" `RowActionsMenu`; `PaginationBar` for footers. With `groupBy`, each group's header row is a
   shadcn `Collapsible` trigger and its rows a row group (`<tbody>`) it opens and closes, under one
-  set of column headers; a grouped table is not paged.
+  set of column headers; a grouped table is not paged. With `selection`, a leading shadcn
+  `Checkbox` column selects the rows the caller allows (`canSelect`), with a header box for every
+  visible selectable row and a box on each group's header row; the selection is the caller's
+  state.
 - **Forms**: interactive forms use React Hook Form + `zodResolver` with the schema shared with the
   action (`src/lib/schemas/`); simple server-decided forms (sign-in, setup, change password) use
   native `<form action>` + `useActionState`. Check on submit, never while typing; never disable
@@ -1000,6 +1126,7 @@ Seeded accounts and the demo script are in [`DEMO.md`](DEMO.md).
 | `npx vitest run <file> -t "<name>"` | One test                                                                              |
 | `npm run format`                    | Prettier (with Tailwind class sorting)                                                |
 | `npm run drizzle:generate`          | Generate a migration from `schema.ts`                                                 |
+| `npm run schema:dbml`               | Write `docs/schema.dbml`, the schema as DBML for an ER diagram                        |
 | `npm run drizzle:check`             | Validate migration history                                                            |
 | `npm run drizzle:studio`            | Browse the database                                                                   |
 | `npm run migrate`                   | Apply pending migrations to `DATABASE_URL`                                            |
@@ -1131,7 +1258,8 @@ tests.
 function guarded by the DAL; add it to `navItemsFor` if it belongs in the header.
 
 **Changing the schema**: edit `src/db/schema.ts`, `npm run drizzle:generate`, review the SQL, add a
-migration test if data is transformed, and `npm run migrate`.
+migration test if data is transformed, and `npm run migrate`. Regenerate `docs/schema.dbml` with
+`npm run schema:dbml`, and update the diagram in §6.1 if a relationship changed.
 
 **Changing behaviour**: update the relevant story in Part B first; tick acceptance criteria only
 once they are implemented and verified in code.
@@ -1570,6 +1698,7 @@ component.
 - [x] Make the approved worksheet available in the Master Worksheet.
 - [x] Update PMO progress and submission status.
 - [x] Only the approver at the deciding level can approve or return it.
+- [x] Approve several worksheets at once from the review list: select those at my level (one by one, a template's, or all), and confirm a summary of where each goes next. Any that changed in the meantime are skipped and listed with the reason; the rest are approved. Returning stays one at a time.
 
 ### 4.5 View approval progress
 

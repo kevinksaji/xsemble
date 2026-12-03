@@ -26,6 +26,7 @@ const SAMPLE_PARAMS: Partial<Record<ErrorCode, unknown>> = {
   already_in_request: { names: ["Sarah Tan", "Bryan Koh"] },
   worksheet_has_issues: { count: 2 },
   approver_required: { level: "DD" },
+  too_many_selected: { max: 200 },
 };
 
 describe("error catalog", () => {
