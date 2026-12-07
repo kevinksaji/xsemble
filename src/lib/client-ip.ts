@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 /**
  * 7.1 — the client's IP address for sign-in rate limits, from `X-Forwarded-For`.
  *
@@ -11,7 +13,8 @@
  * Never the leftmost entry, which is whatever the client chose to send.
  *
  * Returns null when the header has fewer entries than that, which means the proxies are not set
- * up as `TRUSTED_PROXY_COUNT` says.
+ * up as `TRUSTED_PROXY_COUNT` says, or when that entry is not an IP address (it is stored as
+ * `inet`, which refuses anything else).
  */
 export function clientIpFrom(
   forwardedFor: string | null,
@@ -21,5 +24,6 @@ export function clientIpFrom(
     .split(",")
     .map((entry) => entry.trim())
     .filter(Boolean);
-  return entries.at(-trustedProxies) ?? null;
+  const ip = entries.at(-trustedProxies);
+  return ip && isIP(ip) ? ip : null;
 }

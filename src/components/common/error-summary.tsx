@@ -19,15 +19,13 @@ import { TONE_SURFACE_CLASSES, TONE_TEXT_CLASSES } from "./tone";
  *
  * Shown when the user submits (SGDS error summary), always together with an error at each field.
  * Pass `focusKey` (a count of submits) when the problems are not all tied to a field: each
- * refused submit then moves focus to the summary. Use `live={false}` for a list that changes as
- * the user types, so screen readers are not interrupted on every keystroke.
+ * refused submit then moves focus to the summary.
  */
 export function ErrorSummary({
   title,
   problems,
   tone = "error",
   limit,
-  live = true,
   focusKey,
 }: {
   title: string;
@@ -35,7 +33,6 @@ export function ErrorSummary({
   tone?: "error" | "warning";
   /** Show at most this many, with an "…and N more" line. */
   limit?: number;
-  live?: boolean;
   /** Changes on each refused submit; the summary then takes focus. */
   focusKey?: number;
 }) {
@@ -55,8 +52,7 @@ export function ErrorSummary({
         tone === "warning" &&
           `${TONE_SURFACE_CLASSES.warning} ${TONE_TEXT_CLASSES.warning}`,
       )}
-      role={live ? "alert" : "region"}
-      aria-label={live ? undefined : title}
+      role="alert"
     >
       {tone === "error" ? <CircleAlertIcon /> : <TriangleAlertIcon />}
       <AlertTitle>{title}</AlertTitle>

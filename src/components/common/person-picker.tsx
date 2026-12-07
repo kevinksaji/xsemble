@@ -40,7 +40,6 @@ export function PersonPicker({
   onPick,
   placeholder = "Search people by name…",
   onCreateNew,
-  className,
   excludeIds = [],
   disabled = false,
   id,
@@ -55,11 +54,11 @@ export function PersonPicker({
   placeholder?: string;
   /** Offer "Add <query> as a new person" when nobody matches. */
   onCreateNew?: (name: string) => void;
-  className?: string;
   excludeIds?: string[];
   disabled?: boolean;
   /** For a `FieldLabel htmlFor`, and for focusing the input from an error summary. */
   id?: string;
+  /** The input's name when no `FieldLabel` points at it. */
   "aria-label"?: string;
   "aria-invalid"?: boolean;
   "aria-describedby"?: string;
@@ -128,7 +127,7 @@ export function PersonPicker({
         aria-invalid={ariaInvalid || undefined}
         aria-describedby={ariaDescribedBy}
         placeholder={placeholder}
-        className={className ?? "w-full"}
+        className="w-full"
       />
       <ComboboxContent>
         <ComboboxEmpty>

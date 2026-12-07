@@ -2,7 +2,9 @@ import { format } from "date-fns";
 
 import {
   type FieldType,
+  MAX_DROPDOWN_OPTIONS,
   MAX_FIELD_NAME_LENGTH,
+  MAX_OPTION_LENGTH,
   newFieldId,
   type TemplateField,
 } from "./fields";
@@ -58,10 +60,8 @@ export type DetectedColumn = {
   issues: HeaderIssue[];
 };
 
-const DROPDOWN_MAX_OPTIONS = 12;
-/** The most options a Dropdown field holds, and the longest one (the template field schema's limits). */
-export const MAX_DROPDOWN_OPTIONS = 200;
-export const MAX_OPTION_LENGTH = 200;
+/** 1.3 — a column is suggested as a Dropdown only when it has this many distinct values or fewer. */
+const SUGGEST_DROPDOWN_UP_TO = 12;
 
 /**
  * Distinct, non-blank values in first-seen order, ignoring case, as Dropdown options: within the
@@ -146,7 +146,7 @@ export function suggestFieldType(
   const distinct = [...new Set(filled.map(rawToText))];
   if (
     filled.length >= 4 &&
-    distinct.length <= DROPDOWN_MAX_OPTIONS &&
+    distinct.length <= SUGGEST_DROPDOWN_UP_TO &&
     distinct.length * 2 <= filled.length
   ) {
     return { type: "dropdown", options: distinct };

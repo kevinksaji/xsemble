@@ -380,24 +380,45 @@ At 11:59pm Singapore time on the deadline, your worksheet locks.
 ## 5. For approvers
 
 You are an approver when an Officer chooses you for a level of their worksheet's approval chain.
-You see a worksheet only after it has been submitted.
+You can open a worksheet only after it has been submitted.
 
 ### 5.1 Your review queue
 
-Select **Reviews** to see every submitted worksheet that has you in its approval chain, grouped by
-template. Each template starts with a grey row: select it to close the template's worksheets, and
-select it again to open them. A closed template stays closed while you search, filter or sort.
-The list is not split into pages, so every worksheet is on one page.
+Select **Reviews** to see every worksheet that has you in its approval chain, grouped by
+collation request. Each request starts with a grey row showing its name, its deadline (red when it
+is 3 days away or less) and how many worksheets it has and how many await you, for example "5
+worksheets, 2 awaiting you". Select it to close the request's worksheets, and select it again to
+open them. A closed request stays closed
+while you search, filter or sort. The list is not split into pages.
 
-At the top are counts: **All submissions**, **Awaiting you**, **Approved by you** and **Due
-within 3 days**.
+The page has two sections:
 
-To find a worksheet:
+- **Active requests**: requests whose deadline has not passed, soonest deadline first. This is
+  where your work is.
+- **Past requests**: requests whose deadline has passed, newest first. Every worksheet in them has
+  been approved or auto-approved, so none needs you. Each starts closed; open one to look back.
+  You can still open its submitted worksheets, read-only.
+
+At the top are counts for active requests: **Awaiting you**, **With other levels**, **With
+officer** and **Due within 3 days**.
+
+**Worksheets not submitted yet.** Once an Officer names you as an approver, their worksheet is
+listed under its request even before they submit it, as **With officer**, "Not submitted yet". You cannot open it until they submit it: the values are still
+theirs to change. If the deadline is close, remind the Officer to submit, because a worksheet
+with values is auto-approved at the deadline without review. The Officer can change their
+approvers until they first submit, so such a worksheet can leave your list.
+
+To find a worksheet in active requests:
 
 - **Search** by request, Officer or project.
-- **Filter** by **Status** (**Awaiting you**, **With other levels**, **Returned to officer**,
-  **Approved / closed**), **Template** or **Deadline**.
-- **Sort** the list as you need.
+- **Filter** by **Status** (**Awaiting you**, **With other levels**, **With officer** (not
+  submitted yet, or returned), **Approved**).
+- **Sort** the worksheets within each request as you need.
+
+Each row shows the Officer, the project and a **Status** said from your side: **Awaiting you**,
+**With** a level (for example **With DD**), **With officer**, **Approved** or **Auto-approved**.
+The **Approval** column shows the progress bar, with how far along it is and who has it under it,
+for example "2 of 3, Deputy Director Faisal", or "Returned by DD".
 
 A worksheet is **Awaiting you** when it is at your level now. The **Reviews** badge in the header
 counts these. You can tick several and approve them together (see
@@ -430,11 +451,11 @@ No remark is needed. If you want to add a comment, write it in **Remarks** befor
 
 #### Approve several at once
 
-On **Reviews**, each worksheet awaiting you has a checkbox. Worksheets at other levels, returned
-to the Officer or finished have none.
+On **Reviews**, each worksheet awaiting you has a checkbox. Worksheets at other levels, with the
+Officer, finished or in past requests have none.
 
 1. Tick the worksheets to approve. The checkbox in the column header ticks every worksheet
-   awaiting you that the list shows; the checkbox on a template's grey row ticks that template's.
+   awaiting you that the list shows; the checkbox on a request's grey row ticks that request's.
 2. A bar at the bottom shows how many you selected. Select **Approve** in that bar.
 3. Check the list: it shows each worksheet under where it goes next (the next level, or the PMO
    for a final approval). Select **Approve** to confirm.
@@ -893,8 +914,9 @@ Each problem field is also marked with its own message.
 
 **I do not see a request I expected.**
 Requests appear in **Worksheets** only once the PMO has launched them and ticked you as a
-recipient. Ask the PMO. A worksheet you approve appears in **Reviews** only after its Officer
-submits it.
+recipient. Ask the PMO. A worksheet you approve appears in **Reviews** once its Officer names you
+as an approver, and you can open it once they submit it. Requests whose deadline has passed are
+under **Past requests**, closed: select a request's grey row to open it.
 
 **I cannot find my approver in the search.**
 They need an active xSemble account. Ask the super admin to create or activate one.

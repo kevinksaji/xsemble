@@ -8,13 +8,13 @@ import {
   type ColumnHint,
   distinctOptions,
   isCurrencyFormat,
-  MAX_DROPDOWN_OPTIONS,
   MAX_SPREADSHEET_MB,
   type RawCell,
   rawToText,
   type SheetData,
   spreadsheetFileProblem,
 } from "@/lib/domain/excel-import";
+import { MAX_DROPDOWN_OPTIONS } from "@/lib/domain/fields";
 import { AppError, isAppError } from "@/lib/errors/app-error";
 import { type ActionResult, failure, ok } from "@/lib/errors/result";
 import {

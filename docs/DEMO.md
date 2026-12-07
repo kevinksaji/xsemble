@@ -22,8 +22,8 @@ Use a normal window and a private window so you can be signed in as two people a
 ## What is seeded
 
 One group (_Project Reporting_, the five officers), one template (_Project Status_: Go-live date,
-Status, Budget, Notes) and two open requests. Every worksheet got where it is through the real
-workflow, so its approval progress, remarks and audit history match.
+Status, Budget, Notes), two open requests and one past request. Every worksheet got where it is
+through the real workflow, so its approval progress, remarks and audit history match.
 
 **Q4 Project Status**: levels Head → DD → Director, due in 10 days.
 
@@ -43,16 +43,27 @@ workflow, so its approval progress, remarks and audit history match.
 | Rahim   | Payroll Modernisation | **In review · Head** (1 of 2)                                                     |
 | Bryan   | NGVTSS                | **In review · Director, Resubmitted**: returned by the Director, fixed, sent back |
 
+**Q3 Project Status**: levels Head → DD → Director, deadline a month ago, closed by the deadline
+sweep.
+
+| Officer | Project               | Stage                                            |
+| ------- | --------------------- | ------------------------------------------------ |
+| Sarah   | HR Portal 2           | **Approved** at all three levels                 |
+| Rahim   | Payroll Modernisation | **Auto-approved**: still with DD at the deadline |
+| Bryan   | NGVTSS                | **Auto-approved**: filled in, never submitted    |
+
 ## Walkthrough
 
-1. **The PMO's view.** Sign in as Pat. **Requests** shows both requests as In progress with their
-   approved / total. Open _Q4 Project Status_ → **Submission Tracking**: one worksheet at each
+1. **The PMO's view.** Sign in as Pat. **Requests** shows the two Q4 requests as In progress
+   with their approved / total, and _Q3 Project Status_ as Completed. Open _Q4 Project Status_ → **Submission Tracking**: one worksheet at each
    stage, with who it is with. Open Rahim's to see its approval progress (no remarks: they are
    private to the officer and approvers). _Q4 Budget Confirmation_ → **Master Worksheet** shows
    Sarah's approved line, ready to **Download**.
 2. **An approver's queue.** Sign in as Head Lim. **Reviews** (badge: 2 awaiting) lists every
-   worksheet with Head Lim in its chain: Aisha's and Rahim's await a decision; the rest are with
-   other levels, returned or approved. Open Aisha's, read her remark, then **Approve and send to
+   worksheet with Head Lim in its chain, by request: the two Q4 requests under **Active
+   requests**, _Q3 Project Status_ closed under **Past requests**. Aisha's and Rahim's await a
+   decision; Sarah's draft is listed as with the officer (it opens once she submits); the rest
+   are with other levels, returned or approved. Open Aisha's, read her remark, then **Approve and send to
    DD**. Or approve both together: tick the header checkbox, select **Approve 2** in the bar at
    the bottom, and confirm.
 3. **The middle level.** Sign in as Faisal. Rahim's worksheet shows Head's correction ("Last

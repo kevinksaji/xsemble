@@ -21,4 +21,9 @@ describe("clientIpFrom", () => {
     expect(clientIpFrom(" , ", 1)).toBeNull();
     expect(clientIpFrom("203.0.113.7", 2)).toBeNull();
   });
+
+  it("returns null when the entry is not an IP address", () => {
+    expect(clientIpFrom("unknown", 1)).toBeNull();
+    expect(clientIpFrom("203.0.113.7:51234", 1)).toBeNull();
+  });
 });

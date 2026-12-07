@@ -13,7 +13,7 @@ export type MasterRowInput = {
 };
 
 /** 1.3 Currency — how a Currency column shows in the downloaded file: "$1,234.50", "-$5.00". */
-export const CURRENCY_NUM_FMT = '"$"#,##0.00;-"$"#,##0.00';
+const CURRENCY_NUM_FMT = '"$"#,##0.00;-"$"#,##0.00';
 
 /**
  * 2.8 — Master Worksheet columns are the PMC (officer), then Project, then the template fields

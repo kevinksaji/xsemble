@@ -240,7 +240,9 @@ Do the slices in this order: each builds on the one before.
 
 - **Queue:** [`src/app/(app)/reviews/page.tsx`](<../src/app/(app)/reviews/page.tsx>),
   [`queue-rules.ts`](<../src/app/(app)/reviews/_components/queue-rules.ts>) (what "awaiting you"
-  means), [`review-queue-table.tsx`](<../src/app/(app)/reviews/_components/review-queue-table.tsx>)
+  means, active and past requests, the grouping by request and the status wording),
+  [`review-queue-table.tsx`](<../src/app/(app)/reviews/_components/review-queue-table.tsx>)
+  (`ActiveReviewTable` and `PastReviewTable`)
 - **Approving several at once:**
   [`bulk-approve-bar.tsx`](<../src/app/(app)/reviews/_components/bulk-approve-bar.tsx>) and the
   `selection` option of [`data-table.tsx`](../src/components/common/data-table.tsx)

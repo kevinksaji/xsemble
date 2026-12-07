@@ -256,6 +256,7 @@ export function GroupDialog({
               <Badge variant="secondary">{fields.length} members</Badge>
             </div>
             <PersonPicker
+              aria-label="Add a group member"
               search={searchPeopleAction}
               // 2.3 — each officer is in a group once, so people already added aren't offered.
               excludeIds={members.flatMap((m) =>

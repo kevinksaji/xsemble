@@ -118,7 +118,7 @@ export function parseAmount(text: string): number | null {
 }
 
 /** Money is kept to the cent. */
-export function roundToCents(n: number): number {
+function roundToCents(n: number): number {
   return Math.round(n * 100) / 100;
 }
 

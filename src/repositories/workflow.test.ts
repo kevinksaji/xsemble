@@ -517,6 +517,9 @@ describe("collation workflow", () => {
       ),
     ).toEqual(failure("worksheet_stale"));
 
+    // 4.1 — nobody is named yet, so no approver lists the draft.
+    expect(await approverQueueOf(head)).toEqual([]);
+
     // 3.4 — submitting needs the project and an approver at every level.
     expect(await submitAs(sarahSub, sarah)).toEqual(
       failure("submission_details_missing", {
@@ -572,7 +575,38 @@ describe("collation workflow", () => {
       value: 99,
       trend: "Up",
     });
-    expect(await approverQueueOf(head)).toEqual([]); // drafts are not in the queue
+    // 4.1 — once named, each approver lists the draft as with its officer; it opens only after
+    // it is submitted (`viewerOf` needs a review round).
+    expect(await approverQueueOf(head)).toEqual([sarahSub]);
+    expect(await approverQueueOf(chen)).toEqual([sarahSub]);
+    expect(
+      (await listApproverQueue(head.personId, head.userId)).map((i) => ({
+        status: i.status,
+        reviewRound: i.reviewRound,
+      })),
+    ).toEqual([{ status: "draft", reviewRound: 0 }]);
+    expect((await navCounts(head.personId)).reviewing).toBe(0);
+    expect((await navCounts(head.personId)).awaitingReview).toBe(0);
+    // Taking an approver off the draft takes it off their list.
+    expect(
+      (
+        await saveDetails(sarahSub, "HR Portal 2", [
+          head.personId,
+          faisal.personId,
+          null,
+        ])
+      ).ok,
+    ).toBe(true);
+    expect(await approverQueueOf(chen)).toEqual([]);
+    expect(
+      (
+        await saveDetails(sarahSub, "HR Portal 2", [
+          head.personId,
+          faisal.personId,
+          chen.personId,
+        ])
+      ).ok,
+    ).toBe(true);
 
     expect(await submitAs(sarahSub, sarah)).toEqual({
       ok: true,

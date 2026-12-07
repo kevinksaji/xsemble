@@ -45,6 +45,10 @@ export const SORTS = {
     label: "Oldest submitted",
     sorting: [{ id: "submitted", desc: false }],
   },
+  project: {
+    label: "Project name",
+    sorting: [{ id: "project", desc: false }],
+  },
   name: {
     label: "Request name",
     sorting: [
@@ -80,12 +84,6 @@ export const requestColumn: Column = {
       detail={i.templateName}
     />
   ),
-};
-
-export const officerColumn: Column = {
-  id: "officer",
-  accessorKey: "officerName",
-  header: "Officer",
 };
 
 export const projectColumn: Column = {

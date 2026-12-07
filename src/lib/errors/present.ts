@@ -60,7 +60,7 @@ export const referenceText = (ref: string) => `Reference: ${ref}`;
  * What a toast says beneath the message: the whole-form problems that came with it (such as why
  * a pre-fill file was refused), and the reference for an unexpected failure.
  */
-export function failureDetail(failure: ActionFailure): string | undefined {
+function failureDetail(failure: ActionFailure): string | undefined {
   const lines = [...(failure.fieldErrors?.[""] ?? [])];
   if (failure.ref) lines.push(referenceText(failure.ref));
   return lines.length > 0 ? lines.join(" ") : undefined;

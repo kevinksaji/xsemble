@@ -8,6 +8,8 @@
  *   returned by DD.
  * - "Q4 Budget Confirmation" (Head → Director, due in two days): one approved, one with Head, and
  *   one resubmitted after the Director returned it.
+ * - "Q3 Project Status" (Head → DD → Director): a past request, its deadline a month ago, closed
+ *   by the deadline sweep: one approved, the rest auto-approved.
  *
  * Human-only and local-only: refuses to run against a non-local database.
  *
@@ -17,7 +19,7 @@ import "dotenv/config";
 
 import { eq, sql } from "drizzle-orm";
 
-import { people, submissions, users } from "@/db/schema";
+import { collationRequests, people, submissions, users } from "@/db/schema";
 import { env } from "@/env";
 import { hashPassword } from "@/lib/auth/password";
 import { closeDb, getDb } from "@/lib/db";
@@ -30,6 +32,7 @@ import { newFieldId, type TemplateField } from "@/lib/domain/fields";
 import type { WorksheetValues } from "@/lib/domain/worksheet";
 import { createAccount } from "@/repositories/accounts";
 import { decideSubmission } from "@/repositories/approvals";
+import { processDueDeadlines } from "@/repositories/deadlines";
 import {
   createGroup,
   groupNameTaken,
@@ -224,6 +227,8 @@ type RequestScript = {
   name: string;
   description: string;
   daysToDeadline: number;
+  /** A past request: once seeded, its deadline moves this many days back and the sweep closes it. */
+  closedDaysAgo?: number;
   levels: ApprovalLevel[];
   /** The approver each officer picks, by level. */
   chain: Handle[];
@@ -391,6 +396,55 @@ const REQUESTS: RequestScript[] = [
       },
     ],
   },
+  {
+    name: "Q3 Project Status",
+    description:
+      "Confirm each project's go-live date, status and budget for the Q3 portfolio review.",
+    daysToDeadline: 10,
+    closedDaysAgo: 30,
+    levels: [...DEFAULT_APPROVAL_LEVELS],
+    chain: ["head.lim", "dd.faisal", "director.chen"],
+    worksheets: [
+      {
+        // Approved at every level before the deadline.
+        officer: "sarah.tan",
+        project: "HR Portal 2",
+        values: {
+          "Go-live date": "2027-03-01",
+          Status: "On track",
+          Budget: 1_200_000,
+        },
+        steps: [
+          { do: "submit" },
+          { do: "approve", by: "head.lim" },
+          { do: "approve", by: "dd.faisal" },
+          { do: "approve", by: "director.chen" },
+        ],
+      },
+      {
+        // Still with DD at the deadline: auto-approved.
+        officer: "rahim.osman",
+        project: "Payroll Modernisation",
+        values: {
+          "Go-live date": "2027-04-30",
+          Status: "On track",
+          Budget: 2_300_000,
+        },
+        steps: [{ do: "submit" }, { do: "approve", by: "head.lim" }],
+      },
+      {
+        // Never submitted, but filled in: auto-approved at the deadline.
+        officer: "bryan.koh",
+        project: "NGVTSS",
+        values: {
+          "Go-live date": "2027-06-30",
+          Status: "Delayed",
+          Budget: 5_600_000,
+        },
+        steps: [],
+      },
+    ],
+  },
 ];
 
 /** The worksheet's current revision: every write names the one it starts from. */
@@ -545,6 +599,16 @@ async function seedRequest(
         }
       }
     }
+  }
+
+  // A past request: launch only takes future deadlines, so the deadline moves back afterwards and
+  // the sweep closes the request as it would have then (5.1).
+  if (script.closedDaysAgo !== undefined) {
+    await getDb()
+      .update(collationRequests)
+      .set({ deadlineDate: dateFromDaysFromToday(-script.closedDaysAgo) })
+      .where(eq(collationRequests.id, request.id));
+    await processDueDeadlines();
   }
 }
 

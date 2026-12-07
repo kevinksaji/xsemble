@@ -30,6 +30,8 @@ function inboxRows(items: InboxItem[], personId: string) {
     ...i,
     review: reviewStateOf(i),
     myLevel: i.chain.find((c) => c.personId === personId)?.level ?? null,
+    /** Sent at least once: an approver can open it (4.1). */
+    submitted: i.reviewRound > 0,
     deadlinePassed: isPastDeadline(i.deadlineAt, now),
     daysLeft: daysFromToday(i.deadlineDate, now),
   }));

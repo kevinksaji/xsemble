@@ -24,7 +24,6 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   destructive = false,
   pending = false,
-  disabled = false,
   onConfirm,
   children,
 }: {
@@ -36,7 +35,6 @@ export function ConfirmDialog({
   cancelLabel?: string;
   destructive?: boolean;
   pending?: boolean;
-  disabled?: boolean;
   onConfirm: () => void;
   children?: ReactNode;
 }) {
@@ -54,7 +52,7 @@ export function ConfirmDialog({
           <AlertDialogCancel>{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction
             variant={destructive ? "destructive" : "default"}
-            disabled={pending || disabled}
+            disabled={pending}
             onClick={onConfirm}
           >
             {pending && <Spinner />}

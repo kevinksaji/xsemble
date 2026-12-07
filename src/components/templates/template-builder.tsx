@@ -156,14 +156,12 @@ export function TemplateNameField({
 export function TemplateBuilder({
   form,
   excelImport = false,
-  problemsTitle = "Fix these before saving",
   summary = true,
   nameCard = true,
 }: {
   form: TemplateForm;
   /** Whether the name card offers "Import columns from Excel" (headers only). */
   excelImport?: boolean;
-  problemsTitle?: string;
   /** False when the page lists every problem in its own summary (one summary per page). */
   summary?: boolean;
   /** False when the page shows the name (and the import) in a card of its own. */
@@ -176,7 +174,7 @@ export function TemplateBuilder({
     <div className="flex flex-col gap-4">
       {summary && (
         <ErrorSummary
-          title={problemsTitle}
+          title="Fix these before saving"
           problems={problemsFrom(form.formState.errors, form.setFocus)}
         />
       )}

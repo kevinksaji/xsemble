@@ -139,32 +139,47 @@ export function ApprovalStage({
   chain: readonly ChainLink[];
 }) {
   const { title, detail } = stageSummary(review, levels, chain);
-  const steps = levelSteps(review, levels, chain);
   return (
     <div className="flex min-w-36 flex-col gap-1.5">
       <TwoLineCell strong={false} title={title} detail={detail} />
-      <Tooltip>
-        <TooltipTrigger
-          render={<ol aria-label="Approval levels" className="flex gap-0.5" />}
-        >
-          {steps.map((step) => (
-            <li
-              key={step.key}
-              className={cn(
-                "h-1.5 flex-1 rounded-full",
-                SEGMENT_CLASSES[step.state],
-              )}
-            >
-              <span className="sr-only">{stepText(step)}</span>
-            </li>
-          ))}
-        </TooltipTrigger>
-        <TooltipContent className="flex-col items-start gap-0.5">
-          {steps.map((step) => (
-            <span key={step.key}>{stepText(step)}</span>
-          ))}
-        </TooltipContent>
-      </Tooltip>
+      <ApprovalBar review={review} levels={levels} chain={chain} />
     </div>
+  );
+}
+
+/** 4.5 — the progress bar alone: one segment per level, every level listed on hover. */
+export function ApprovalBar({
+  review,
+  levels,
+  chain,
+}: {
+  review: ReviewState;
+  levels: readonly ApprovalLevel[];
+  chain: readonly ChainLink[];
+}) {
+  const steps = levelSteps(review, levels, chain);
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<ol aria-label="Approval levels" className="flex gap-0.5" />}
+      >
+        {steps.map((step) => (
+          <li
+            key={step.key}
+            className={cn(
+              "h-1.5 flex-1 rounded-full",
+              SEGMENT_CLASSES[step.state],
+            )}
+          >
+            <span className="sr-only">{stepText(step)}</span>
+          </li>
+        ))}
+      </TooltipTrigger>
+      <TooltipContent className="flex-col items-start gap-0.5">
+        {steps.map((step) => (
+          <span key={step.key}>{stepText(step)}</span>
+        ))}
+      </TooltipContent>
+    </Tooltip>
   );
 }

@@ -141,10 +141,10 @@ export function DataTableToolbar({
  * shadcn "Data Table" recipe: shadcn Table + TanStack Table. Column definitions describe
  * headers, cells, filtering and sorting; the caller owns search / filter / sort state.
  *
- * With `groupBy`, each group gets a full-width header row (its name and how many rows it has)
- * that opens and closes the group's rows (shadcn Collapsible). Sort by the grouping column first
- * so a group's rows sit together. A grouped table is not paged, so a closed group never leaves a
- * page half empty.
+ * With `groupBy`, each group gets a full-width header row (its label and how many rows it has)
+ * that opens and closes the group's rows (shadcn Collapsible). Rows are grouped by `key`, so two
+ * groups with the same label stay apart. Sort by the grouping column first so a group's rows sit
+ * together. A grouped table is not paged, so a closed group never leaves a page half empty.
  *
  * With `selection`, a leading checkbox column selects rows (see `RowSelection`).
  */
@@ -157,11 +157,14 @@ export function DataTable<TData extends RowData>({
   sorting = NO_SORTING,
   hiddenColumns = NO_COLUMNS,
   onRowClick,
+  canClick,
   rowClassName,
   emptyMessage = "No results.",
   noun = "rows",
   paginated = true,
   groupBy,
+  groupDetail,
+  groupsStartClosed = false,
   selection,
   className,
 }: {
@@ -175,6 +178,8 @@ export function DataTable<TData extends RowData>({
   /** Helper columns used only for filtering / sorting. */
   hiddenColumns?: string[];
   onRowClick?: (row: TData) => void;
+  /** Whether `onRowClick` applies to this row (default: every row). */
+  canClick?: (row: TData) => boolean;
   rowClassName?: (row: TData) => string | undefined;
   emptyMessage?: ReactNode;
   /** Plural noun for the footer count: "1–10 of 23 requests". */
@@ -182,7 +187,11 @@ export function DataTable<TData extends RowData>({
   /** False when the server pages the data (audit); then no footer is rendered. */
   paginated?: boolean;
   /** The group a row belongs to, shown as a header row that opens and closes the group. */
-  groupBy?: (row: TData) => string;
+  groupBy?: (row: TData) => { key: string; label: string };
+  /** Shown after a group's label in place of its row count, e.g. a deadline and a summary. */
+  groupDetail?: (rows: TData[]) => ReactNode;
+  /** Groups start closed, and open when the user opens them. */
+  groupsStartClosed?: boolean;
   selection?: RowSelection<TData>;
   className?: string;
 }) {
@@ -206,8 +215,9 @@ export function DataTable<TData extends RowData>({
       ),
     },
   });
-  // Groups the user closed, by name: kept while they search, filter or sort.
-  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  // Groups the user opened or closed (away from how they start), by key: kept while they search,
+  // filter or sort.
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
   const rows = table.getRowModel().rows;
   const { pageIndex, pageSize } = table.state.pagination;
   const filteredTotal = table.getPrePaginatedRowModel().rows.length;
@@ -235,50 +245,53 @@ export function DataTable<TData extends RowData>({
       />
     ) : null;
 
-  const renderRow = (row: (typeof rows)[number]) => (
-    <TableRow
-      key={row.id}
-      className={cn(
-        onRowClick && "cursor-pointer",
-        rowClassName?.(row.original),
-      )}
-      onClick={onRowClick ? () => onRowClick(row.original) : undefined}
-    >
-      {selection && (
-        // The box's own cell: a click here never opens the row.
-        <TableCell className="w-8" onClick={(e) => e.stopPropagation()}>
-          {selection.canSelect(row.original) && (
-            <Checkbox
-              aria-label={selection.label(row.original)}
-              checked={selection.selected.has(row.id)}
-              onCheckedChange={(checked) => {
-                const next = new Set(selection.selected);
-                if (checked) next.add(row.id);
-                else next.delete(row.id);
-                selection.onChange(next);
-              }}
-            />
-          )}
-        </TableCell>
-      )}
-      {row.getVisibleCells().map((cell) => (
-        <TableCell
-          key={cell.id}
-          className={columnClass(cell.column.columnDef.meta)}
-        >
-          <table.FlexRender cell={cell} />
-        </TableCell>
-      ))}
-    </TableRow>
-  );
+  const renderRow = (row: (typeof rows)[number]) => {
+    const clickable = onRowClick && (canClick?.(row.original) ?? true);
+    return (
+      <TableRow
+        key={row.id}
+        className={cn(
+          clickable && "cursor-pointer",
+          rowClassName?.(row.original),
+        )}
+        onClick={clickable ? () => onRowClick(row.original) : undefined}
+      >
+        {selection && (
+          // The box's own cell: a click here never opens the row.
+          <TableCell className="w-8" onClick={(e) => e.stopPropagation()}>
+            {selection.canSelect(row.original) && (
+              <Checkbox
+                aria-label={selection.label(row.original)}
+                checked={selection.selected.has(row.id)}
+                onCheckedChange={(checked) => {
+                  const next = new Set(selection.selected);
+                  if (checked) next.add(row.id);
+                  else next.delete(row.id);
+                  selection.onChange(next);
+                }}
+              />
+            )}
+          </TableCell>
+        )}
+        {row.getVisibleCells().map((cell) => (
+          <TableCell
+            key={cell.id}
+            className={columnClass(cell.column.columnDef.meta)}
+          >
+            <table.FlexRender cell={cell} />
+          </TableCell>
+        ))}
+      </TableRow>
+    );
+  };
 
-  const groups: { name: string; rows: typeof rows }[] = [];
+  const groups: { key: string; label: string; rows: typeof rows }[] = [];
   if (groupBy)
     for (const row of rows) {
-      const name = groupBy(row.original);
+      const { key, label } = groupBy(row.original);
       const last = groups.at(-1);
-      if (last?.name === name) last.rows.push(row);
-      else groups.push({ name, rows: [row] });
+      if (last?.key === key) last.rows.push(row);
+      else groups.push({ key, label, rows: [row] });
     }
 
   return (
@@ -329,21 +342,22 @@ export function DataTable<TData extends RowData>({
           ) : groupBy ? (
             groups.map((group) => (
               <TableGroup
-                key={group.name}
-                name={group.name}
+                key={group.key}
+                name={group.label}
                 count={group.rows.length}
+                detail={groupDetail?.(group.rows.map((r) => r.original))}
                 columnCount={columnCount}
-                open={!closed.has(group.name)}
+                open={toggled.has(group.key) === groupsStartClosed}
                 selectBox={selectAllBox(
                   selectableIds(group.rows),
-                  selection?.groupLabel?.(group.name) ??
-                    `Select every row in ${group.name}`,
+                  selection?.groupLabel?.(group.label) ??
+                    `Select every row in ${group.label}`,
                 )}
-                onOpenChange={(open) =>
-                  setClosed((current) => {
+                onOpenChange={() =>
+                  setToggled((current) => {
                     const next = new Set(current);
-                    if (open) next.delete(group.name);
-                    else next.add(group.name);
+                    if (next.has(group.key)) next.delete(group.key);
+                    else next.add(group.key);
                     return next;
                   })
                 }
@@ -378,6 +392,7 @@ export function DataTable<TData extends RowData>({
 function TableGroup({
   name,
   count,
+  detail,
   columnCount,
   open,
   onOpenChange,
@@ -386,6 +401,8 @@ function TableGroup({
 }: {
   name: string;
   count: number;
+  /** Replaces the row count after the name. */
+  detail?: ReactNode;
   columnCount: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -419,10 +436,13 @@ function TableGroup({
                   className={cn("transition-transform", open && "rotate-90")}
                 />
                 {name}
-                <span className="font-normal text-muted-foreground">
-                  ({count})
-                </span>
+                {detail === undefined && (
+                  <span className="font-normal text-muted-foreground">
+                    ({count})
+                  </span>
+                )}
               </CollapsibleTrigger>
+              {detail}
             </div>
           </TableCell>
         </TableRow>

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq, exists, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import {
@@ -219,8 +219,9 @@ export async function listOfficerInbox(
 }
 
 /**
- * 4.1 — every submitted worksheet with this person in its approval chain (drafts are the
- * officer's business), by template, then deadline.
+ * 4.1 — every worksheet with this person in its approval chain, by request (earliest deadline
+ * first). Drafts are included once their officer names this approver: the queue lists them, but
+ * only a submitted worksheet opens (`viewerOf`).
  */
 export async function listApproverQueue(
   personId: string,
@@ -228,25 +229,19 @@ export async function listApproverQueue(
 ): Promise<InboxItem[]> {
   const rows = await selectInbox(userId)
     .where(
-      and(
-        gt(submissions.reviewRound, 0),
-        exists(
-          getDb()
-            .select({ level: submissionApprovers.level })
-            .from(submissionApprovers)
-            .where(
-              and(
-                eq(submissionApprovers.submissionId, submissions.id),
-                eq(submissionApprovers.personId, personId),
-              ),
+      exists(
+        getDb()
+          .select({ level: submissionApprovers.level })
+          .from(submissionApprovers)
+          .where(
+            and(
+              eq(submissionApprovers.submissionId, submissions.id),
+              eq(submissionApprovers.personId, personId),
             ),
-        ),
+          ),
       ),
     )
-    .orderBy(
-      asc(collationRequests.templateName),
-      asc(collationRequests.deadlineAt),
-    );
+    .orderBy(asc(collationRequests.deadlineAt), asc(collationRequests.ref));
   return withChains(getDb(), rows);
 }
 

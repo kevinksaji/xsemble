@@ -592,7 +592,9 @@ worksheet's status badge shows the outcome. Tables show
 `ApprovalStage`: `stageSummary`'s two lines, e.g. "DD (2 of 3)" / "Faisal", "Returned by DD" /
 "With the officer", or "Auto-approved" / "1 of 3 levels approved", over a bar with one segment per
 level from `levelSteps` (green done, blue current, orange returned, grey to come or closed), with
-a tooltip and screen-reader text listing every level.
+a tooltip and screen-reader text listing every level. The review queue uses the bar alone
+(`ApprovalBar`) under one line of its own, e.g. "2 of 3, Deputy Director Faisal", since its
+status badge already names the level.
 
 ### 7.2 Access (`access.ts`)
 
@@ -604,6 +606,9 @@ screen:
 | `officer`       | The user is the worksheet's Officer                                                           |
 | `approver`      | The user is in the chain at some level **and** the worksheet has been submitted at least once |
 | `pmo`           | The user has the PMO role                                                                     |
+
+The review queue lists a draft to the approvers its Officer has named (4.1), but listing is not
+opening: `viewerOf` still needs a submission, so an approver never sees a draft's values.
 
 `worksheetAccess(parties, viewer)` then decides what they may do. Everything is closed once the
 deadline passes.
@@ -824,11 +829,33 @@ The Officer's page (`/worksheets/[id]`) shows the request details, **Submission 
 
 ### 8.5 Review and approval (Epic 4)
 
-The review queue (`/reviews`) lists every submitted worksheet with the user in its chain, grouped by
-template, with stat cards (All submissions, Awaiting you, Approved by you, Due within 3 days) and
-filters. Each template's grey header row opens and closes its rows (`DataTable`'s `groupBy`), and
-the grouped list is not paged. A worksheet is **awaiting** the user when it is In review at their level before the
-deadline.
+The review queue (`/reviews`) lists every worksheet with the user in its chain, grouped by
+collation request, in two sections:
+
+- **Active requests** (deadline not passed), soonest deadline first, with stat cards (Awaiting
+  you, With other levels, With officer, Due within 3 days), a search, and Status and Sort filters
+  (no request filter: each request is its own group). Bulk approve works here only.
+- **Past requests** (deadline passed), newest first, each request's group closed until opened, with
+  a search. Every worksheet in them is decided (the sweep closed them, 5.1), so nothing needs the
+  approver; submitted ones still open read-only.
+
+Each request's grey header row shows its name, its deadline as a badge ("Due …", red within 3 days;
+"Closed …" once past) and "5 worksheets, 2 awaiting you", and opens and closes its rows
+(`DataTable`'s `groupBy` keyed by the request's ref, so two requests with one name stay apart, and
+`groupDetail`). The deadline is shown only there, not on every row. Grouped lists are not paged.
+
+Each row shows the Officer, the project, a **Status** badge said from the approver's side
+(Awaiting you, With DD, With officer, Approved, Auto-approved) and the **Approval** bar with one
+line under it ("2 of 3, Deputy Director Faisal", "Not submitted yet", "Returned by DD"), so the
+level is named once. The rules and wording live in `reviews/_components/queue-rules.ts`.
+
+A worksheet is **awaiting** the user when it is In review at their level before the deadline; **with
+other levels** when it is In review elsewhere in the chain; **with officer** when it is a draft or
+Returned. A draft is listed once its Officer names the user in its chain (the chain is saved with
+the draft, and can change until the first submission), so an approver can see work coming and
+nudge the Officer before the deadline auto-approves it. A draft row does not open (`canClick`), and
+`viewerOf` still refuses an approver until the worksheet has been submitted, so its values stay the
+Officer's. Drafts never count towards the Reviews badge or the sign-in landing rule.
 
 The review page (`/reviews/[id]`) is read-only unless it is at the user's level. Then the approver
 may correct values (autosaved, audited as `submission.edit` with the fields changed, and shown as
@@ -845,7 +872,7 @@ may correct values (autosaved, audited as `submission.edit` with the fields chan
 
 **Approving several at once (4.4).** On the review queue, each worksheet awaiting the user has a
 checkbox (`DataTable`'s `selection`); the header box selects every visible one, and each grey
-template row's box selects that template's. Changing the search, a filter or the sort clears the
+request row's box selects that request's. Changing the search, a filter or the sort clears the
 selection, so a hidden worksheet is never approved. A sticky bar shows the count and **Approve N**,
 which opens a confirmation listing each worksheet under where it goes next (a level, or the PMO).
 `approveSubmissionsAction` (`worksheets.approve_many`, at most 200 ids) calls
@@ -1106,9 +1133,11 @@ These are summarised from `CLAUDE.md`, which is authoritative.
   component: a thin layer on the shadcn Table with Excel-style column letters, a locked PMC column,
   Tab between cells, Enter/Tab/blur to commit, Escape to cancel, and multi-cell paste.
 - **Tables**: always `DataTable` (+ `DataTableToolbar`, `filterBy`, `filtersFrom`); row actions in
-  a "⋯" `RowActionsMenu`; `PaginationBar` for footers. With `groupBy`, each group's header row is a
-  shadcn `Collapsible` trigger and its rows a row group (`<tbody>`) it opens and closes, under one
-  set of column headers; a grouped table is not paged. With `selection`, a leading shadcn
+  a "⋯" `RowActionsMenu`; `PaginationBar` for footers. With `groupBy` (a `key` and a `label`, so
+  groups with one label stay apart), each group's header row is a shadcn `Collapsible` trigger and
+  its rows a row group (`<tbody>`) it opens and closes, under one set of column headers; a grouped
+  table is not paged. `groupDetail` puts content after a group's label in place of its row count,
+  `groupsStartClosed` starts every group closed, and `canClick` limits `onRowClick` to some rows. With `selection`, a leading shadcn
   `Checkbox` column selects the rows the caller allows (`canSelect`), with a header box for every
   visible selectable row and a box on each group's header row; the selection is the caller's
   state.
@@ -1317,7 +1346,7 @@ export. Values are JSON, so no migration is needed unless existing data changes.
 **Adding a workflow transition**: add it to `review.ts` as a pure function with tests; apply it in
 a repository inside a transaction with a row lock and a revision bump; record an audit event; add
 error codes to the catalog; update `access.ts` if who may act changes; update `levelSteps` and
-`stageSummary`.
+`stageSummary`, and the review queue's `queueStatus` and `approvalDetail` (`queue-rules.ts`).
 
 **Adding an error**: add a code to `ERRORS` with the right kind and SGDS-compliant wording; run the
 tests.
@@ -1727,10 +1756,11 @@ component.
 
 **Acceptance criteria**
 
-- [x] View every submitted worksheet with me in its approval chain, at any level. Drafts are not shown.
-- [x] Group the list by template, with a template filter. Each template's header row opens and closes its worksheets, under one set of column headers.
-- [x] See which are awaiting my decision (at my level now), which are with other levels, which were returned to Officer, and which are finished.
-- [x] See the Officer, relevant request details, status, approval (the level it is with) and deadline.
+- [x] View every worksheet with me in its approval chain, at any level. A worksheet not submitted yet is listed as with its Officer once they name me, and opens only after they submit it.
+- [x] Group the list by collation request. Each request's header row shows its name, its deadline (once, not on every row) and how many worksheets it has and how many await me, and opens and closes its worksheets, under one set of column headers.
+- [x] Show active requests (deadline not passed) at the top, soonest deadline first, and past requests (deadline passed) in a separate section below, newest first and closed until opened.
+- [x] See which are awaiting my decision (at my level now), which are with other levels, which are with the Officer (not submitted yet, or returned), and which are approved.
+- [x] See the Officer, the project, the status from my side (awaiting me, with which level, with the Officer, or how it ended) and the approval progress, with the request's deadline once in its header.
 - [x] Open a submission directly from the review list.
 - [x] Land on the review list after signing in whenever there are worksheets to approve, even with worksheets of my own, and see Reviews before Worksheets in the header. Its badge counts the worksheets awaiting my decision.
 
@@ -1766,7 +1796,7 @@ component.
 - [x] Make the approved worksheet available in the Master Worksheet.
 - [x] Update PMO progress and submission status.
 - [x] Only the approver at the deciding level can approve or return it.
-- [x] Approve several worksheets at once from the review list: select those at my level (one by one, a template's, or all), and confirm a summary of where each goes next. Any that changed in the meantime are skipped and listed with the reason; the rest are approved. Returning stays one at a time.
+- [x] Approve several worksheets at once from the review list: select those at my level (one by one, a request's, or all), and confirm a summary of where each goes next. Any that changed in the meantime are skipped and listed with the reason; the rest are approved. Returning stays one at a time.
 
 ### 4.5 View approval progress
 

@@ -24,6 +24,9 @@ export function isNumericType(type: FieldType): boolean {
 }
 
 export const MAX_FIELD_NAME_LENGTH = 120;
+/** 1.2 — the most options a Dropdown field holds, and the longest one. */
+export const MAX_DROPDOWN_OPTIONS = 200;
+export const MAX_OPTION_LENGTH = 200;
 
 type FieldDraft = { name: string; type: FieldType; options: string[] };
 
@@ -79,7 +82,9 @@ const templateFieldSchema = z
     name: z.string().trim(),
     type: z.enum(FIELD_TYPES),
     required: z.boolean(),
-    options: z.array(z.string().trim().min(1).max(200)).max(200),
+    options: z
+      .array(z.string().trim().min(1).max(MAX_OPTION_LENGTH))
+      .max(MAX_DROPDOWN_OPTIONS),
   })
   // Only Dropdowns keep their values.
   .transform((f) => (f.type === "dropdown" ? f : { ...f, options: [] }));

@@ -82,16 +82,15 @@ export const loginAction = defineFormAction(
   { name: "auth.login", auth: noAuth, input: loginSchema, keep: ["email"] },
   async ({ email, password }) => {
     const ip = await clientIp();
-    const ipKey = ip && `ip:${ip}`;
     if (
-      ipKey &&
-      (await countRecentFailures(ipKey, new Date(Date.now() - WINDOW_MS))) >=
+      ip &&
+      (await countRecentFailures(ip, new Date(Date.now() - WINDOW_MS))) >=
         MAX_FAILURES_PER_IP
     )
       return failure("rate_limited");
 
     const refuse = async () => {
-      if (ipKey) await recordFailedLoginAttempt(ipKey);
+      if (ip) await recordFailedLoginAttempt(ip);
       return failure("sign_in_failed");
     };
 
