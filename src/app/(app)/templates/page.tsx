@@ -31,7 +31,6 @@ export default async function TemplatesPage() {
           id: t.id,
           name: t.name,
           fields: t.fields,
-          version: t.version,
           usedBy: t.usedBy,
         }))}
       />

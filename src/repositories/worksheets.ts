@@ -325,9 +325,8 @@ export async function submitWorksheet(
         currentLevel: t.next.currentLevel,
         reviewRound: t.next.round,
         revision: sql`${submissions.revision} + 1`,
-        turnStartedAt: sql`now()`,
+        turn: sql`${submissions.turn} + 1`,
         lastSubmittedAt: sql`now()`,
-        firstSubmittedAt: sql`coalesce(${submissions.firstSubmittedAt}, now())`,
       })
       .where(eq(submissions.id, id));
     const resubmitted = t.next.round > 1;

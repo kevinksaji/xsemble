@@ -4,12 +4,12 @@ import { and, count, desc, ilike, inArray, or, type SQL } from "drizzle-orm";
 
 import { auditEvents } from "@/db/schema";
 import { type Db, getDb, type Tx } from "@/lib/db";
+import type { AuditEntityType } from "@/lib/domain/audit";
 
 /** 7.4 — audited actions. */
 type AuditAction =
   | "template.create"
   | "template.update"
-  | "template.duplicate"
   | "template.delete"
   | "group.create"
   | "group.update"
@@ -43,8 +43,9 @@ export type Actor = { id: string; label: string } | null;
 export type AuditInput = {
   actor: Actor;
   action: AuditAction;
-  entityType: "template" | "group" | "request" | "submission" | "account";
-  entityId?: string | null;
+  entityType: AuditEntityType;
+  /** The id of the row it happened to (a UUID). */
+  entityId: string;
   summary: string;
   details?: Record<string, unknown>;
 };
@@ -58,7 +59,7 @@ export async function recordAudit(
     actorLabel: input.actor?.label ?? "System",
     action: input.action,
     entityType: input.entityType,
-    entityId: input.entityId ?? null,
+    entityId: input.entityId,
     summary: input.summary,
     details: input.details ?? null,
   });
@@ -66,7 +67,7 @@ export async function recordAudit(
 
 export async function listAuditEvents(opts: {
   q?: string;
-  entityTypes: string[];
+  entityTypes: AuditEntityType[];
   limit: number;
   offset: number;
 }) {

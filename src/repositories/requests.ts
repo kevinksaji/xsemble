@@ -73,7 +73,6 @@ export type TrackingRow = {
   currentLevel: number | null;
   reviewRound: number;
   lastSubmittedAt: Date | null;
-  decidedAt: Date | null;
   /** The approvers the officer chose, by level, and who has approved (3.4, 4.5). */
   chain: ChainLink[];
 };
@@ -91,7 +90,6 @@ export async function listTracking(requestId: string): Promise<TrackingRow[]> {
       currentLevel: submissions.currentLevel,
       reviewRound: submissions.reviewRound,
       lastSubmittedAt: submissions.lastSubmittedAt,
-      decidedAt: submissions.decidedAt,
     })
     .from(submissions)
     .innerJoin(people, eq(people.id, submissions.officerPersonId))

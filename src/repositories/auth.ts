@@ -10,6 +10,7 @@ import {
   users,
 } from "@/db/schema";
 import { getDb } from "@/lib/db";
+import type { Role } from "@/lib/domain/roles";
 
 import { recordAudit } from "./audit";
 import { upsertPersonInTx } from "./people";
@@ -20,8 +21,7 @@ export type SessionUser = {
   email: string;
   name: string;
   personId: string;
-  isPmo: boolean;
-  isSuperAdmin: boolean;
+  role: Role;
 };
 
 /** A user is a person: the name and email come from the directory. */
@@ -30,8 +30,7 @@ const sessionUserColumns = {
   email: people.email,
   name: people.name,
   personId: users.personId,
-  isPmo: users.isPmo,
-  isSuperAdmin: users.isSuperAdmin,
+  role: users.role,
 };
 
 export async function findUserForLogin(email: string) {
@@ -52,27 +51,19 @@ export async function findUserForLogin(email: string) {
 
 // ─── Throttling ────────────────────────────────────────────────────────────────
 
-export async function recordLoginAttempt(
-  key: string,
-  succeeded: boolean,
-): Promise<void> {
-  await getDb().insert(loginAttempts).values({ key, succeeded });
+/** A failed sign-in from this IP; only failures count towards the limit (successes are audited). */
+export async function recordFailedLoginAttempt(ip: string): Promise<void> {
+  await getDb().insert(loginAttempts).values({ ip });
 }
 
 export async function countRecentFailures(
-  key: string,
+  ip: string,
   since: Date,
 ): Promise<number> {
   const [{ n }] = await getDb()
     .select({ n: count() })
     .from(loginAttempts)
-    .where(
-      and(
-        eq(loginAttempts.key, key),
-        eq(loginAttempts.succeeded, false),
-        gt(loginAttempts.createdAt, since),
-      ),
-    );
+    .where(and(eq(loginAttempts.ip, ip), gt(loginAttempts.createdAt, since)));
   return n;
 }
 
@@ -80,6 +71,25 @@ export async function pruneLoginAttempts(olderThan: Date): Promise<void> {
   await getDb()
     .delete(loginAttempts)
     .where(sql`${loginAttempts.createdAt} < ${olderThan}`);
+}
+
+/** Sessions past their expiry can never be used again; signing out already deletes the rest. */
+export async function pruneExpiredSessions(): Promise<void> {
+  await getDb()
+    .delete(sessions)
+    .where(sql`${sessions.expiresAt} < now()`);
+}
+
+/**
+ * Setup and reset links that can no longer be used (used, or expired) and were issued before
+ * `olderThan`. Who issued a link and when it was used is in the audit history.
+ */
+export async function pruneSetupTokens(olderThan: Date): Promise<void> {
+  await getDb()
+    .delete(setupTokens)
+    .where(
+      sql`${setupTokens.createdAt} < ${olderThan} and (${setupTokens.usedAt} is not null or ${setupTokens.expiresAt} < now())`,
+    );
 }
 
 /** Increments the failure counter; locks the account once it reaches `maxFailures`. */
@@ -213,13 +223,12 @@ export async function issueSetupToken(opts: {
   userId: string;
   tokenHash: string;
   purpose: "setup" | "reset";
-  createdById: string | null;
 }): Promise<{ expiresAt: Date }> {
   const expiresAt = new Date(Date.now() + SETUP_LINK_TTL_MS);
   await getDb().transaction(async (tx) => {
     await tx
       .update(setupTokens)
-      .set({ usedAt: new Date() })
+      .set({ usedAt: sql`now()` })
       .where(
         and(eq(setupTokens.userId, opts.userId), isNull(setupTokens.usedAt)),
       );
@@ -264,7 +273,7 @@ export async function consumeSetupToken(
   return getDb().transaction(async (tx) => {
     const [token] = await tx
       .update(setupTokens)
-      .set({ usedAt: new Date() })
+      .set({ usedAt: sql`now()` })
       .where(
         and(
           eq(setupTokens.tokenHash, tokenHash),
@@ -310,7 +319,7 @@ export async function superAdminExists(): Promise<boolean> {
   const [{ n }] = await getDb()
     .select({ n: count() })
     .from(users)
-    .where(eq(users.isSuperAdmin, true));
+    .where(eq(users.role, "super_admin"));
   return n > 0;
 }
 
@@ -324,7 +333,7 @@ export async function bootstrapSuperAdmin(
     const [{ n }] = await tx
       .select({ n: count() })
       .from(users)
-      .where(eq(users.isSuperAdmin, true));
+      .where(eq(users.role, "super_admin"));
     if (n > 0) return false;
     const personId = await upsertPersonInTx(tx, person);
     const [user] = await tx
@@ -333,7 +342,7 @@ export async function bootstrapSuperAdmin(
         personId,
         passwordHash,
         status: "active",
-        isSuperAdmin: true,
+        role: "super_admin",
       })
       .returning({ id: users.id });
     await recordAudit(tx, {
@@ -356,7 +365,7 @@ export async function findSuperAdmin() {
     })
     .from(users)
     .innerJoin(people, eq(people.id, users.personId))
-    .where(eq(users.isSuperAdmin, true))
+    .where(eq(users.role, "super_admin"))
     .orderBy(users.createdAt)
     .limit(1);
   return row ?? null;

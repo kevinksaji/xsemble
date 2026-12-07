@@ -89,6 +89,7 @@ async function decideInTx(
       status: submissions.status,
       currentLevel: submissions.currentLevel,
       reviewRound: submissions.reviewRound,
+      turn: submissions.turn,
       officerPersonId: submissions.officerPersonId,
       project: submissions.project,
       officerName: people.name,
@@ -129,7 +130,7 @@ async function decideInTx(
   if (decision === "approve")
     await tx
       .update(submissionApprovers)
-      .set({ approvedAt: sql`now()`, approvedById: actor.id })
+      .set({ approvedAt: sql`now()` })
       .where(
         and(
           eq(submissionApprovers.submissionId, id),
@@ -137,18 +138,20 @@ async function decideInTx(
         ),
       );
   else
-    // Written in the same transaction as the turn changes, so it is shared with the officer.
-    await tx
-      .insert(remarks)
-      .values({ submissionId: id, authorUserId: actor.id, body: reason });
+    // Written in the turn that is ending, so it is shared with the officer straight away.
+    await tx.insert(remarks).values({
+      submissionId: id,
+      authorUserId: actor.id,
+      body: reason,
+      turn: row.turn,
+    });
   await tx
     .update(submissions)
     .set({
       status: next.status,
       currentLevel: next.currentLevel,
-      turnStartedAt: sql`now()`,
+      turn: sql`${submissions.turn} + 1`,
       revision: sql`${submissions.revision} + 1`,
-      ...(final && { decidedAt: sql`now()`, decidedById: actor.id }),
     })
     .where(eq(submissions.id, id));
 

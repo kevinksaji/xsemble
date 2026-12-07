@@ -1,4 +1,5 @@
 import { type ReviewState, turnHolder } from "./review";
+import type { Role } from "./roles";
 
 /**
  * Who may see and do what on a worksheet (3.3, 3.4, 4.2, 4.4): one place, used by the data layer
@@ -15,7 +16,7 @@ export type WorksheetParties = {
   deadlinePassed: boolean;
 };
 
-export type AccessUser = { personId: string; isPmo: boolean };
+export type AccessUser = { personId: string; role: Role };
 
 /** The screen asking: the officer's worksheet, an approver's review, or the PMO's follow-up. */
 export type WorksheetView = "officer" | "approver" | "pmo";
@@ -49,7 +50,7 @@ export function viewerOf(
         : null;
     }
     case "pmo":
-      return user.isPmo ? { kind: "pmo" } : null;
+      return user.role === "pmo" ? { kind: "pmo" } : null;
   }
 }
 

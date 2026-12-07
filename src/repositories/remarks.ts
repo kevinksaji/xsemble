@@ -11,6 +11,7 @@ import {
   users,
 } from "@/db/schema";
 import { getDb } from "@/lib/db";
+import { type ActionFailure, failure } from "@/lib/errors/result";
 
 import type { SubmissionDetail } from "./submissions";
 
@@ -35,8 +36,9 @@ export type RemarkView = {
 
 /**
  * A remark is shared with the rest of the thread once the turn it was written in ends (the
- * worksheet changes hands): the officer's notes on submission (3.3), an approver's when they
- * decide (4.3). Authors always see their own. Only thread members call this (`threadMember`).
+ * worksheet changes hands, so `submissions.turn` goes up): the officer's notes on submission
+ * (3.3), an approver's when they decide (4.3). Authors always see their own. Only thread members
+ * call this (`threadMember`).
  */
 export async function listRemarks(
   sub: SubmissionDetail,
@@ -55,9 +57,7 @@ export async function listRemarks(
       authorPersonId: users.personId,
       createdAt: remarks.createdAt,
       editedAt: remarks.editedAt,
-      // Written during the current turn. Compared in the database, where timestamps keep
-      // microseconds (a JS Date keeps only milliseconds).
-      inCurrentTurn: sql<boolean>`${remarks.createdAt} > ${submissions.turnStartedAt}`,
+      inCurrentTurn: sql<boolean>`${remarks.turn} = ${submissions.turn}`,
     })
     .from(remarks)
     .innerJoin(submissions, eq(submissions.id, remarks.submissionId))
@@ -69,7 +69,7 @@ export async function listRemarks(
         isNull(remarks.deletedAt),
         or(
           eq(remarks.authorUserId, viewer.userId),
-          sql`${remarks.createdAt} <= ${submissions.turnStartedAt}`,
+          sql`${remarks.turn} < ${submissions.turn}`,
         ),
       ),
     )
@@ -91,16 +91,31 @@ export async function listRemarks(
   }));
 }
 
+/**
+ * Adds a remark in the turn the caller checked (`turn`, read with the permission check). The
+ * worksheet row is locked, so if it changed hands in the meantime the remark is refused rather
+ * than landing in a turn its author does not hold.
+ */
 export async function addRemark(
   submissionId: string,
   authorUserId: string,
   body: string,
-): Promise<{ id: string }> {
-  const [row] = await getDb()
-    .insert(remarks)
-    .values({ submissionId, authorUserId, body })
-    .returning({ id: remarks.id });
-  return row;
+  turn: number,
+): Promise<{ ok: true; id: string } | ActionFailure> {
+  return getDb().transaction(async (tx) => {
+    const [current] = await tx
+      .select({ turn: submissions.turn })
+      .from(submissions)
+      .where(eq(submissions.id, submissionId))
+      .for("update");
+    if (!current) return failure("not_found");
+    if (current.turn !== turn) return failure("status_changed");
+    const [row] = await tx
+      .insert(remarks)
+      .values({ submissionId, authorUserId, body, turn })
+      .returning({ id: remarks.id });
+    return { ok: true as const, id: row.id };
+  });
 }
 
 /**
@@ -117,8 +132,8 @@ export async function editRemark(
     .update(remarks)
     .set(
       body === null
-        ? { deletedAt: new Date() }
-        : { body, editedAt: new Date() },
+        ? { deletedAt: sql`now()` }
+        : { body, editedAt: sql`now()` },
     )
     .where(
       and(
@@ -129,7 +144,7 @@ export async function editRemark(
           select 1 from ${submissions}
           join ${collationRequests} on ${collationRequests.id} = ${submissions.requestId}
           where ${submissions.id} = ${remarks.submissionId}
-            and ${remarks.createdAt} > ${submissions.turnStartedAt}
+            and ${remarks.turn} = ${submissions.turn}
             and ${collationRequests.deadlineAt} > now()
         )`,
       ),
@@ -138,15 +153,17 @@ export async function editRemark(
   return result.length > 0;
 }
 
+/** 3.5 — everything shared so far is read: remember the worksheet's current turn. */
 export async function markRemarksRead(
   submissionId: string,
   userId: string,
 ): Promise<void> {
+  const readTurn = sql`(select ${submissions.turn} from ${submissions} where ${submissions.id} = ${submissionId})`;
   await getDb()
     .insert(remarkReads)
-    .values({ submissionId, userId, lastReadAt: new Date() })
+    .values({ submissionId, userId, readTurn })
     .onConflictDoUpdate({
       target: [remarkReads.submissionId, remarkReads.userId],
-      set: { lastReadAt: new Date() },
+      set: { readTurn },
     });
 }

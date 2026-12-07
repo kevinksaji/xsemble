@@ -8,13 +8,13 @@ const none: NavCounts = {
   reviewing: 0,
   awaitingReview: 0,
 };
-const person = { isPmo: false, isSuperAdmin: false };
+const person = { role: "member" } as const;
 const labels = (user: Parameters<typeof navItemsFor>[0], c = none) =>
   navItemsFor(user, c).map((i) => i.label);
 
 describe("navigation by role", () => {
   it("shows a PMO the PMO screens and no empty Worksheets", () => {
-    expect(labels({ ...person, isPmo: true })).toEqual([
+    expect(labels({ role: "pmo" as const })).toEqual([
       "Requests",
       "Templates",
       "Groups",
@@ -49,10 +49,7 @@ describe("navigation by role", () => {
 
   it("combines the items for a person with several roles", () => {
     expect(
-      labels(
-        { ...person, isPmo: true },
-        { ...none, assigned: 1, reviewing: 1 },
-      ),
+      labels({ role: "pmo" as const }, { ...none, assigned: 1, reviewing: 1 }),
     ).toEqual([
       "Requests",
       "Templates",
@@ -68,7 +65,7 @@ describe("navigation by role", () => {
   });
 
   it("gives the super admin Accounts and Audit, and Worksheets only once something is assigned", () => {
-    const admin = { isPmo: false, isSuperAdmin: true };
+    const admin = { role: "super_admin" } as const;
     expect(labels(admin)).toEqual(["Accounts", "Audit"]);
     expect(labels(admin, { ...none, assigned: 1 })).toEqual([
       "Worksheets",
@@ -80,10 +77,8 @@ describe("navigation by role", () => {
 
 describe("landing page", () => {
   it("starts a PMO at Requests and the super admin at Accounts", () => {
-    expect(homeFor({ ...person, isPmo: true }, none)).toBe("/requests");
-    expect(homeFor({ isPmo: false, isSuperAdmin: true }, none)).toBe(
-      "/admin/accounts",
-    );
+    expect(homeFor({ role: "pmo" as const }, none)).toBe("/requests");
+    expect(homeFor({ role: "super_admin" }, none)).toBe("/admin/accounts");
   });
 
   it("starts anyone with worksheets to approve at Reviews, and everyone else at Worksheets", () => {
@@ -100,7 +95,7 @@ describe("role labels", () => {
   it("lists flags and assignment-derived roles together", () => {
     expect(
       roleLabelsFor(
-        { ...person, isPmo: true },
+        { role: "pmo" as const },
         { ...none, assigned: 1, reviewing: 1 },
       ),
     ).toEqual(["PMO", "Officer", "Approver"]);

@@ -28,13 +28,13 @@ export async function requireUser(): Promise<CurrentUser> {
 
 export async function requirePmo(): Promise<CurrentUser> {
   const user = await requireUser();
-  if (!user.isPmo) forbidden();
+  if (user.role !== "pmo") forbidden();
   return user;
 }
 
 export async function requireSuperAdmin(): Promise<CurrentUser> {
   const user = await requireUser();
-  if (!user.isSuperAdmin) forbidden();
+  if (user.role !== "super_admin") forbidden();
   return user;
 }
 

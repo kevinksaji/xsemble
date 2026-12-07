@@ -13,7 +13,6 @@ export type TemplateSummary = {
   id: string;
   name: string;
   fields: TemplateField[];
-  version: number;
   usedBy: number;
   updatedAt: Date;
 };
@@ -29,7 +28,6 @@ export async function listTemplates(q?: string): Promise<TemplateSummary[]> {
       id: templates.id,
       name: templates.name,
       fields: templates.fields,
-      version: templates.version,
       usedBy: sql<number>`coalesce(${used.n}, 0)::int`,
       updatedAt: templates.updatedAt,
     })
@@ -68,7 +66,7 @@ export async function deleteTemplate(
 ): Promise<{ ok: true; name: string } | ActionFailure> {
   return getDb().transaction(async (tx) => {
     const [current] = await tx
-      .select({ name: templates.name, version: templates.version })
+      .select({ name: templates.name })
       .from(templates)
       .where(eq(templates.id, id))
       .for("update");
@@ -80,8 +78,8 @@ export async function deleteTemplate(
       action: "template.delete",
       entityType: "template",
       entityId: id,
-      summary: `Deleted template "${current.name}" (v${current.version}), used by ${usedBy} request(s)`,
-      details: { version: current.version, usedBy },
+      summary: `Deleted template "${current.name}", used by ${usedBy} request(s)`,
+      details: { usedBy },
     });
     return { ok: true as const, name: current.name };
   });
@@ -127,8 +125,6 @@ export async function createTemplateInTx(
     .values({
       name: input.name.trim(),
       fields: input.fields,
-      createdById: actor?.id ?? null,
-      updatedById: actor?.id ?? null,
     })
     .returning();
   await recordAudit(tx, {
@@ -188,13 +184,13 @@ function describeFieldChanges(
 
 /**
  * 1.5 — edits apply to future requests only; launched requests keep their frozen copy.
- * `expectedVersion` rejects a save made on top of someone else's newer edit.
+ * `expectedRevision` rejects a save made on top of someone else's newer edit.
  */
 export async function updateTemplate(
   actor: Actor,
   id: string,
-  input: { name: string; fields: TemplateField[]; expectedVersion: number },
-): Promise<{ ok: true; version: number } | ActionFailure> {
+  input: { name: string; fields: TemplateField[]; expectedRevision: number },
+): Promise<{ ok: true; revision: number } | ActionFailure> {
   return getDb().transaction(async (tx) => {
     const [current] = await tx
       .select()
@@ -202,16 +198,15 @@ export async function updateTemplate(
       .where(eq(templates.id, id))
       .for("update");
     if (!current) return failure("not_found");
-    if (current.version !== input.expectedVersion)
+    if (current.revision !== input.expectedRevision)
       return failure("template_stale");
-    const nextVersion = current.version + 1;
+    const nextRevision = current.revision + 1;
     await tx
       .update(templates)
       .set({
         name: input.name.trim(),
         fields: input.fields,
-        version: nextVersion,
-        updatedById: actor?.id ?? null,
+        revision: nextRevision,
       })
       .where(eq(templates.id, id));
     const changes = describeFieldChanges(current.fields, input.fields);
@@ -222,9 +217,9 @@ export async function updateTemplate(
       action: "template.update",
       entityType: "template",
       entityId: id,
-      summary: `Updated template "${input.name}" (v${nextVersion})${changes.length ? `: ${changes.join("; ")}` : ""}`,
-      details: { version: nextVersion, changes },
+      summary: `Updated template "${input.name}"${changes.length ? `: ${changes.join("; ")}` : ""}`,
+      details: { changes },
     });
-    return { ok: true, version: nextVersion };
+    return { ok: true, revision: nextRevision };
   });
 }

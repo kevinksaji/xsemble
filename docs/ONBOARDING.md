@@ -52,10 +52,19 @@ the `src/data` layer is where the signed-in user is checked.)
 | Read                                                                  | Look for                                                   |
 | --------------------------------------------------------------------- | ---------------------------------------------------------- |
 | [Technical documentation §6](TECHNICAL_DOCUMENTATION.md#6-data-model) | The ER diagram (§6.1) and the table notes, before the code |
-| [`src/db/schema.ts`](../src/db/schema.ts)                             | Every table, enum, foreign key, index, and the comments    |
+| [`src/db/schema.ts`](../src/db/schema.ts)                             | Every table, enum, foreign key, index, CHECK, and comments |
 | [`drizzle/`](../drizzle/)                                             | How schema changes reach the database as SQL migrations    |
 | [`src/lib/db.ts`](../src/lib/db.ts)                                   | The connection pool and the transaction type               |
 | [`schema.dbml`](schema.dbml)                                          | The generated schema, viewable as a diagram                |
+
+**Reading `schema.ts`:**
+
+- `text("display_name")` is the column's Postgres name; the key it sits under (`displayName`) is
+  its TypeScript name. Calls starting with `$` (`$type`) exist only in TypeScript.
+- A foreign key's `onDelete` says what happens to this row when the row it points at is deleted:
+  `cascade` deletes it too, `set null` clears the column, `restrict` refuses the delete.
+- The second argument to `pgTable` lists indexes, composite primary keys and CHECK constraints.
+  Indexing `lower(column)` makes lookups and uniqueness ignore case.
 
 **The tables in five clusters:**
 
@@ -68,11 +77,18 @@ the `src/data` layer is where the signed-in user is checked.)
   chain: one row per level, each with its `approved_at`.
 - **Conversation and history:** `remarks`, `remark_reads`, `audit_events`.
 
+**Rules the database enforces itself** (§6.5): CHECK constraints and unique indexes (a worksheet
+holds a level only while in review or returned, nobody at two levels of one chain, one super
+admin, no blank names), a generated `deadline_at`, and a trigger that sets `updated_at`. When a
+worksheet was approved is worked out from the chain, not stored. The app checks the same rules first; these
+are the safety net, tested in [`constraints.test.ts`](../src/db/constraints.test.ts).
+
 **Check yourself:**
 
 - Why is `people` separate from `users`?
 - Where does a worksheet's approval chain live, and why per worksheet rather than per request?
 - What does `review_round > 1` mean?
+- Why can't the app write `deadline_at`?
 
 ---
 
@@ -180,7 +196,8 @@ Do the slices in this order: each builds on the one before.
 - **Rules:** [`schemas/templates.ts`](../src/lib/schemas/templates.ts)
 - **Write path:** [`actions/templates.ts`](../src/actions/templates.ts) →
   [`repositories/templates.ts`](../src/repositories/templates.ts)
-- **Look for:** template versioning (optimistic locking), and why fields are stored as JSON.
+- **Look for:** the hidden `revision` that stops two PMOs overwriting each other (optimistic
+  locking), and why fields are stored as JSON.
 
 ### 5b. Groups (who receives a request)
 

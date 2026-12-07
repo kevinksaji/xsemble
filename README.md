@@ -31,7 +31,7 @@ npm run dev:local              # starts Postgres in Docker (port 5434), migrates
 ```
 
 Open http://localhost:3000 and sign in with the `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` from your
-`.env`. Then you can create accounts (each gets a one-time setup link) and grant the PMO flag.
+`.env`. Then you can create accounts (each gets a one-time setup link) and grant the PMO role.
 
 Demo data (local database only):
 
@@ -61,7 +61,7 @@ with their email and `SEED_PASSWORD`: `pat.pmo@example.gov.sg` (PMO), `sarah.tan
 | `npm run drizzle:studio`            | Browse the database with Drizzle Studio                                   |
 | `npm run migrate`                   | Apply pending migrations to `DATABASE_URL`                                |
 | `npm run seed`                      | Demo data — local database only                                           |
-| `npm run jobs:deadlines`            | Run the scheduled jobs once (deadline auto-approve, prune sign-ins)       |
+| `npm run jobs:deadlines`            | Run the scheduled jobs once (deadline auto-approve, housekeeping)         |
 | `npm run admin:reset-password`      | Print a one-time reset link for a lost super admin password               |
 
 The production build runs with `node .next/standalone/server.js` (as the Docker image does), not

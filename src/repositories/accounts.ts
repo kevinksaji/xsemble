@@ -1,9 +1,10 @@
 import "server-only";
 
-import { asc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, ne, or, sql } from "drizzle-orm";
 
 import { people, sessions, users } from "@/db/schema";
 import { type Db, getDb, type Tx } from "@/lib/db";
+import type { Role } from "@/lib/domain/roles";
 import { type ActionFailure, failure } from "@/lib/errors/result";
 
 import { type Actor, recordAudit } from "./audit";
@@ -15,8 +16,8 @@ export type AccountRow = {
   department: string | null;
   userId: string | null;
   status: "pending" | "active" | "disabled" | null;
-  isPmo: boolean;
-  isSuperAdmin: boolean;
+  /** Null for a person without an account. */
+  role: Role | null;
   lastLoginAt: Date | null;
   lockedUntil: Date | null;
 };
@@ -32,8 +33,7 @@ export async function listAccounts(q?: string): Promise<AccountRow[]> {
       department: people.department,
       userId: users.id,
       status: users.status,
-      isPmo: sql<boolean>`coalesce(${users.isPmo}, false)`,
-      isSuperAdmin: sql<boolean>`coalesce(${users.isSuperAdmin}, false)`,
+      role: users.role,
       lastLoginAt: users.lastLoginAt,
       lockedUntil: users.lockedUntil,
     })
@@ -103,7 +103,11 @@ export async function createAccount(
 
     const [user] = await tx
       .insert(users)
-      .values({ personId, isPmo: input.isPmo, status: "pending" })
+      .values({
+        personId,
+        role: input.isPmo ? "pmo" : "member",
+        status: "pending",
+      })
       .returning({ id: users.id });
     await recordAudit(tx, {
       actor,
@@ -123,8 +127,7 @@ export async function findAccount(userId: string) {
       email: people.email,
       name: people.name,
       status: users.status,
-      isPmo: users.isPmo,
-      isSuperAdmin: users.isSuperAdmin,
+      role: users.role,
       personId: users.personId,
     })
     .from(users)
@@ -174,7 +177,11 @@ export async function setAccountPmo(
   isPmo: boolean,
 ): Promise<void> {
   await getDb().transaction(async (tx) => {
-    await tx.update(users).set({ isPmo }).where(eq(users.id, userId));
+    // The super admin's role never changes (7.2).
+    await tx
+      .update(users)
+      .set({ role: isPmo ? "pmo" : "member" })
+      .where(and(eq(users.id, userId), ne(users.role, "super_admin")));
     await recordAudit(tx, {
       actor,
       action: isPmo ? "account.grant_pmo" : "account.revoke_pmo",

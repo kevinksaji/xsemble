@@ -22,7 +22,10 @@ const parties = (
 });
 const draft: ReviewState = { status: "draft", currentLevel: null, round: 0 };
 const withDd: ReviewState = { status: "in_review", currentLevel: 1, round: 1 };
-const person = (personId: string, isPmo = false) => ({ personId, isPmo });
+const person = (personId: string, isPmo = false) => ({
+  personId,
+  role: isPmo ? ("pmo" as const) : ("member" as const),
+});
 
 describe("who sees a worksheet", () => {
   it("shows the officer their own worksheet only", () => {

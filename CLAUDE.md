@@ -185,7 +185,8 @@ fieldErrors? })`. Throw `AppError` only inside a transaction that must roll back
 ## Deployment
 
 Kubernetes manifests live in the separate infra repo; README lists what they must run. The app is stateless: no file storage,
-no shared volume. Scheduled work (deadline auto-approve, pruning sign-in attempts) is
+no shared volume. Scheduled work (deadline auto-approve, pruning sign-in failures, expired sessions and old
+setup links) is
 `runScheduledJobs` (`src/lib/jobs/scheduled.ts`), run by a CronJob (`npm run jobs:deadlines`) on
 Kubernetes and by the in-app interval locally. Health probes: `/api/health` (live) and
 `/api/health/ready` (database).

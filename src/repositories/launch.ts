@@ -13,7 +13,6 @@ import { generateRequestRef } from "@/lib/auth/tokens";
 import { type Db, getDb, type Tx } from "@/lib/db";
 import type { ApprovalLevel } from "@/lib/domain/approval-levels";
 import { mapValuesToFields } from "@/lib/domain/copy-rows";
-import { deadlineAtFromDate } from "@/lib/domain/deadline";
 import type { TemplateField } from "@/lib/domain/fields";
 import {
   compareOfficers,
@@ -51,7 +50,7 @@ const refuse = (refused: ActionFailure): never => {
 };
 
 /**
- * The assignments for the chosen members of a group. Recipients arrive as member ids from the
+ * The assignments for the chosen members of a group. Recipients arrive as member ids (person ids) from the
  * browser, so each one is looked up in the group instead of trusted: an id from another group
  * (or none at all) refuses the whole selection.
  */
@@ -398,13 +397,10 @@ async function launchInTx(
       description: input.description,
       templateId: template.id,
       templateName: template.name,
-      templateVersion: template.version,
       fields: template.fields,
       approvalLevels: input.approvalLevels,
       groupId: group.id,
       deadlineDate: input.deadlineDate,
-      deadlineAt: deadlineAtFromDate(input.deadlineDate),
-      createdById: actor?.id ?? null,
     })
     .returning({ id: collationRequests.id });
   const created = await insertSubmissions(
@@ -421,7 +417,6 @@ async function launchInTx(
     summary: `Launched "${input.name}" (${ref}) to ${created} worksheet(s) of group "${group.name}", due ${input.deadlineDate}`,
     details: {
       templateId: template.id,
-      templateVersion: template.version,
       groupId: group.id,
       approvalLevels: input.approvalLevels.map((l) => l.name),
       ...source?.audit,

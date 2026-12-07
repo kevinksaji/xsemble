@@ -100,17 +100,18 @@ Lucide `combine` icon, also the favicon).
 
 | Role              | Where it comes from                                   | What they do                                                                                         |
 | ----------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| **PMO**           | `users.is_pmo` flag, granted by the super admin       | Builds templates, manages groups, launches requests, tracks progress, downloads the Master Worksheet |
+| **PMO**           | `users.role = 'pmo'`, granted by the super admin      | Builds templates, manages groups, launches requests, tracks progress, downloads the Master Worksheet |
 | **Officer (PMC)** | Having a worksheet (`submissions.officer_person_id`)  | Fills in their worksheet, names the project, chooses approvers, submits, handles returns             |
 | **Approver**      | Being in a worksheet's chain (`submission_approvers`) | At their level: reviews, corrects values, approves or returns                                        |
-| **Super admin**   | `users.is_super_admin`, created once from env vars    | Creates, activates, disables and resets accounts; grants or removes the PMO flag                     |
+| **Super admin**   | `users.role = 'super_admin'`, created once from env   | Creates, activates, disables and resets accounts; grants or removes the PMO role                     |
 
 Key points:
 
 - **One account per person.** Officer and approver are not stored roles: they come from
   assignments, so one person can be both (an Officer on one request, an approver on another).
-- **PMO and super admin are separate.** The super admin can never be given the PMO flag
-  (`super_admin_not_pmo`); a person who does both needs a second account.
+- **PMO and super admin are separate.** An account has exactly one role (`member`, `pmo` or
+  `super_admin`), so the super admin can never also be PMO (`super_admin_not_pmo`); a person who
+  does both needs a second account.
 - The **PMO cannot see remarks**. The remarks thread is private to the Officer and their approvers.
 - Approvers see a worksheet only after it has been submitted at least once (`reviewRound > 0`).
 
@@ -271,15 +272,18 @@ Saving a worksheet cell, end to end:
 ## 6. Data model
 
 The schema lives in `src/db/schema.ts`, which is the source of truth. All ids are random UUIDs
-(`gen_random_uuid()`), all timestamps are `timestamptz`, and `updated_at` is bumped by Drizzle on
-`.update()` (there is no trigger).
+(`gen_random_uuid()`), all timestamps are `timestamptz`, and `updated_at` is set by the
+`set_updated_at` trigger on every UPDATE, however the row is written. Link tables
+(`group_members`, `remark_reads`) are keyed by their pair of ids, not an id of their own. The
+rules Postgres enforces itself are listed in [6.5](#65-constraints-the-database-enforces).
 
 ### 6.1 Entity relationships
 
 GitHub and VS Code (with the _Markdown Preview Mermaid Support_ extension) draw this diagram. It
-shows the main relationships and key columns. Left out for readability: the `created_by`,
-`updated_by`, `approved_by`, `decided_by` and `values_edited_by` links to `users`, all
-`ON DELETE SET NULL`. The full generated schema, with every column, index and foreign key, is
+shows the main relationships and key columns. Left out for readability: the
+`submissions.values_edited_by_id` link to `users` (`ON DELETE SET NULL`). Who created a template,
+group or request is not stored on the row: the audit history records it (§13). The full generated
+schema, with every column, index and foreign key, is
 `docs/schema.dbml` (`npm run schema:dbml`; open it with a DBML preview extension).
 
 ```mermaid
@@ -316,8 +320,7 @@ erDiagram
         uuid person_id FK,UK
         text password_hash "null until set"
         account_status status "pending, active, disabled"
-        boolean is_pmo
-        boolean is_super_admin
+        user_role role "member, pmo, super_admin"
     }
     sessions {
         text id PK "sha256 of the cookie token"
@@ -336,16 +339,15 @@ erDiagram
         text name UK
     }
     group_members {
-        uuid id PK
-        uuid group_id FK
-        uuid person_id FK
+        uuid group_id PK,FK
+        uuid person_id PK,FK
         integer position
     }
     templates {
         uuid id PK
         text name UK
         jsonb fields "the columns"
-        integer version "optimistic lock"
+        integer revision "optimistic lock, hidden"
     }
     collation_requests {
         uuid id PK
@@ -355,7 +357,7 @@ erDiagram
         jsonb fields "frozen at launch"
         jsonb approval_levels "frozen at launch"
         date deadline_date
-        timestamptz deadline_at "23:59 SGT"
+        timestamptz deadline_at "generated: 23:59 SGT"
         timestamptz closed_at "set by the sweep"
     }
     submissions {
@@ -368,13 +370,13 @@ erDiagram
         integer revision "optimistic lock"
         integer current_level
         integer review_round
-        timestamptz decided_at
+        integer turn "up by 1 at each hand-over"
+        timestamptz last_submitted_at
     }
     submission_approvers {
-        uuid id PK
-        uuid submission_id FK
-        integer level "unique per submission"
-        uuid person_id FK
+        uuid submission_id PK,FK
+        integer level PK
+        uuid person_id FK "once per chain"
         timestamptz approved_at
     }
     remarks {
@@ -382,46 +384,46 @@ erDiagram
         uuid submission_id FK
         uuid author_user_id FK
         text body
+        integer turn "the turn it was written in"
         timestamptz deleted_at "soft delete"
     }
     remark_reads {
-        uuid submission_id FK
-        uuid user_id FK
-        timestamptz last_read_at
+        uuid submission_id PK,FK
+        uuid user_id PK,FK
+        integer read_turn "turn when last opened"
     }
     audit_events {
         uuid id PK
         uuid actor_user_id FK
         text action
-        text entity_type
-        text entity_id "not a foreign key"
+        audit_entity entity_type
+        uuid entity_id "not a foreign key"
         text summary
     }
     login_attempts {
         uuid id PK
-        text key "ip:addr"
-        boolean succeeded
+        inet ip "failures only"
     }
 ```
 
 ### 6.2 Tables
 
-| Table                  | Purpose                                                                                                  | Notable columns and constraints                                                                                                                                                                                                           |
-| ---------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `people`               | The people directory: Officers, approvers, PMO, super admin. Filled from group members and new accounts. | `email` required and unique ignoring case (`lower(email)`); `department` optional                                                                                                                                                         |
-| `users`                | Sign-in accounts. Every account is a person.                                                             | `person_id` unique (one account per person), `password_hash` (null until set), `status` enum `pending`/`active`/`disabled`, `is_pmo`, `is_super_admin`, `failed_login_count`, `locked_until`, `last_login_at`                             |
-| `sessions`             | Server-side sessions, 12 hours each                                                                      | `id` is `sha256(token)`; the raw token only lives in the cookie                                                                                                                                                                           |
-| `setup_tokens`         | One-time setup / reset links, 72 hours                                                                   | `token_hash` unique, `purpose` enum `setup`/`reset`, `used_at`, `created_by_id`                                                                                                                                                           |
-| `login_attempts`       | Per-IP sign-in throttle                                                                                  | `key` (`ip:<addr>`), `succeeded`; index on `(key, created_at)`                                                                                                                                                                            |
-| `groups`               | Reusable sets of Officers                                                                                | `name` unique ignoring case                                                                                                                                                                                                               |
-| `group_members`        | A person in a group                                                                                      | Unique `(group_id, person_id)`; `position` keeps upload order; cascade on group delete                                                                                                                                                    |
-| `templates`            | Worksheet designs                                                                                        | `name` unique ignoring case; `fields` JSONB (`TemplateField[]`); `version` for optimistic locking                                                                                                                                         |
-| `collation_requests`   | One launch of a template to a group                                                                      | `ref` unique; frozen `template_name`, `template_version`, `fields`, `approval_levels`; `deadline_date` (string `YYYY-MM-DD`) and `deadline_at` (23:59 SGT); `closed_at` set by the sweep; `template_id` and `group_id` set null on delete |
-| `submissions`          | One worksheet per Officer per request                                                                    | Unique `(request_id, officer_person_id)`; `status` enum; `values` JSONB; `revision`; `current_level`; `review_round`; `turn_started_at`; `values_edited_at/_by_id`; `first/last_submitted_at`; `decided_at/_by_id`                        |
-| `submission_approvers` | A worksheet's approval chain                                                                             | Unique `(submission_id, level)`; `person_id`; `approved_at`, `approved_by_id`                                                                                                                                                             |
-| `remarks`              | The worksheet's comment thread                                                                           | `author_user_id`, `body`, `edited_at`, soft-delete `deleted_at`; index `(submission_id, created_at)`                                                                                                                                      |
-| `remark_reads`         | When each user last read a worksheet's remarks (unread indicator)                                        | Unique `(submission_id, user_id)`, no id of its own                                                                                                                                                                                       |
-| `audit_events`         | Append-only log of workflow and account events                                                           | `actor_user_id` (null for system), `actor_label` (name at the time, or "System"), `action`, `entity_type`, `entity_id` (text, not a foreign key), `summary`, `details` JSONB                                                              |
+| Table                  | Purpose                                                                                                  | Notable columns and constraints                                                                                                                                                                                                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `people`               | The people directory: Officers, approvers, PMO, super admin. Filled from group members and new accounts. | `email` required, shaped like an email and unique ignoring case (`lower(email)`); `department` optional                                                                                                                                                                                    |
+| `users`                | Sign-in accounts. Every account is a person. Disabled, never deleted.                                    | `person_id` unique (one account per person), `password_hash` (null until set), `status` enum `pending`/`active`/`disabled`, `role` enum `member`/`pmo`/`super_admin` (one super admin), `failed_login_count`, `locked_until`, `last_login_at`. Active ⇔ has a password; pending ⇔ has none |
+| `sessions`             | Server-side sessions, 12 hours each                                                                      | `id` is `sha256(token)`; the raw token only lives in the cookie                                                                                                                                                                                                                            |
+| `setup_tokens`         | One-time setup / reset links, 72 hours                                                                   | `token_hash` unique, `purpose` enum `setup`/`reset`, `used_at`; at most one unused per account                                                                                                                                                                                             |
+| `login_attempts`       | Per-IP sign-in throttle                                                                                  | One row per failed sign-in (successes are audited); `ip` (`inet`); index on `(ip, created_at)`; pruned after 24 hours                                                                                                                                                                      |
+| `groups`               | Reusable sets of Officers                                                                                | `name` unique ignoring case                                                                                                                                                                                                                                                                |
+| `group_members`        | A person in a group                                                                                      | Primary key `(group_id, person_id)`, so the app names a member by person id; `position` keeps upload order; cascade on group delete                                                                                                                                                        |
+| `templates`            | Worksheet designs                                                                                        | `name` unique ignoring case; `fields` JSONB (`TemplateField[]`); `revision` for optimistic locking (never shown)                                                                                                                                                                           |
+| `collation_requests`   | One launch of a template to a group                                                                      | `ref` unique; frozen `template_name`, `fields`, `approval_levels`; `deadline_date` (string `YYYY-MM-DD`); `deadline_at` generated from it (23:59 SGT); `closed_at` set by the sweep; `template_id` and `group_id` set null on delete                                                       |
+| `submissions`          | One worksheet per Officer per request                                                                    | Unique `(request_id, officer_person_id)`; `status` enum; `values` JSONB; `revision`; `current_level`; `review_round`; `turn` (see 8.6); `values_edited_at/_by_id`; `last_submitted_at` (set ⇔ `review_round > 0`). When it was approved is worked out, not stored (see below)              |
+| `submission_approvers` | A worksheet's approval chain                                                                             | Primary key `(submission_id, level)`; unique `(submission_id, person_id)` (nobody at two levels); `person_id` (the only one who can approve at that level); `approved_at`                                                                                                                  |
+| `remarks`              | The worksheet's comment thread                                                                           | `author_user_id`, `body`, `turn` (the worksheet's turn when written), `edited_at`, soft-delete `deleted_at`; index `(submission_id, created_at)`                                                                                                                                           |
+| `remark_reads`         | When each user last read a worksheet's remarks (unread indicator)                                        | Primary key `(submission_id, user_id)`, no id of its own; `read_turn`, the worksheet's turn when they last opened the thread                                                                                                                                                               |
+| `audit_events`         | Append-only log of workflow and account events                                                           | `actor_user_id` (null for system), `actor_label` (name at the time, or "System"), `action` (text, typed `AuditAction`), `entity_type` (enum `audit_entity`), `entity_id` (uuid, required, not a foreign key), `summary`, `details` JSONB object                                            |
 
 ### 6.3 JSON column shapes
 
@@ -449,50 +451,101 @@ in the template.
 ### 6.4 Freezing and deletion semantics
 
 - **A launched request never changes when its template does (1.5).** Launch copies the template's
-  name, version, fields and the approval levels into the request.
+  name, fields and the approval levels into the request. Templates have no user-facing versions.
 - **Deleting a template (1.7)** sets `collation_requests.template_id` to null. Requests keep their
-  frozen copy, and the request page shows the frozen name and version.
+  frozen copy, and the request page shows the frozen name.
 - **Deleting a group (2.11)** sets `collation_requests.group_id` to null. The request keeps its
   worksheets but can no longer add Officers (`request_group_deleted`).
 - **Deleting a request (2.12)** cascades to its submissions, their chains, remarks and read
   markers.
 - People with accounts, worksheets, chain links or group memberships cannot be deleted
   (`restrict`).
+- **Accounts are disabled, never deleted (7.2).** The app has no way to delete one, so who wrote a
+  remark is never lost. The foreign keys to `users` only matter for a delete done by hand:
+  `values_edited_by_id` and `audit_events.actor_user_id` are cleared (`set null`) and
+  `remarks.author_user_id` refuses it (`restrict`).
 
-### 6.5 Concurrency controls
+### 6.5 Constraints the database enforces
+
+Postgres refuses a row that breaks these, whoever writes it (the app, a script or psql). The app
+checks the same rules first with Zod and the domain rules, so users see a friendly message;
+these are the safety net. `src/db/constraints.test.ts` tries to break each one.
+
+| Constraint                                                                                                                                | Rule                                                                                                                        |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `user_role` enum                                                                                                                          | An account has exactly one role: member, PMO or super admin, never both PMO and super admin (7.2)                           |
+| `submissions_current_level_ck`                                                                                                            | `current_level` is set exactly when the status is `in_review` or `returned`, and is ≥ 0                                     |
+| `submissions_submitted_ck`                                                                                                                | `review_round > 0` exactly when `last_submitted_at` is set; in review, returned and approved worksheets have been submitted |
+| `users_password_ck`                                                                                                                       | An active account has a password; a pending one has none                                                                    |
+| `users_one_super_admin_uq` (partial unique index)                                                                                         | At most one account with the `super_admin` role (7.2)                                                                       |
+| `setup_tokens_one_open_uq` (partial unique index)                                                                                         | At most one unused setup or reset link per account                                                                          |
+| `submission_approvers_pk`, `submission_approvers_person_uq`                                                                               | One approver per level; nobody at two levels of one chain (3.4)                                                             |
+| `sessions_expiry_ck`, `setup_tokens_expiry_ck`, `setup_tokens_used_ck`, `remarks_times_ck`                                                | Times in order: nothing expires, is used, edited or deleted before it was created                                           |
+| `submissions_counters_ck`, `remarks_turn_ck`, `submission_approvers_level_ck`, `group_members_position_ck`, `users_failed_login_count_ck` | Counters, turns, levels and positions are not negative                                                                      |
+| `templates_revision_ck`                                                                                                                   | A template's revision starts at 1                                                                                           |
+| `*_name_ck`, `collation_requests_ref_ck`, `remarks_body_ck`, `audit_events_summary_ck`                                                    | Names, refs, remarks and summaries are not blank                                                                            |
+| `people_email_ck`                                                                                                                         | An email looks like one: something@something, no spaces (Zod checks it fully first)                                         |
+| `templates_fields_ck`, `collation_requests_fields_ck`                                                                                     | At least one field (1.2)                                                                                                    |
+| `collation_requests_approval_levels_ck`                                                                                                   | One to 10 approval levels (2.1)                                                                                             |
+| `submissions_values_ck`, `audit_events_details_ck`                                                                                        | Values and audit details are JSON objects                                                                                   |
+| `audit_entity` enum                                                                                                                       | An audit event is about a template, group, request, submission or account                                                   |
+| `login_attempts.ip` (`inet`)                                                                                                              | Only a valid IP address is stored                                                                                           |
+| `collation_requests.deadline_at` (generated)                                                                                              | Always the end of `deadline_date` in SGT; it cannot be written, only computed                                               |
+| `set_updated_at` trigger                                                                                                                  | `updated_at` is set on every UPDATE of people, users, groups, templates and submissions                                     |
+
+The trigger and the clean-up before the constraints live only in the migrations (`drizzle/0012`,
+`0013`, `0014`), because Drizzle cannot describe them.
+
+**Worked out, not stored.** When a worksheet was finally approved is the last level's
+`submission_approvers.approved_at` for Approved, and the request's `closed_at` for Auto-approved
+(the sweep closes the request in the same transaction). `getSubmission` computes it as
+`decidedAt`, so the two can never disagree.
+
+### 6.6 Concurrency controls
 
 | Mechanism                        | Where                                                    | Protects against                                          |
 | -------------------------------- | -------------------------------------------------------- | --------------------------------------------------------- |
-| `templates.version`              | `updateTemplate` compares `expectedVersion`              | Two PMOs saving the same template (`template_stale`)      |
+| `templates.revision`             | `updateTemplate` compares `expectedRevision`             | Two PMOs saving the same template (`template_stale`)      |
 | `submissions.revision`           | Every worksheet write names the revision it started from | A stale tab overwriting newer work (`worksheet_stale`)    |
 | `SELECT … FOR UPDATE`            | Worksheet writes, decisions, adding Officers, the sweep  | Concurrent writes to one worksheet or request             |
 | `FOR UPDATE SKIP LOCKED`         | `processDueDeadlines`                                    | Several replicas or the CronJob sweeping the same request |
 | `pg_advisory_xact_lock(4242001)` | `bootstrapSuperAdmin`                                    | Two replicas creating the super admin on first boot       |
 | One transaction per launch       | `launchRequest`                                          | A refused launch leaving a new template behind            |
 
-### 6.6 Migrations
+### 6.7 Migrations
 
 Migrations live in `drizzle/` (SQL plus `meta/` snapshots and journal). Change `schema.ts`, run
 `npm run drizzle:generate`, review the SQL, and apply with `npm run migrate`. History so far:
 
-| Migration                      | Change                                                             |
-| ------------------------------ | ------------------------------------------------------------------ |
-| `0000_init`                    | Initial schema                                                     |
-| `0001_boring_mandarin`         | Early adjustments                                                  |
-| `0002_worksheet_values`        | Worksheet values as one JSON set per submission                    |
-| `0003_one_officer_per_project` | One worksheet per Officer per request                              |
-| `0004_drop_import_batches`     | Removed stored import batches (pre-fill is never stored)           |
-| `0005_email_sign_in`           | Sign in with email from the people directory                       |
-| `0006_person_email_required`   | People require an email                                            |
-| `0007_officer_first`           | Officer-first worksheets (PMC column)                              |
-| `0008_drop_file_uploads`       | Removed the File Upload field type; such columns became Text       |
-| `0009_drop_template_based_on`  | Copies keep no link to their source template                       |
-| `0010_approval_chain`          | `submission_approvers`; single approvers became level 0 of a chain |
-| `0011_review_statuses`         | Old statuses mapped onto the review cycle's statuses               |
+| Migration                          | Change                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0000_init`                        | Initial schema                                                                                                                                                                                                                                                                                                                                                          |
+| `0001_boring_mandarin`             | Early adjustments                                                                                                                                                                                                                                                                                                                                                       |
+| `0002_worksheet_values`            | Worksheet values as one JSON set per submission                                                                                                                                                                                                                                                                                                                         |
+| `0003_one_officer_per_project`     | One worksheet per Officer per request                                                                                                                                                                                                                                                                                                                                   |
+| `0004_drop_import_batches`         | Removed stored import batches (pre-fill is never stored)                                                                                                                                                                                                                                                                                                                |
+| `0005_email_sign_in`               | Sign in with email from the people directory                                                                                                                                                                                                                                                                                                                            |
+| `0006_person_email_required`       | People require an email                                                                                                                                                                                                                                                                                                                                                 |
+| `0007_officer_first`               | Officer-first worksheets (PMC column)                                                                                                                                                                                                                                                                                                                                   |
+| `0008_drop_file_uploads`           | Removed the File Upload field type; such columns became Text                                                                                                                                                                                                                                                                                                            |
+| `0009_drop_template_based_on`      | Copies keep no link to their source template                                                                                                                                                                                                                                                                                                                            |
+| `0010_approval_chain`              | `submission_approvers`; single approvers became level 0 of a chain                                                                                                                                                                                                                                                                                                      |
+| `0011_review_statuses`             | Old statuses mapped onto the review cycle's statuses                                                                                                                                                                                                                                                                                                                    |
+| `0012_constraints_and_cleanup`     | Template versions removed (`version` → hidden `revision`); unused `approved_by_id`, `decided_by_id`, `first_submitted_at` dropped; pair keys for `group_members` and `remark_reads`; generated `deadline_at`; CHECK constraints; `audit_entity` enum; `updated_at` trigger                                                                                              |
+| `0013_integrity_and_normalisation` | The rules above that the app alone enforced (one super admin, password ⇔ active, one open setup link, nobody twice in a chain, submission round ⇔ time, field and level counts, email shape, times in order); `decided_at` and `login_attempts.succeeded` dropped; `submission_approvers` keyed by `(submission_id, level)`; `audit_events.entity_id` uuid and required |
+| `0014_roles_turns_and_cleanup`     | `is_pmo` and `is_super_admin` replaced by the `role` enum; remark visibility and unread marks by turn number (`submissions.turn`, `remarks.turn`, `remark_reads.read_turn`) instead of `turn_started_at` and `last_read_at`; `login_attempts.ip` as `inet` (old rows cleared); unused `created_by_id` and `updated_by_id` columns dropped                               |
 
 `src/db/migrations.test.ts` builds a database at migration 0009 with a worksheet in every old
-state, applies 0010 and 0011, and checks the data is mapped correctly. Write a similar test for
-any migration that transforms data.
+state, applies 0010 and 0011, and checks the data is mapped correctly; a second test builds at
+0011 with rows the 0012 constraints would refuse and checks they are cleaned up, a third does
+the same for 0013 from 0012, and a fourth checks 0014 maps the flags to roles and the remark times
+to turns. Write a similar
+test for any migration that transforms data.
+
+`drizzle-kit generate` asks whether a new column renames an old one; that prompt needs a real
+terminal. After generating, add by hand anything Drizzle cannot describe (data clean-up,
+triggers) and check the statement order (an old primary key must be dropped before a new one is
+added).
 
 ## 7. Domain rules
 
@@ -550,7 +603,7 @@ screen:
 | --------------- | --------------------------------------------------------------------------------------------- |
 | `officer`       | The user is the worksheet's Officer                                                           |
 | `approver`      | The user is in the chain at some level **and** the worksheet has been submitted at least once |
-| `pmo`           | The user has the PMO flag                                                                     |
+| `pmo`           | The user has the PMO role                                                                     |
 
 `worksheetAccess(parties, viewer)` then decides what they may do. Everything is closed once the
 deadline passes.
@@ -700,7 +753,7 @@ any recipients are chosen).
 - **Create** (`/templates/new`): name plus columns, by hand or **Import columns from Excel**
   (`parseSpreadsheetAction` → `detectColumns` → mapping dialog). A live **Preview** renders the
   worksheet grid with a placeholder PMC; typing in it saves nothing.
-- **Edit** (`/templates/[id]`): `saveTemplateAction` → `updateTemplate`, guarded by `version`.
+- **Edit** (`/templates/[id]`): `saveTemplateAction` → `updateTemplate`, guarded by the hidden `revision`.
   The audit summary lists each change (added, removed, renamed, type changed, required changed,
   options updated, reordered).
 - **Duplicate**: opens the editor with `copyFields` (fresh field ids) and a default name from
@@ -783,7 +836,7 @@ may correct values (autosaved, audited as `submission.edit` with the fields chan
 
 - **Approve and send to <next level>** / **Approve (final)**: a plain confirmation, no remark
   required. Stamps `submission_approvers.approved_at` for the level, then moves to the next level
-  or to Approved (`decided_at`, `decided_by_id`).
+  or to Approved.
 - **Return to officer**: a dialog with a required reason, posted to the remarks thread in the same
   transaction. Status becomes Returned at this level.
 
@@ -807,20 +860,25 @@ event with `details.bulk = true`. Returning stays one at a time, since each need
 - Thread members are the Officer and every approver in the chain. **The PMO never sees remarks.**
 - Whoever holds the turn may write. A remark written during the current turn is **private to its
   author** until the worksheet changes hands (submit, approve, return, deadline), when it is shared
-  with the thread. Visibility is computed in SQL: `created_at <= submissions.turn_started_at`, or
-  authored by the viewer.
+  with the thread. `submissions.turn` goes up by 1 at each hand-over, and each remark stores the
+  turn it was written in: it is shared once `remarks.turn < submissions.turn`, and always visible
+  to its author. Counting turns, not comparing times, means clock skew and timestamp precision
+  cannot hide or reveal a remark. `addRemark` locks the worksheet and refuses (`status_changed`)
+  if the turn moved on since the permission check.
 - An author may edit or delete (soft delete) their remark until their turn ends and before the
   deadline (`remark_locked` otherwise).
-- **Unread indicator**: shared remarks by someone else, newer than the user's
-  `remark_reads.last_read_at`. Opening the panel marks them read (`markRemarksReadAction`).
+- **Unread indicator**: shared remarks by someone else that were shared after the user last
+  opened the thread: `remarks.turn < submissions.turn` and `remarks.turn >= remark_reads.read_turn`.
+  Opening the panel records the current turn as `read_turn` (`markRemarksReadAction`).
 - An unsent remark draft is kept in the browser's `localStorage` per worksheet ("Draft saved on
   this browser"). Send with **⌘/Ctrl + Enter**.
 - Each remark shows the author, their role ("Officer", or the approver's level name) and the time.
 
 ### 8.7 Deadline sweep (Epic 5)
 
-`runScheduledJobs()` (`src/lib/jobs/scheduled.ts`) runs `processDueDeadlines()` and then prunes
-sign-in attempts older than 24 hours.
+`runScheduledJobs()` (`src/lib/jobs/scheduled.ts`) runs `processDueDeadlines()` and then removes
+what can never be used again: sign-in failures older than 24 hours, expired sessions, and setup
+links issued over 30 days ago that are used or expired.
 
 `processDueDeadlines` loops: in its own transaction, claim one request with
 `deadline_at <= now AND closed_at IS NULL` using `FOR UPDATE SKIP LOCKED`, lock its submissions,
@@ -841,7 +899,7 @@ Where it runs:
 - **Requests page** (`/requests`): every request with status (In progress, Completed, Overdue) and
   progress (approved / total, submitted beside it), stat cards, filters and a "⋯" menu (View,
   Download once the request is Completed, Delete).
-- **Request page** (`/requests/[ref]`): facts (deadline, template and version, group, approval
+- **Request page** (`/requests/[ref]`): facts (deadline, template, group, approval
   levels), stat cards (Recipients, Not submitted / returned, In review, Approved), and two tabs:
   **Master Worksheet** (approved lines only: PMC, Project, then fields) with **Download**, and
   **Submission Tracking** (Officer, project, department, approval stage, submitted date, status;
@@ -865,7 +923,7 @@ any:
   invalidated. Not for a disabled account, and not for the super admin (use the CLI).
 - **Disable / Enable account**: a disabled account cannot sign in, and its sessions stop working
   (`findSessionUser` requires `active`). The super admin cannot be disabled.
-- **PMO** switch: grant or remove the PMO flag (never for the super admin).
+- **PMO** switch: grant or remove the PMO role (never for the super admin).
 
 ## 9. Routes, actions and endpoints
 
@@ -948,7 +1006,8 @@ header stays on those pages.
   pending account all get "The email or password is not correct. Check them and try again.", after
   the same work (a dummy hash is verified when there is no account), so neither the reply nor its
   timing reveals whether an account exists.
-- **Per-IP rate limit**: 20 failures in 15 minutes per client IP → `rate_limited`. The IP is the
+- **Per-IP rate limit**: 20 failures in 15 minutes per client IP → `rate_limited`. Only failures
+  are stored (`login_attempts.ip`, an `inet`); a successful sign-in is recorded in the audit history. The IP is the
   `X-Forwarded-For` entry `TRUSTED_PROXY_COUNT` places from the right (never the leftmost, which a
   client can forge). If the header is too short, the per-IP limit is skipped with a warning.
 - **Per-account lockout**: 5 consecutive wrong passwords lock the account for 15 minutes
@@ -963,11 +1022,14 @@ header stays on those pages.
   all of that user's sessions and signs the browser out. Changing a password deletes every other
   session.
 - A session is only valid while the account is `active`.
+- Expired sessions are deleted by the scheduled job (8.7).
 
 **Setup links (7.2, 7.3)**
 
 - 256-bit tokens stored hashed, valid 72 hours, single use (consumed atomically). Issuing a new
-  link invalidates earlier unused ones. A link for a disabled account does not work.
+  link invalidates earlier unused ones, so an account has at most one open link (the database
+  refuses a second, `setup_tokens_one_open_uq`). A link for a disabled account does not work.
+  Links that are used or expired are deleted 30 days after they were issued (8.7).
 - `npm run admin:reset-password` prints a reset link for the super admin (run on the server).
 
 **Authorisation**: DAL guards (`requireUser`, `requirePmo`, `requireSuperAdmin`) on every page and
@@ -1080,11 +1142,13 @@ admin also sees account events.**
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `template`   | `template.create`, `template.update` (lists the changes), `template.delete`                                                                                                                                                                                          |
 | `group`      | `group.create`, `group.update`, `group.delete`                                                                                                                                                                                                                       |
-| `request`    | `request.launch` (template, version, group, levels, pre-fill source), `request.add_officers`, `request.delete`                                                                                                                                                       |
+| `request`    | `request.launch` (template, group, levels, pre-fill source), `request.add_officers`, `request.delete`                                                                                                                                                                |
 | `submission` | `submission.submit`, `submission.resubmit`, `submission.edit` (approver corrections, with fields), `submission.approve`, `submission.return`, `submission.auto_approve`, `submission.not_submitted`                                                                  |
 | `account`    | `account.bootstrap`, `account.create`, `account.activate`, `account.reset_link`, `account.password_set`, `account.disable`, `account.enable`, `account.grant_pmo`, `account.revoke_pmo`, `account.login`, `account.login_failed`, `account.locked`, `account.logout` |
 
-System actions (the sweep, lockouts) have no actor user and the label "System".
+System actions (the sweep, lockouts) have no actor user and the label "System". `entity_type` is
+the database enum `audit_entity` (`AUDIT_ENTITY_TYPES` in `src/lib/domain/audit.ts`); `action` is
+text, kept to these values by the `AuditAction` type, so a new action needs no migration.
 
 ## 14. Configuration
 
@@ -1106,7 +1170,7 @@ All environment variables are validated at startup by `src/env.ts` (t3-env + Zod
 | `SEED_PASSWORD`                   | (unset)                 | Seed only, required by it: every demo account's password (at least 12 characters)         |
 
 The super admin is created **once**, on first boot, if none exists (`ensureSuperAdmin` in
-`src/lib/bootstrap.ts`). Changing the variables later has no effect; use the Accounts page or the
+`src/lib/bootstrap.ts`); the database allows only one (`users_one_super_admin_uq`). Changing the variables later has no effect; use the Accounts page or the
 reset CLI.
 
 ## 15. Development workflow
@@ -1155,7 +1219,8 @@ explicitly asks in that message (see `CLAUDE.md`).
   - The workflow end to end against a real database (`src/repositories/workflow.test.ts`): launch,
     pre-fill, submit, approve level by level, approve several at once (skipped worksheets and
     their reasons), return and resume, approver edits, remarks visibility, deadline sweep, deletes.
-  - Migrations that transform data (`src/db/migrations.test.ts`).
+  - Migrations that transform data (`src/db/migrations.test.ts`), and every constraint the
+    database enforces (`src/db/constraints.test.ts`, see 6.5).
   - Infrastructure: `defineAction`, error catalog wording, presentation by kind, form error
     mapping, schemas, client IP, navigation, spreadsheet reading, Excel dropdown lists.
   - Copy and style guards: `copy.test.ts` (no contractions or "please" in UI text) and
@@ -1360,7 +1425,7 @@ component.
 - [x] Update field names, field types, required settings and allowed values.
 - [x] Preview the updated template before saving.
 - [x] Save changes for future requests.
-- [x] Do not change worksheets in requests that were already launched using an earlier version of the template: a launched request keeps a frozen copy of the template.
+- [x] Do not change worksheets in requests that were already launched: a launched request keeps a frozen copy of the template's name and fields as they were at launch.
 - [x] Record the update in the audit history.
 
 ### 1.6 Duplicate a template
@@ -1764,7 +1829,7 @@ _Built as part of Phase 1._
 **Acceptance criteria**
 
 - [x] Sign in with the email held in the people directory and a password. The super admin is a person too, with their own email.
-- [x] One account per person. The PMO flag, and any Officer or approver assignments, decide what the account sees.
+- [x] One account per person. The PMO role, and any Officer or approver assignments, decide what the account sees.
 - [x] Hash passwords with argon2id, with a minimum length of 12.
 - [x] Rate-limit logins per client IP, and lock the account after repeated failures. The client IP is the `X-Forwarded-For` entry added by the app's own proxies (`TRUSTED_PROXY_COUNT`), never one the client can forge.
 - [x] Give the same reply for an unknown email, a wrong password, and a locked or disabled account ("The email or password is not correct. Check them and try again."), so the reply never reveals whether an account exists.
@@ -1774,15 +1839,16 @@ _Built as part of Phase 1._
 
 ### 7.2 Manage accounts
 
-> **As the super admin,** I want to create, disable and reset accounts and grant the PMO flag, so that only the right people can use the tool.
+> **As the super admin,** I want to create, disable and reset accounts and grant the PMO role, so that only the right people can use the tool.
 
 **Acceptance criteria**
 
 - [x] Create one super admin on first boot from environment variables. Nothing is hardcoded.
 - [x] Do not force a password change at the super admin's first login, and exempt that password from the 12-character minimum, so local testing can use a short password. The super admin signs in with `SUPER_ADMIN_EMAIL` (`superadmin@example.gov.sg` in `.env.sample`) and `SUPER_ADMIN_PASSWORD`. Use real values anywhere beyond a developer machine.
-- [x] Let only the super admin create, disable and reset accounts, and grant or remove the PMO flag.
+- [x] Let only the super admin create, disable and reset accounts, and grant or remove the PMO role.
 - [x] Give a new account or a password reset a one-time setup link that expires in 72 hours. The admin passes the link on, since there is no email in Phase 1. No passwords are generated or shared.
 - [x] Activate an account for a person who came from a group upload, who has a people record but no account until then.
+- [x] Disable accounts, never delete them, so the history of who did what stays complete. The database refuses to delete an account that wrote a remark.
 
 ### 7.3 Recover the super admin password
 
@@ -1799,7 +1865,7 @@ _Built as part of Phase 1._
 **Acceptance criteria**
 
 - [x] Record template edits, request launch, submit, return, resubmit, approve and auto-approve.
-- [x] Record account events: creation, activation, disabling, password resets and PMO flag changes.
+- [x] Record account events: creation, activation, disabling, password resets and PMO role changes.
 - [x] Show who did it and when, filterable and paged.
 
 ### 7.5 Understand and recover from errors

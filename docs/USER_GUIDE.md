@@ -525,8 +525,8 @@ If you already have a spreadsheet with the right headers:
 
 Open a template (or "⋯" → **Edit**), change it, check the preview, and select **Save changes**.
 
-Edits apply to **future** requests only. Requests already launched keep the version they were
-launched with. If someone else saved the same template while you were editing, xSemble asks you
+Edits apply to **future** requests only. Requests already launched keep a copy of the
+template's fields as they were at launch. If someone else saved the same template while you were editing, xSemble asks you
 to reload so you do not overwrite their changes.
 
 #### Duplicate a template
@@ -657,7 +657,7 @@ Each ticked Officer now has a Draft worksheet in their **Worksheets** inbox.
 Counts at the top show **All requests**, **In progress**, **Completed** and **Overdue**. Each
 request's "⋯" menu offers **View**, **Download** (once Completed) and **Delete**.
 
-**A request's page** shows its deadline, template (and version), group and approval levels, plus
+**A request's page** shows its deadline, template, group and approval levels, plus
 counts of **Recipients**, **Not submitted / returned**, **In review** and **Approved**. It has two
 tabs:
 
@@ -918,7 +918,7 @@ Your worksheet locks. If it has any values, it is auto-approved as it is. If it 
 marked Not submitted.
 
 **Does editing a template change requests already sent?**
-No. Each request keeps the version of the template it was launched with.
+No. Each request keeps a copy of the template's fields as they were when it was launched.
 
 **Can I send a request to people in two groups?**
 A request goes to one group. Create a group with everyone you need (people can be in several

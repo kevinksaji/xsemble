@@ -22,7 +22,7 @@ export default async function EditTemplatePage({
       <PageHeader
         crumbs={[{ label: "Templates", href: "/templates" }]}
         title={`Edit ${template.name}`}
-        description={`Version ${template.version}. Requests already launched keep the version they were launched with.`}
+        description="Requests already launched keep the fields they were launched with."
         actions={
           <DeleteTemplateButton
             template={{
@@ -36,7 +36,7 @@ export default async function EditTemplatePage({
       <TemplateEditor
         mode="edit"
         templateId={template.id}
-        version={template.version}
+        revision={template.revision}
         initialName={template.name}
         initialFields={template.fields}
       />

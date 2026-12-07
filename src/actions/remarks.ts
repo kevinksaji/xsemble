@@ -28,7 +28,8 @@ export const addRemarkAction = defineAction(
           ? "remarks_officer_turn"
           : "remarks_approver_turn",
       );
-    await addRemark(sub.id, user.id, body);
+    const added = await addRemark(sub.id, user.id, body, sub.turn);
+    if (!added.ok) return added;
     return ok();
   },
 );

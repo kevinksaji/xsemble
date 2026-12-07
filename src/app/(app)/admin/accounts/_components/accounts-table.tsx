@@ -88,11 +88,11 @@ export function AccountsTable({
       id: "pmo",
       header: "PMO",
       cell: ({ row: { original: a } }) => {
-        // Only people with an account have a PMO flag to toggle.
+        // Only accounts can be made PMO, and the super admin's role never changes.
         const { userId } = a;
-        return userId && !a.isSuperAdmin ? (
+        return userId && a.role !== "super_admin" ? (
           <Switch
-            checked={a.isPmo}
+            checked={a.role === "pmo"}
             disabled={pending}
             aria-label={`PMO for ${a.name}`}
             onCheckedChange={(on) =>
@@ -217,7 +217,7 @@ const ACCOUNT_STATUS = {
 function AccountStatusBadge({ account: a }: { account: AccountListRow }) {
   return (
     <>
-      {a.isSuperAdmin ? (
+      {a.role === "super_admin" ? (
         <Badge>Super admin</Badge>
       ) : !a.status ? (
         <Badge variant="outline">No account</Badge>
@@ -253,7 +253,7 @@ function RowActions({
   onDisable: () => void;
   onEnable: () => void;
 }) {
-  const manageable = Boolean(a.userId) && !a.isSuperAdmin;
+  const manageable = Boolean(a.userId) && a.role !== "super_admin";
   const canActivate = !a.userId && Boolean(a.personId);
   const actions: RowAction[] = [];
   if (canActivate)

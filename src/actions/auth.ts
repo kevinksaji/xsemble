@@ -32,7 +32,7 @@ import {
   deleteSessionsForUser,
   findUserForLogin,
   getPasswordHash,
-  recordLoginAttempt,
+  recordFailedLoginAttempt,
   registerFailedLogin,
   registerSuccessfulLogin,
   updatePassword,
@@ -91,7 +91,7 @@ export const loginAction = defineFormAction(
       return failure("rate_limited");
 
     const refuse = async () => {
-      if (ipKey) await recordLoginAttempt(ipKey, false);
+      if (ipKey) await recordFailedLoginAttempt(ipKey);
       return failure("sign_in_failed");
     };
 
@@ -120,7 +120,6 @@ export const loginAction = defineFormAction(
     if (user.status !== "active") return refuse();
 
     await registerSuccessfulLogin(user.id);
-    if (ipKey) await recordLoginAttempt(ipKey, true);
     await startSession(user.id);
     await audit({
       actor: { id: user.id, label: user.name },

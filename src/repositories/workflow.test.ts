@@ -4,8 +4,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   auditEvents,
   collationRequests,
+  loginAttempts,
   people,
   remarks,
+  sessions,
+  setupTokens,
   submissions,
   users,
 } from "@/db/schema";
@@ -24,6 +27,9 @@ import {
   findUserForLogin,
   findValidSetupToken,
   issueSetupToken,
+  pruneExpiredSessions,
+  pruneSetupTokens,
+  recordFailedLoginAttempt,
 } from "./auth";
 import { processDueDeadlines } from "./deadlines";
 import {
@@ -35,7 +41,7 @@ import {
   updateGroup,
 } from "./groups";
 import { addOfficers, launchRequest, listCopySources } from "./launch";
-import { addRemark, listRemarks } from "./remarks";
+import { addRemark, listRemarks, markRemarksRead } from "./remarks";
 import {
   deleteRequest,
   getRequestByRef,
@@ -129,8 +135,7 @@ describe("accounts (7.2)", () => {
     const found = await findUserForLogin(" Kevin_K_Saji@HTX.gov.sg ");
     expect(found).toMatchObject({
       ...admin,
-      isSuperAdmin: true,
-      isPmo: false,
+      role: "super_admin",
     });
   });
 
@@ -169,13 +174,11 @@ describe("accounts (7.2)", () => {
       userId,
       tokenHash: "old",
       purpose: "setup",
-      createdById: null,
     });
     await issueSetupToken({
       userId,
       tokenHash: "tok",
       purpose: "setup",
-      createdById: null,
     });
     expect(await findValidSetupToken("old")).toBeNull(); // superseded
     expect(await findValidSetupToken("tok")).not.toBeNull();
@@ -213,7 +216,10 @@ describe("collation workflow", () => {
 
   const revisionOf = async (id: string) => (await getSubmission(id))!.revision;
   const actorOf = (p: Person) => ({ id: p.userId, label: p.name });
-  const userOf = (p: Person) => ({ personId: p.personId, isPmo: false });
+  const userOf = (p: Person) => ({
+    personId: p.personId,
+    role: "member" as const,
+  });
   /** 3.2 / 4.2 — `who` autosaves the values at the worksheet's current revision. */
   const saveValues = async (id: string, who: Person, values: object) =>
     saveWorksheetValues(
@@ -319,7 +325,7 @@ describe("collation workflow", () => {
     await updateTemplate(pmo, templateId, {
       name: "Metrics",
       fields: fields.slice(0, 1),
-      expectedVersion: t!.version,
+      expectedRevision: t!.revision,
     });
     const request = await getRequestByRef(ref);
     expect(request!.fields).toHaveLength(3);
@@ -555,7 +561,12 @@ describe("collation workflow", () => {
     );
 
     // A draft remark is the officer's own until submitted (3.3).
-    await addRemark(sarahSub, sarah.userId, "Latency is an estimate");
+    await addRemark(
+      sarahSub,
+      sarah.userId,
+      "Latency is an estimate",
+      (await getSubmission(sarahSub))!.turn,
+    );
     await saveValues(sarahSub, sarah, {
       metric: "Uptime",
       value: 99,
@@ -663,18 +674,15 @@ describe("collation workflow", () => {
       unreadRemarks: 1,
     });
 
-    // A remark made in the decision's own transaction shares the turn change's exact
-    // timestamp. Postgres keeps microseconds and a JS Date keeps milliseconds, so comparing the
-    // two in the app would hide it.
-    await db.execute(sql`
-      update remarks set created_at = '2026-01-01 00:00:00.123456+00'
-      where submission_id = ${sarahSub} and body = 'Q4 value looks off'`);
-    await db.execute(sql`
-      update submissions set turn_started_at = '2026-01-01 00:00:00.123456+00'
-      where id = ${sarahSub}`);
-    expect((await remarksFor(sarahSub, sarah)).map((r) => r.body)).toContain(
-      "Q4 value looks off",
-    );
+    // 3.3 — a remark checked against a turn that has since ended is refused, not filed in a
+    // turn its author does not hold.
+    const returnedTurn = (await getSubmission(sarahSub))!.turn;
+    expect(
+      await addRemark(sarahSub, faisal.userId, "Too late", returnedTurn - 1),
+    ).toEqual(failure("status_changed"));
+    expect(
+      (await remarksFor(sarahSub, faisal)).map((r) => r.body),
+    ).not.toContain("Too late");
 
     // 3.4 — the approvers are fixed once submitted.
     expect(
@@ -709,7 +717,9 @@ describe("collation workflow", () => {
       nextLevel: null,
     });
     const sub = (await getSubmission(sarahSub))!;
-    expect(sub.decidedAt).not.toBeNull();
+    // Worked out, not stored: the last level's approval.
+    expect(sub.decidedAt).toBeInstanceOf(Date);
+    expect(sub.decidedAt).toEqual(sub.chain.at(-1)!.approvedAt);
     expect(sub.chain.every((c) => c.approvedAt !== null)).toBe(true);
     const request = await getRequestByRef(ref);
     const master = await listMasterRows(request!.id);
@@ -861,7 +871,7 @@ describe("collation workflow", () => {
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
     await db
       .update(collationRequests)
-      .set({ deadlineAt: yesterday, deadlineDate: sgtToday(yesterday) })
+      .set({ deadlineDate: sgtToday(yesterday) })
       .where(eq(collationRequests.id, request!.id));
     expect(await saveValues(faisalSub.id, faisal, {})).toEqual(
       failure("worksheet_deadline_passed"),
@@ -891,6 +901,20 @@ describe("collation workflow", () => {
       "Bryan Koh": "not_submitted",
       "Deputy Director Faisal": "auto_approved",
     });
+    // Auto-approved when the sweep closed the request; not submitted has no decision time.
+    const byName = new Map(
+      (await listTracking(request!.id)).map((t) => [t.officerName, t.id]),
+    );
+    const [closed] = await db
+      .select({ closedAt: collationRequests.closedAt })
+      .from(collationRequests)
+      .where(eq(collationRequests.id, request!.id));
+    expect(
+      (await getSubmission(byName.get("Deputy Director Faisal")!))!.decidedAt,
+    ).toEqual(closed.closedAt);
+    expect(
+      (await getSubmission(byName.get("Bryan Koh")!))!.decidedAt,
+    ).toBeNull();
     // Auto-approved without a project: it still lands in the Master Worksheet, project blank.
     const master = await listMasterRows(request!.id);
     expect(
@@ -1021,7 +1045,12 @@ describe("managing groups (2.11)", () => {
     if (!launched.ok) throw new Error(launched.message);
     const request = (await getRequestByRef(launched.ref))!;
     const [worksheet] = await listTracking(request.id);
-    await addRemark(worksheet.id, pmo.id, "A remark");
+    await addRemark(
+      worksheet.id,
+      pmo.id,
+      "A remark",
+      (await getSubmission(worksheet.id))!.turn,
+    );
 
     const deleted = await deleteRequest(pmo, launched.ref);
     expect(deleted).toEqual({ ok: true, name: "To be deleted" });
@@ -1084,7 +1113,7 @@ describe("managing groups (2.11)", () => {
       .from(auditEvents)
       .where(eq(auditEvents.action, "template.delete"));
     expect(audit.summary).toBe(
-      'Deleted template "Template delete test" (v1), used by 1 request(s)',
+      'Deleted template "Template delete test", used by 1 request(s)',
     );
     expect(await deleteTemplate(pmo, template.id)).toEqual(
       failure("not_found"),
@@ -1132,7 +1161,10 @@ describe("approving several at once from the review list (4.4)", () => {
       await makeAccount("Officer Three", "three"),
     ];
     const actorOf = (p: Person) => ({ id: p.userId, label: p.name });
-    const userOf = (p: Person) => ({ personId: p.personId, isPmo: false });
+    const userOf = (p: Person) => ({
+      personId: p.personId,
+      role: "member" as const,
+    });
     const group = await createGroup(pmo, {
       name: "Bulk",
       description: null,
@@ -1229,7 +1261,7 @@ describe("approving several at once from the review list (4.4)", () => {
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
     await db
       .update(collationRequests)
-      .set({ deadlineAt: yesterday, deadlineDate: sgtToday(yesterday) })
+      .set({ deadlineDate: sgtToday(yesterday) })
       .where(eq(collationRequests.id, late.request.id));
 
     const movedOn = twoLevel.ids["Officer Three"];
@@ -1289,5 +1321,165 @@ describe("approving several at once from the review list (4.4)", () => {
       result.approved.map((a) => a.id).sort(),
     );
     expect(bulk.every((e) => e.action === "submission.approve")).toBe(true);
+  });
+});
+
+describe("scheduled housekeeping (7.1, 7.2)", () => {
+  it("removes expired sessions and old setup links that can no longer be used", async () => {
+    const [user] = await db.select({ id: users.id }).from(users).limit(1);
+    const hourAgo = sql`now() - interval '1 hour'`;
+    const longAgo = sql`now() - interval '40 days'`;
+    await db.insert(sessions).values([
+      {
+        id: "expired",
+        userId: user.id,
+        expiresAt: sql`now() - interval '1 minute'`,
+        createdAt: hourAgo,
+      },
+      {
+        id: "live",
+        userId: user.id,
+        expiresAt: sql`now() + interval '1 hour'`,
+      },
+    ]);
+    await db.delete(setupTokens).where(eq(setupTokens.userId, user.id));
+    await db.insert(setupTokens).values([
+      // Old and used, old and expired: removed. Recent and used: kept for a while. Open: kept.
+      {
+        tokenHash: "old-used",
+        userId: user.id,
+        purpose: "setup",
+        createdAt: longAgo,
+        expiresAt: sql`now() - interval '37 days'`,
+        usedAt: sql`now() - interval '39 days'`,
+      },
+      {
+        tokenHash: "old-expired",
+        userId: user.id,
+        purpose: "reset",
+        createdAt: longAgo,
+        expiresAt: sql`now() - interval '37 days'`,
+        usedAt: sql`now() - interval '38 days'`,
+      },
+      {
+        tokenHash: "recent-used",
+        userId: user.id,
+        purpose: "reset",
+        createdAt: hourAgo,
+        expiresAt: sql`now() + interval '1 day'`,
+        usedAt: sql`now()`,
+      },
+      {
+        tokenHash: "open",
+        userId: user.id,
+        purpose: "reset",
+        expiresAt: sql`now() + interval '1 day'`,
+      },
+    ]);
+
+    await pruneExpiredSessions();
+    await pruneSetupTokens(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
+
+    const left = await db
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(eq(sessions.userId, user.id));
+    expect(left.map((s) => s.id)).toContain("live");
+    expect(left.map((s) => s.id)).not.toContain("expired");
+    const tokens = await db
+      .select({ hash: setupTokens.tokenHash })
+      .from(setupTokens)
+      .where(eq(setupTokens.userId, user.id));
+    expect(tokens.map((t) => t.hash).sort()).toEqual(["open", "recent-used"]);
+  });
+
+  it("records failed sign-ins only", async () => {
+    await recordFailedLoginAttempt("203.0.113.9");
+    const rows = await db
+      .select()
+      .from(loginAttempts)
+      .where(eq(loginAttempts.ip, "203.0.113.9"));
+    expect(rows).toHaveLength(1);
+  });
+});
+
+describe("unread remarks follow turns, not times (3.5)", () => {
+  it("counts a remark shared after the reader last looked, even if written before", async () => {
+    const officer = await makeAccount("Officer Unread", "unread.officer");
+    const head = await makeAccount("Head Unread", "unread.head");
+    const actorOf = (p: Person) => ({ id: p.userId, label: p.name });
+    const userOf = (p: Person) => ({
+      personId: p.personId,
+      role: "member" as const,
+    });
+    const group = await createGroup(pmo, {
+      name: "Unread",
+      description: null,
+      members: [{ person: { personId: officer.personId } }],
+    });
+    if (!group.ok) throw new Error(group.message);
+    const [member] = (await listGroupsWithMembers()).find(
+      (g) => g.name === "Unread",
+    )!.members;
+    const template = await createTemplate(pmo, { name: "Unread", fields });
+    const launched = await launchRequest(pmo, {
+      name: "Unread",
+      description: null,
+      deadlineDate: "2099-12-31",
+      approvalLevels: [{ name: "Head" }],
+      groupId: group.id,
+      memberIds: [member.id],
+      template: { kind: "existing", templateId: template.id },
+      prefill: null,
+    });
+    if (!launched.ok) throw new Error(launched.message);
+    const [t] = await listTracking((await getRequestByRef(launched.ref))!.id);
+    const sub = async () => (await getSubmission(t.id))!;
+    const saved = await saveWorksheetValues(
+      actorOf(officer),
+      t.id,
+      userOf(officer),
+      { metric: "Uptime", value: 99 } as never,
+      (await sub()).revision,
+    );
+    if (!saved.ok) throw new Error(saved.message);
+    await saveSubmissionDetails(
+      t.id,
+      userOf(officer),
+      { project: "P", chain: [head.personId] },
+      saved.revision,
+    );
+    await submitWorksheet(
+      actorOf(officer),
+      t.id,
+      userOf(officer),
+      (await sub()).revision,
+    );
+
+    // Head writes a note during their turn (private), then the officer opens the thread.
+    await addRemark(
+      t.id,
+      head.userId,
+      "Checking the figure",
+      (await sub()).turn,
+    );
+    await markRemarksRead(t.id, officer.userId);
+    const unread = async () =>
+      (await listOfficerInbox(officer.personId, officer.userId)).find(
+        (i) => i.id === t.id,
+      )!.unreadRemarks;
+    expect(await unread()).toBe(0);
+
+    // Returning shares both the earlier note and the reason: both are new to the officer.
+    await decideSubmission(
+      actorOf(head),
+      t.id,
+      userOf(head),
+      "return",
+      "Please recheck",
+    );
+    expect(await unread()).toBe(2);
+    await markRemarksRead(t.id, officer.userId);
+    expect(await unread()).toBe(0);
   });
 });

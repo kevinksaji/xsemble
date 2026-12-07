@@ -18,13 +18,14 @@ import { setServerErrors } from "@/lib/forms";
 export function TemplateEditor({
   mode,
   templateId,
-  version,
+  revision,
   initialName,
   initialFields,
 }: {
   mode: "create" | "edit";
   templateId?: string;
-  version?: number;
+  /** The revision loaded, so a save on top of someone else's newer edit is refused. */
+  revision?: number;
   initialName: string;
   initialFields: TemplateField[];
 }) {
@@ -38,7 +39,7 @@ export function TemplateEditor({
       () =>
         saveTemplateAction({
           templateId,
-          expectedVersion: version,
+          expectedRevision: revision,
           name,
           fields,
         }),

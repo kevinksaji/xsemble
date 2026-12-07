@@ -24,7 +24,6 @@ async function main() {
     userId: admin.id,
     tokenHash: hashToken(token),
     purpose: "reset",
-    createdById: null,
   });
   await audit({
     actor: null,

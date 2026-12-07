@@ -11,6 +11,7 @@ import { type Actor, recordAudit } from "./audit";
 import { upsertPersonInTx } from "./people";
 
 export type GroupMember = {
+  /** The member's key within its group: their person id (a member is a person in a group). */
   id: string;
   personId: string;
   name: string;
@@ -29,7 +30,7 @@ export type GroupWithMembers = {
 function selectMembers(exec: Db | Tx) {
   return exec
     .select({
-      id: groupMembers.id,
+      id: groupMembers.personId,
       groupId: groupMembers.groupId,
       personId: groupMembers.personId,
       name: people.name,
@@ -178,7 +179,6 @@ export function createGroup(
         .values({
           name: input.name.trim(),
           description: input.description,
-          createdById: actor?.id ?? null,
         })
         .returning({ id: groups.id });
       const count = await insertMembers(tx, group.id, input.members);
@@ -211,7 +211,6 @@ export function updateGroup(
         .set({
           name: input.name.trim(),
           description: input.description,
-          updatedAt: sql`now()`,
         })
         .where(eq(groups.id, groupId))
         .returning({ id: groups.id });
@@ -269,7 +268,7 @@ export async function listGroupMembers(
     .where(
       and(
         eq(groupMembers.groupId, groupId),
-        inArray(groupMembers.id, memberIds),
+        inArray(groupMembers.personId, memberIds),
       ),
     )
     .orderBy(...memberOrder);

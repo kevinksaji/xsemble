@@ -4,6 +4,7 @@ import { forbidden } from "next/navigation";
 import { z } from "zod";
 
 import { requireUser } from "@/lib/auth/dal";
+import { AUDIT_ENTITY_TYPES, type AuditEntityType } from "@/lib/domain/audit";
 import { PAGE_SIZE } from "@/lib/pagination";
 import { listAuditEvents } from "@/repositories/audit";
 
@@ -15,14 +16,15 @@ export async function listAuditQuery(opts: {
   page?: number;
 }) {
   const user = await requireUser();
-  if (!user.isPmo && !user.isSuperAdmin) forbidden();
+  if (user.role === "member") forbidden();
   const q = z.string().max(100).optional().catch(undefined).parse(opts.q);
   // Account events are the super admin's concern; PMO sees the collation workflow.
-  const allowed = user.isSuperAdmin
-    ? ["template", "group", "request", "submission", "account"]
-    : ["template", "group", "request", "submission"];
+  const allowed: AuditEntityType[] =
+    user.role === "super_admin"
+      ? [...AUDIT_ENTITY_TYPES]
+      : AUDIT_ENTITY_TYPES.filter((t) => t !== "account");
   const type = z
-    .enum(allowed as [string, ...string[]])
+    .enum(allowed as [AuditEntityType, ...AuditEntityType[]])
     .optional()
     .catch(undefined)
     .parse(opts.type);

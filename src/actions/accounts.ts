@@ -25,14 +25,12 @@ async function issueLink(
   userId: string,
   email: string,
   purpose: "setup" | "reset",
-  createdById: string,
 ): Promise<SetupLink> {
   const token = generateToken();
   const { expiresAt } = await issueSetupToken({
     userId,
     tokenHash: hashToken(token),
     purpose,
-    createdById,
   });
   return {
     url: `${env.APP_URL.replace(/\/$/, "")}/setup/${token}`,
@@ -62,12 +60,7 @@ export const createAccountAction = defineAction(
       isPmo: data.isPmo,
     });
     if (!created.ok) return created;
-    const link = await issueLink(
-      created.userId,
-      created.email,
-      "setup",
-      admin.id,
-    );
+    const link = await issueLink(created.userId, created.email, "setup");
     revalidatePath("/admin/accounts");
     return ok(link);
   },
@@ -85,10 +78,11 @@ export const issueResetLinkAction = defineAction(
   async ({ userId }, { user: admin }) => {
     const account = await findAccount(userId);
     if (!account) return failure("not_found");
-    if (account.isSuperAdmin) return failure("super_admin_reset_on_server");
+    if (account.role === "super_admin")
+      return failure("super_admin_reset_on_server");
     if (account.status === "disabled") return failure("account_disabled");
     const purpose = account.status === "pending" ? "setup" : "reset";
-    const link = await issueLink(account.id, account.email, purpose, admin.id);
+    const link = await issueLink(account.id, account.email, purpose);
     await auditResetLink(actorOf(admin), account.id, account.email, purpose);
     revalidatePath("/admin/accounts");
     return ok(link);
@@ -105,7 +99,8 @@ export const setDisabledAction = defineAction(
   async ({ userId, disabled }, { user: admin }) => {
     const account = await findAccount(userId);
     if (!account) return failure("not_found");
-    if (account.isSuperAdmin) return failure("super_admin_cannot_disable");
+    if (account.role === "super_admin")
+      return failure("super_admin_cannot_disable");
     await setAccountDisabled(actorOf(admin), account.id, disabled);
     revalidatePath("/admin/accounts");
     return ok();
@@ -122,7 +117,7 @@ export const setPmoAction = defineAction(
   async ({ userId, isPmo }, { user: admin }) => {
     const account = await findAccount(userId);
     if (!account) return failure("not_found");
-    if (account.isSuperAdmin) return failure("super_admin_not_pmo");
+    if (account.role === "super_admin") return failure("super_admin_not_pmo");
     await setAccountPmo(actorOf(admin), account.id, isPmo);
     revalidatePath("/admin/accounts");
     return ok();

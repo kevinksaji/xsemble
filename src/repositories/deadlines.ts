@@ -72,9 +72,7 @@ export async function processDueDeadlines(
           .set({
             status: next,
             currentLevel: null,
-            turnStartedAt: sql`now()`,
-            decidedAt: next === "auto_approved" ? sql`now()` : null,
-            decidedById: null,
+            turn: sql`${submissions.turn} + 1`,
             revision: sql`${submissions.revision} + 1`,
           })
           .where(eq(submissions.id, sub.id));

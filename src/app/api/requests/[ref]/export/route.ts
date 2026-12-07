@@ -21,7 +21,7 @@ export async function GET(
   try {
     const user = await getCurrentUser();
     if (!user) return problemResponse(failure("unauthenticated"));
-    if (!user.isPmo) return problemResponse(failure("forbidden"));
+    if (user.role !== "pmo") return problemResponse(failure("forbidden"));
     const ref = z
       .string()
       .regex(/^req_[a-z0-9]+$/)

@@ -1,15 +1,14 @@
+import type { Role } from "@/lib/domain/roles";
+
 /**
  * What the header shows each person (7.1). Pure so it can be tested: the PMO and super
- * admin flags decide the PMO / admin items, and the person's assignments decide the Officer and
+ * admin roles decide the PMO / admin items, and the person's assignments decide the Officer and
  * Approver items. Pages and actions still re-check access on the server; this is
  * navigation only.
  */
 export type NavItem = { href: string; label: string; badge?: number };
 
-export type NavUser = {
-  isPmo: boolean;
-  isSuperAdmin: boolean;
-};
+export type NavUser = { role: Role };
 
 /** Counts from the person's submissions (see `navCounts`). */
 export type NavCounts = {
@@ -32,8 +31,8 @@ function isApproverFirst(counts: NavCounts | null): boolean {
  * at their Worksheets.
  */
 export function homeFor(user: NavUser, counts: NavCounts | null): string {
-  if (user.isPmo) return "/requests";
-  if (user.isSuperAdmin) return "/admin/accounts";
+  if (user.role === "pmo") return "/requests";
+  if (user.role === "super_admin") return "/admin/accounts";
   return isApproverFirst(counts) ? "/reviews" : "/worksheets";
 }
 
@@ -46,7 +45,7 @@ export function navItemsFor(
   const hasReviews = (counts?.reviewing ?? 0) > 0;
   // Anyone who isn't a PMO or the super admin works through Worksheets and Reviews, so both are
   // always there (with an empty state). A PMO or the super admin sees each once it applies.
-  const regular = !user.isPmo && !user.isSuperAdmin;
+  const regular = user.role === "member";
 
   const worksheets: NavItem = {
     href: "/worksheets",
@@ -64,28 +63,27 @@ export function navItemsFor(
   ].filter((i): i is NavItem => Boolean(i));
   if (isApproverFirst(counts)) own.reverse();
 
-  if (user.isPmo)
+  if (user.role === "pmo")
     items.push(
       { href: "/requests", label: "Requests" },
       { href: "/templates", label: "Templates" },
       { href: "/groups", label: "Groups" },
     );
   items.push(...own);
-  if (user.isSuperAdmin)
+  if (user.role === "super_admin")
     items.push({ href: "/admin/accounts", label: "Accounts" });
-  if (user.isPmo || user.isSuperAdmin)
-    items.push({ href: "/audit", label: "Audit" });
+  if (user.role !== "member") items.push({ href: "/audit", label: "Audit" });
   return items;
 }
 
-/** The roles listed in the user menu: the flags plus what assignments grant. */
+/** The roles listed in the user menu: the account's role plus what assignments grant. */
 export function roleLabelsFor(
   user: NavUser,
   counts: NavCounts | null,
 ): string[] {
   return [
-    user.isSuperAdmin && "Super admin",
-    user.isPmo && "PMO",
+    user.role === "super_admin" && "Super admin",
+    user.role === "pmo" && "PMO",
     (counts?.assigned ?? 0) > 0 && "Officer",
     (counts?.reviewing ?? 0) > 0 && "Approver",
   ].filter((r): r is string => Boolean(r));

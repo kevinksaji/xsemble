@@ -18,7 +18,6 @@ export type TemplateRow = {
   id: string;
   name: string;
   fields: TemplateField[];
-  version: number;
   usedBy: number;
 };
 
@@ -27,9 +26,7 @@ const columns: DataTableColumn<TemplateRow>[] = [
     id: "name",
     accessorKey: "name",
     header: "Template",
-    cell: ({ row: { original: t } }) => (
-      <TwoLineCell title={t.name} detail={`v${t.version}`} />
-    ),
+    cell: ({ row: { original: t } }) => <TwoLineCell title={t.name} />,
   },
   {
     id: "fields",

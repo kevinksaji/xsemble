@@ -402,6 +402,15 @@ async function revisionOf(id: string): Promise<number> {
   return row.revision;
 }
 
+/** The worksheet's current turn: a remark is written in the turn it was checked against. */
+async function turnOf(id: string): Promise<number> {
+  const [row] = await getDb()
+    .select({ turn: submissions.turn })
+    .from(submissions)
+    .where(eq(submissions.id, id));
+  return row.turn;
+}
+
 function check<T extends { ok: boolean }>(
   result: T,
   what: string,
@@ -422,7 +431,7 @@ async function seedRequest(
   const account = (handle: Handle) => accounts.get(handle)!;
   const as = (handle: Handle) => ({
     actor: { id: account(handle).userId, label: account(handle).name },
-    user: { personId: account(handle).personId, isPmo: false },
+    user: { personId: account(handle).personId, role: "member" as const },
   });
   const valuesOf = (
     values: Partial<Record<FieldName, string | number>>,
@@ -483,7 +492,15 @@ async function seedRequest(
     for (const step of w.steps) {
       switch (step.do) {
         case "remark":
-          await addRemark(id, account(step.by).userId, step.text);
+          check(
+            await addRemark(
+              id,
+              account(step.by).userId,
+              step.text,
+              await turnOf(id),
+            ),
+            what,
+          );
           break;
         case "submit":
           check(

@@ -75,9 +75,7 @@ export default async function RequestDetailPage({
             deadlineAt={request.deadlineAt}
           />
         </FactItem>
-        <FactItem label="Template">
-          {request.templateName} (v{request.templateVersion})
-        </FactItem>
+        <FactItem label="Template">{request.templateName}</FactItem>
         {/* 2.1 — the group it was sent to; officers can be added later only from this group. */}
         <FactItem label="Group">{request.groupName ?? "Deleted"}</FactItem>
         {/* 2.1 — who approves each worksheet, in order, before it reaches the PMO. */}

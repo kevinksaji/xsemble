@@ -85,6 +85,18 @@ export function partiesOf(row: {
 
 // ─── One worksheet ────────────────────────────────────────────────────────────
 
+/**
+ * When the worksheet was finally approved, worked out rather than stored: the last level's
+ * approval for Approved, the deadline sweep (which closes the request in the same transaction)
+ * for Auto-approved, otherwise null.
+ */
+const decidedAt = sql<Date | null>`case
+    when ${submissions.status} = 'approved' then (
+      select max(${submissionApprovers.approvedAt}) from ${submissionApprovers}
+      where ${submissionApprovers.submissionId} = ${submissions.id})
+    when ${submissions.status} = 'auto_approved' then ${collationRequests.closedAt}
+  end`.mapWith(collationRequests.closedAt);
+
 const detailColumns = {
   id: submissions.id,
   status: submissions.status,
@@ -95,9 +107,9 @@ const detailColumns = {
   project: submissions.project,
   officerPersonId: submissions.officerPersonId,
   officerName: officer.name,
-  turnStartedAt: submissions.turnStartedAt,
+  turn: submissions.turn,
   lastSubmittedAt: submissions.lastSubmittedAt,
-  decidedAt: submissions.decidedAt,
+  decidedAt,
   valuesEditedAt: submissions.valuesEditedAt,
   valuesEditedByName: editor.name,
   requestId: collationRequests.id,
@@ -154,7 +166,7 @@ export type InboxItem = {
   chain: ChainLink[];
 };
 
-/** Shared remarks written by someone else after the viewer last read the thread (3.5). */
+/** Remarks by someone else shared since the viewer last read the thread (3.5). */
 function unreadRemarksFor(userId: string) {
   return sql<number>`(
     select count(*)::int from ${remarks} r
@@ -162,8 +174,8 @@ function unreadRemarksFor(userId: string) {
     where r.submission_id = ${submissions.id}
       and r.deleted_at is null
       and r.author_user_id <> ${userId}
-      and r.created_at <= ${submissions.turnStartedAt}
-      and (rr.last_read_at is null or r.created_at > rr.last_read_at)
+      and r.turn < ${submissions.turn}
+      and (rr.read_turn is null or r.turn >= rr.read_turn)
   )`;
 }
 
@@ -220,7 +232,7 @@ export async function listApproverQueue(
         gt(submissions.reviewRound, 0),
         exists(
           getDb()
-            .select({ id: submissionApprovers.id })
+            .select({ level: submissionApprovers.level })
             .from(submissionApprovers)
             .where(
               and(
@@ -245,7 +257,7 @@ export async function navCounts(personId: string) {
     .select({
       needsAttention: sql<number>`count(*) filter (where ${submissions.officerPersonId} = ${personId} and ${submissions.status} = 'returned' and ${collationRequests.deadlineAt} > now())::int`,
       assigned: sql<number>`count(*) filter (where ${submissions.officerPersonId} = ${personId})::int`,
-      reviewing: sql<number>`count(*) filter (where ${mine.id} is not null and ${submissions.reviewRound} > 0)::int`,
+      reviewing: sql<number>`count(*) filter (where ${mine.submissionId} is not null and ${submissions.reviewRound} > 0)::int`,
       awaitingReview: sql<number>`count(*) filter (where ${submissions.status} = 'in_review' and ${mine.level} = ${submissions.currentLevel} and ${collationRequests.deadlineAt} > now())::int`,
     })
     .from(submissions)
@@ -253,13 +265,14 @@ export async function navCounts(personId: string) {
       collationRequests,
       eq(collationRequests.id, submissions.requestId),
     )
-    // Nobody is at two levels of one chain, so this adds at most one row per worksheet.
+    // Nobody is at two levels of one chain (submission_approvers_person_uq), so this adds at most
+    // one row per worksheet.
     .leftJoin(
       mine,
       and(eq(mine.submissionId, submissions.id), eq(mine.personId, personId)),
     )
     .where(
-      sql`${submissions.officerPersonId} = ${personId} or ${mine.id} is not null`,
+      sql`${submissions.officerPersonId} = ${personId} or ${mine.submissionId} is not null`,
     );
   return (
     row ?? { needsAttention: 0, assigned: 0, reviewing: 0, awaitingReview: 0 }

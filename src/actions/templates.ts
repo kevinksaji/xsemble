@@ -18,26 +18,26 @@ import {
 /** 1.2 / 1.4 / 1.5 / 1.6 — save a new template or an edit. */
 export const saveTemplateAction = defineAction(
   { name: "templates.save", auth: requirePmo, input: saveTemplateSchema },
-  async ({ templateId, expectedVersion, name, fields }, { user }) => {
+  async ({ templateId, expectedRevision, name, fields }, { user }) => {
     if (await templateNameTaken(name, templateId))
       return failure("template_name_taken", { field: "name" });
 
     if (templateId) {
-      // The editor always sends the version it loaded; without it the save can't be checked.
-      if (!expectedVersion) return failure("invalid_input");
+      // The editor always sends the revision it loaded; without it the save can't be checked.
+      if (!expectedRevision) return failure("invalid_input");
       const updated = await updateTemplate(actorOf(user), templateId, {
         name,
         fields,
-        expectedVersion,
+        expectedRevision,
       });
       if (!updated.ok) return updated;
       revalidatePath("/templates");
-      return ok({ id: templateId, version: updated.version });
+      return ok({ id: templateId, revision: updated.revision });
     }
 
     const created = await createTemplate(actorOf(user), { name, fields });
     revalidatePath("/templates");
-    return ok({ ...created, version: 1 });
+    return ok({ ...created, revision: 1 });
   },
 );
 

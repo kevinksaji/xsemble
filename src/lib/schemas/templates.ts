@@ -25,7 +25,8 @@ export type TemplateFormOutput = z.output<typeof templateFormSchema>;
 /** 1.2 / 1.4 / 1.5 / 1.6 — a new template, a copy of another, or an edit. */
 export const saveTemplateSchema = templateFormSchema.extend({
   templateId: z.uuid().optional(),
-  expectedVersion: z.number().int().positive().optional(),
+  /** The template's hidden revision when the editor loaded it (optimistic locking). */
+  expectedRevision: z.number().int().positive().optional(),
 });
 
 const columnMappingSchema = z.object({
