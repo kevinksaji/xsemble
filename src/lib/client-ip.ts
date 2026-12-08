@@ -14,7 +14,8 @@ import { isIP } from "node:net";
  *
  * Returns null when the header has fewer entries than that, which means the proxies are not set
  * up as `TRUSTED_PROXY_COUNT` says, or when that entry is not an IP address (it is stored as
- * `inet`, which refuses anything else).
+ * `inet`, which refuses anything else). With null, the per-IP limit is skipped and the account
+ * lockout still applies.
  */
 export function clientIpFrom(
   forwardedFor: string | null,
