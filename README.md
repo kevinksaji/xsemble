@@ -79,7 +79,7 @@ src/hooks/         useServerAction — the one way UI calls a Server Action
 src/lib/schemas/   Zod form schemas shared by forms (React Hook Form) and Server Actions
 src/lib/domain/    pure business rules (unit-tested)
 src/lib/auth/      sessions, passwords, setup tokens, role checks
-scripts/           migrate, seed, deadline sweep, super admin reset
+scripts/           migrate (and on Vercel deploys), seed, deadline sweep, super admin reset, schema diagram
 ```
 
 UI never imports repositories or the database (enforced by ESLint). See [`CLAUDE.md`](CLAUDE.md)
@@ -94,6 +94,12 @@ SUPER_ADMIN_NAME='Your Name' SUPER_ADMIN_EMAIL=you@example.gov.sg SUPER_ADMIN_PA
 Services: `db` (Postgres 17, volume `pgdata`), `migrate` (one-shot, applies migrations) and `app`
 (the Next.js standalone server, which runs the deadline sweep in-process every
 `DEADLINE_SWEEP_INTERVAL_SECONDS`).
+
+## Deploying on Vercel (current hosting)
+
+Vercel runs `npm run vercel-build`: `next build`, then the pending migrations against
+`DATABASE_URL`, on **production** deploys only (preview deploys skip them). Back up the database
+before deploying a migration that drops or deletes data. See TECHNICAL_DOCUMENTATION.md §17.4.
 
 ## Deploying on Kubernetes (Nutanix)
 

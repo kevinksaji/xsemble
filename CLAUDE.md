@@ -24,7 +24,7 @@ npm run check            # typecheck + lint + format:check + vitest — run befo
 npm test                 # vitest run (DB tests use in-process PGlite, no Docker needed)
 npx vitest run path/to/file.test.ts -t "test name"   # single test
 npm run drizzle:generate # generate SQL migrations from src/db/schema.ts
-npm run migrate          # apply pending migrations to DATABASE_URL
+npm run migrate          # apply pending migrations to DATABASE_URL (Vercel production deploys run them automatically)
 npm run schema:dbml      # regenerate docs/schema.dbml (ER diagram) after a schema change
 npm run seed             # demo data (human-only, local only)
 npm run jobs:deadlines   # run the deadline auto-approve sweep once
@@ -189,7 +189,9 @@ no shared volume. Scheduled work (deadline auto-approve, pruning sign-in failure
 setup links) is
 `runScheduledJobs` (`src/lib/jobs/scheduled.ts`), run by a CronJob (`npm run jobs:deadlines`) on
 Kubernetes and by the in-app interval locally. Health probes: `/api/health` (live) and
-`/api/health/ready` (database).
+`/api/health/ready` (database). Until the Kubernetes move, the app is hosted on Vercel: production
+deploys run `npm run vercel-build`, which applies pending migrations after `next build`
+(`scripts/deploy-migrate.ts`; preview deploys skip them).
 
 ## Hard rules
 

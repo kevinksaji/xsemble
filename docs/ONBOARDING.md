@@ -339,7 +339,9 @@ ReviewActions → useServerAction → decideSubmissionAction (actions/worksheets
 
 ## Stage 8: Operations
 
-- **Scripts:** [`migrate.ts`](../scripts/migrate.ts), [`reset-db.ts`](../scripts/reset-db.ts),
+- **Scripts:** [`migrate.ts`](../scripts/migrate.ts) (with
+  [`deploy-migrate.ts`](../scripts/deploy-migrate.ts), which runs it on Vercel production deploys),
+  [`reset-db.ts`](../scripts/reset-db.ts),
   [`seed.ts`](../scripts/seed.ts) (worth reading: it drives the real repositories through every
   approval stage), [`reset-super-admin.ts`](../scripts/reset-super-admin.ts) and
   [`schema-dbml.ts`](../scripts/schema-dbml.ts).

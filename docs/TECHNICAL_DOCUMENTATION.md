@@ -247,7 +247,8 @@ src/
     db.ts env.ts logger.ts client-ip.ts forms.ts pagination.ts
   instrumentation.ts       Runs bootstrap on server start; logs request errors with digest
   proxy.ts                 Optimistic sign-in redirect
-scripts/                   migrate, reset-db, seed, run-deadline-sweep, reset-super-admin
+scripts/                   migrate, deploy-migrate (Vercel), reset-db, seed, run-deadline-sweep,
+                           reset-super-admin, schema-dbml
 drizzle/                   SQL migrations and snapshots
 docs/                      This document, user guide, test plans, sample data
 ```
@@ -1226,6 +1227,7 @@ reading roadmap in [`ONBOARDING.md`](ONBOARDING.md).
 | `npm run drizzle:check`             | Validate migration history                                                            |
 | `npm run drizzle:studio`            | Browse the database                                                                   |
 | `npm run migrate`                   | Apply pending migrations to `DATABASE_URL`                                            |
+| `npm run vercel-build`              | Vercel's build: `next build`, then migrations on production deploys only (§17.4)      |
 | `npm run db:up` / `db:down`         | Start / stop the Docker Postgres                                                      |
 | `npm run db:reset`                  | Reset the local database                                                              |
 | `npm run seed`                      | Demo data, local database only                                                        |
@@ -1307,10 +1309,18 @@ volume; every replica reads and writes only Postgres.
 At the time of writing, xSemble is hosted on Vercel while the on-premises Kubernetes target is
 prepared. On Vercel nothing runs the deadline sweep (the in-app interval does not survive
 serverless functions, and no Vercel Cron is configured): worksheets still **lock** at the deadline,
-but their status does not change to Auto-approved or Not submitted until a sweep runs. Vercel
-builds also run no migrations, so migrations are applied by hand (`npm run migrate` against the
-hosted database, after a backup). Both gaps close on Kubernetes, where the CronJob and Migrate Job
-handle them.
+but their status does not change to Auto-approved or Not submitted until a sweep runs; that gap
+closes on Kubernetes, where the CronJob handles it.
+
+**Migrations run on each Vercel production deploy.** Vercel builds with `npm run vercel-build`
+(`next build`, then `scripts/deploy-migrate.ts`), which applies pending migrations to the
+production `DATABASE_URL` only when `VERCEL_ENV` is `production`; preview deploys skip them, so an
+unmerged branch never changes the production schema. The build comes first, so a failed build
+leaves the database alone; a failed migration is rolled back and fails the deploy, so the previous
+version keeps serving. Between the migration and Vercel switching traffic, the old version briefly
+runs against the new schema, so a migration that drops columns the old code reads can cause a
+few seconds of errors. Back up the database before deploying a migration that drops or deletes
+data. The Docker image and Kubernetes are unaffected: there the Migrate Job runs `npm run migrate`.
 
 ### 17.5 Logging and monitoring
 
