@@ -171,7 +171,7 @@ export function ReviewList({ items }: { items: QueueRow[] }) {
 
       <Section
         title="Past collation requests"
-        description="Their deadline has passed. Nothing in them needs you."
+        description="Closed. Nothing in them needs you."
       >
         {past.length === 0 ? (
           <ListEmpty
@@ -200,7 +200,7 @@ function Section({
 }) {
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-lg font-semibold">{title}</h2>
         <p className="text-sm text-muted-foreground">{description}</p>
       </div>

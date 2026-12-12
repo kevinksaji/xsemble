@@ -398,16 +398,16 @@ An active request's card shows:
 - its name with an **Open** badge (past requests show **Closed**);
 - the **Group** it was sent to and its **Deadline**, with the time left, for example "12 days
   left" or "Due today" (red when 3 days or less are left);
-- how many of your worksheets in it are fully approved, for example "1 of 4 fully approved", over
-  a progress bar;
+- at the top right, how many of your worksheets in it are fully approved, for example "1 of 4
+  fully approved", over a short green bar;
 - a table of your worksheets in it.
 
 Each row shows the **Officer**, the **Project**, the **Approval progress** and the **Status**,
 and when it was **Submitted**. **Approval progress** starts with the Officer's step (**Submitted**
 once they have sent it, **With officer** while it is theirs to send, or **Not submitted** if the
-deadline came first), then shows each approval level in order, with your level marked "(you)": a green tick for a step that is done, a blue dot for the
-level that has it now, an orange arrow for the level that returned it, and grey for steps still to
-come. Point at it to see who approved each level and when. The **Status** is said from your side:
+deadline came first), then shows each approval level in order, with your level marked "(you)": a filled green dot for a step that is done, a blue ring for
+the level that has it now, an orange dot for the level that returned it, and a grey ring for steps
+still to come. The line between the dots turns green as each step is done. Point at it to see who approved each level and when. The **Status** is said from your side:
 **Awaiting you**, **With** a level (for example **With DD**), **With officer**, **Approved by
 all**, **Auto-approved** or **Not submitted**.
 
@@ -421,7 +421,7 @@ a card with nothing that matches is hidden.
 **See a worksheet's values.** Select a submitted worksheet's row (or the arrow at its start) to see
 its values under it, read-only. From there:
 
-- **Approve and send to <next level>** (or **Approve (final)**) approves it after a confirmation,
+- **Approve**, at the bottom right, approves it after a confirmation that says where it goes next,
   when it is at your level (see [Approve](#53-approve)).
 - **Open worksheet** opens its page, where you can correct values, write remarks or return it.
 
@@ -468,8 +468,8 @@ Officer, finished or in past requests have none.
 
 1. In a request's card, tick the worksheets to approve. The checkbox in the table's header ticks
    every worksheet awaiting you in that card.
-2. Select **Approve selected** in the card's header. It shows how many you ticked, for example
-   **Approve selected (2)**.
+2. Once you tick one, **Approve selected** appears in the card's header, showing how many you
+   ticked, for example **Approve selected (2)**. Select it.
 3. Check the list: it shows each worksheet under where it goes next (the next level, or the PMO
    for a final approval). Select **Approve** to confirm.
 

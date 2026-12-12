@@ -57,7 +57,8 @@ export function matchesStatus(i: InboxRow, bucket: StatusBucket): boolean {
  * with the officer, or how it ended. Who has it and when is in the progress stepper.
  */
 export function queueStatus(i: InboxRow): { label: string; tone: StatusTone } {
-  if (isAwaitingMe(i)) return { label: "Awaiting you", tone: "info" };
+  // Orange draws the eye to what needs the viewer; who else has it is grey.
+  if (isAwaitingMe(i)) return { label: "Awaiting you", tone: "warning" };
   switch (i.status) {
     case "in_review": {
       const level = i.approvalLevels[i.review.currentLevel ?? 0]?.name;
@@ -65,7 +66,7 @@ export function queueStatus(i: InboxRow): { label: string; tone: StatusTone } {
     }
     case "draft":
     case "returned":
-      return { label: "With officer", tone: "warning" };
+      return { label: "With officer", tone: "neutral" };
     case "approved":
       return { label: "Approved by all", tone: "success" };
     case "auto_approved":

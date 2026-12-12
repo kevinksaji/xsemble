@@ -52,8 +52,9 @@ const expansion: RowExpansion<QueueRow> = {
 
 /**
  * 4.1 — an active collation request: whose group it went to, its deadline and the time left, how
- * many of the viewer's worksheets in it are fully approved, and a table of them. Worksheets awaiting
- * the viewer can be ticked and approved together from the header (4.4).
+ * many of the viewer's worksheets in it are fully approved, and a table of them filling the card.
+ * Worksheets awaiting the viewer can be ticked; once any are, **Approve selected (N)** appears in
+ * the header (4.4).
  */
 export function ActiveRequestCard({
   card,
@@ -67,10 +68,9 @@ export function ActiveRequestCard({
   onSelectedChange: (next: ReadonlySet<string>) => void;
   onApproved: (result: BulkApproveResult) => void;
 }) {
-  const awaiting = card.rows.filter(isAwaitingMe);
-  const ticked = awaiting.filter((i) => selected.has(i.id));
+  const ticked = card.rows.filter((i) => isAwaitingMe(i) && selected.has(i.id));
   return (
-    <Card>
+    <Card className="pb-0">
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
           {card.name}
@@ -86,15 +86,16 @@ export function ActiveRequestCard({
             </ToneBadge>
           </RequestFacts>
         </CardDescription>
-        {awaiting.length > 0 && (
-          <CardAction>
+        <CardAction className="flex items-center gap-4">
+          <ApprovedProgress rows={card.rows} />
+          {ticked.length > 0 && (
             <ApproveSelectedButton rows={ticked} onDone={onApproved} />
-          </CardAction>
-        )}
+          )}
+        </CardAction>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <ApprovedProgress rows={card.rows} />
+      <CardContent className="px-0">
         <DataTable
+          variant="flush"
           columns={QUEUE_COLUMNS}
           data={card.rows}
           getRowId={(i) => i.id}
@@ -121,7 +122,12 @@ export function ActiveRequestCard({
 export function PastRequestCard({ card }: { card: Request<QueueRow> }) {
   const [open, setOpen] = useState(false);
   return (
-    <Collapsible open={open} onOpenChange={setOpen} render={<Card />}>
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      // Open, the table fills the card down to its bottom edge, like an active card's.
+      render={<Card className={cn(open && "pb-0")} />}
+    >
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
           <CollapsibleTrigger
@@ -140,12 +146,13 @@ export function PastRequestCard({ card }: { card: Request<QueueRow> }) {
             {formatDate(card.deadlineDate)}
           </RequestFacts>
         </CardDescription>
+        <CardAction>
+          <ApprovedProgress rows={card.rows} />
+        </CardAction>
       </CardHeader>
-      <CollapsibleContent
-        render={<CardContent className="flex flex-col gap-4" />}
-      >
-        <ApprovedProgress rows={card.rows} />
+      <CollapsibleContent render={<CardContent className="px-0" />}>
         <DataTable
+          variant="flush"
           columns={QUEUE_COLUMNS}
           data={card.rows}
           getRowId={(i) => i.id}
@@ -180,13 +187,19 @@ function RequestFacts({
   );
 }
 
-/** 4.1 — "3 of 4 fully approved", over a bar. */
+/** 4.1 — "3 of 4 fully approved", over a short green bar. */
 function ApprovedProgress({ rows }: { rows: readonly QueueRow[] }) {
   const { approved, total } = requestProgress(rows);
   return (
-    <Progress value={total === 0 ? 0 : (approved / total) * 100}>
+    <Progress
+      value={total === 0 ? 0 : (approved / total) * 100}
+      className="w-56 gap-2 [&_[data-slot=progress-indicator]]:bg-success"
+    >
       <ProgressLabel className="font-normal text-muted-foreground">
-        {approved} of {total} fully approved
+        <span className="font-medium text-foreground">
+          {approved} of {total}
+        </span>{" "}
+        fully approved
       </ProgressLabel>
     </Progress>
   );

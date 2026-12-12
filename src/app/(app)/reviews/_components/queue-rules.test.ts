@@ -170,16 +170,17 @@ describe("review queue cards (4.1)", () => {
 
 describe("review queue status (4.5)", () => {
   it("says where each worksheet is from the approver's side", () => {
-    const cases: [Row, string][] = [
-      [row("in_review", 1), "Awaiting you"],
-      [row("in_review", 0), "With Head"],
-      [row("draft", null), "With officer"],
-      [row("returned", 1), "With officer"],
-      [row("approved", null), "Approved by all"],
-      [row("auto_approved", null), "Auto-approved"],
-      [row("not_submitted", null), "Not submitted"],
+    const cases: [Row, string, string][] = [
+      [row("in_review", 1), "Awaiting you", "warning"],
+      [row("in_review", 0), "With Head", "neutral"],
+      [row("draft", null), "With officer", "neutral"],
+      [row("returned", 1), "With officer", "neutral"],
+      [row("approved", null), "Approved by all", "success"],
+      [row("auto_approved", null), "Auto-approved", "success"],
+      [row("not_submitted", null), "Not submitted", "danger"],
     ];
-    for (const [r, label] of cases) expect(queueStatus(r).label).toBe(label);
+    for (const [r, label, tone] of cases)
+      expect(queueStatus(r)).toEqual({ label, tone });
   });
 });
 

@@ -31,16 +31,15 @@ export function worksheets(count: number) {
 }
 
 /**
- * 4.4 — a request card's "Approve selected (N)": a confirmation listing each ticked worksheet under
- * where it goes next (the next level, or the PMO). Unavailable until a worksheet is ticked, which
- * the card's boxes show. Worksheets that changed in the meantime are skipped by the server and
- * reported by the caller.
+ * 4.4 — a request card's "Approve selected (N)", shown once a worksheet is ticked: a confirmation
+ * listing each ticked worksheet under where it goes next (the next level, or the PMO). Worksheets
+ * that changed in the meantime are skipped by the server and reported by the caller.
  */
 export function ApproveSelectedButton({
   rows,
   onDone,
 }: {
-  /** The card's ticked worksheets, all awaiting the viewer. */
+  /** The card's ticked worksheets (at least one), all awaiting the viewer. */
   rows: InboxRow[];
   onDone: (result: BulkApproveResult) => void;
 }) {
@@ -74,7 +73,7 @@ export function ApproveSelectedButton({
 
   return (
     <>
-      <Button disabled={rows.length === 0} onClick={() => setOpen(true)}>
+      <Button onClick={() => setOpen(true)}>
         <CheckIcon />
         Approve selected ({rows.length})
       </Button>

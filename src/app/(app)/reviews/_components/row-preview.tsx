@@ -27,7 +27,8 @@ export function RowPreview({ row }: { row: QueueRow }) {
           officer={{ name: row.officerName }}
         />
       )}
-      <div className="flex flex-wrap gap-2">
+      {/* The main action on the right, as in dialogs and the action bar. */}
+      <div className="flex flex-wrap justify-end gap-2">
         {isAwaitingMe(row) && <ApproveButton row={row} />}
         <Button
           variant="outline"
@@ -42,7 +43,10 @@ export function RowPreview({ row }: { row: QueueRow }) {
   );
 }
 
-/** 4.4 — approve at the viewer's level, after a confirmation saying where it goes next. */
+/**
+ * 4.4 — approve at the viewer's level. The button says only "Approve"; the confirmation says where
+ * it goes next (the next level, or the PMO).
+ */
 function ApproveButton({ row }: { row: QueueRow }) {
   const [open, setOpen] = useState(false);
   const { pending, run } = useServerAction();
@@ -69,7 +73,7 @@ function ApproveButton({ row }: { row: QueueRow }) {
     <>
       <Button onClick={() => setOpen(true)}>
         <CheckIcon />
-        {next ? `Approve and send to ${next}` : "Approve (final)"}
+        Approve
       </Button>
       <ConfirmDialog
         open={open}

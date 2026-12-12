@@ -2,10 +2,7 @@
 
 import { MessageSquareDotIcon } from "lucide-react";
 
-import {
-  type DataTableColumn,
-  TwoLineCell,
-} from "@/components/common/data-table";
+import { type DataTableColumn } from "@/components/common/data-table";
 import { ToneBadge } from "@/components/common/tone";
 import { Badge } from "@/components/ui/badge";
 import { ApprovalStepper } from "@/components/worksheet/approval-progress";
@@ -43,13 +40,7 @@ const officerColumn: Column = {
 const projectColumn: Column = {
   id: "project",
   header: "Project",
-  cell: ({ row: { original: i } }) => (
-    <TwoLineCell
-      strong={false}
-      title={i.project ?? "Not set yet"}
-      detail={i.department}
-    />
-  ),
+  cell: ({ row: { original: i } }) => i.project ?? "Not set yet",
 };
 
 /** 4.5 — Submitted, then each level, the viewer's marked "(you)". */

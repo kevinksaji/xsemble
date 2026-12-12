@@ -149,7 +149,11 @@ export function DataTableToolbar({
  * headers, cells, filtering and sorting; the caller owns search / filter / sort state.
  *
  * With `selection`, a leading checkbox column selects rows (see `RowSelection`); with
- * `expansion`, a leading chevron column opens a row's detail under it (see `RowExpansion`).
+ * `expansion`, a chevron column after it opens a row's detail under it (see `RowExpansion`).
+ *
+ * `variant="flush"` is for a table that fills a shadcn `Card`: no frame of its own, small uppercase
+ * column headings, and its outer cells padded to the card's spacing so they line up with the card's
+ * header.
  */
 export function DataTable<TData extends RowData>({
   columns,
@@ -166,7 +170,7 @@ export function DataTable<TData extends RowData>({
   paginated = true,
   selection,
   expansion,
-  className,
+  variant = "bordered",
 }: {
   columns: DataTableColumn<TData>[];
   data: TData[];
@@ -187,7 +191,7 @@ export function DataTable<TData extends RowData>({
   paginated?: boolean;
   selection?: RowSelection<TData>;
   expansion?: RowExpansion<TData>;
-  className?: string;
+  variant?: "bordered" | "flush";
 }) {
   const detailId = useId();
   const table = useTable({
@@ -263,6 +267,23 @@ export function DataTable<TData extends RowData>({
         )}
         onClick={onClick}
       >
+        {selection && (
+          // The box's own cell: a click here never opens the row.
+          <TableCell className="w-8" onClick={(e) => e.stopPropagation()}>
+            {selection.canSelect(row.original) && (
+              <Checkbox
+                aria-label={selection.label(row.original)}
+                checked={selection.selected.has(row.id)}
+                onCheckedChange={(checked) => {
+                  const next = new Set(selection.selected);
+                  if (checked) next.add(row.id);
+                  else next.delete(row.id);
+                  selection.onChange(next);
+                }}
+              />
+            )}
+          </TableCell>
+        )}
         {expansion && (
           // The button's own cell: its click is not also the row's.
           <TableCell className="w-8" onClick={(e) => e.stopPropagation()}>
@@ -286,23 +307,6 @@ export function DataTable<TData extends RowData>({
             )}
           </TableCell>
         )}
-        {selection && (
-          // The box's own cell: a click here never opens the row.
-          <TableCell className="w-8" onClick={(e) => e.stopPropagation()}>
-            {selection.canSelect(row.original) && (
-              <Checkbox
-                aria-label={selection.label(row.original)}
-                checked={selection.selected.has(row.id)}
-                onCheckedChange={(checked) => {
-                  const next = new Set(selection.selected);
-                  if (checked) next.add(row.id);
-                  else next.delete(row.id);
-                  selection.onChange(next);
-                }}
-              />
-            )}
-          </TableCell>
-        )}
         {row.getVisibleCells().map((cell) => (
           <TableCell
             key={cell.id}
@@ -313,10 +317,11 @@ export function DataTable<TData extends RowData>({
         ))}
       </TableRow>,
       expanded && expansion && (
+        // Tinted like its open row (shadcn's `has-aria-expanded` style), so the two read as one.
         <TableRow
           key={`${row.id}-detail`}
           id={detail}
-          className="bg-muted/30 hover:bg-muted/30"
+          className="bg-muted/50 hover:bg-muted/50"
         >
           <TableCell colSpan={columnCount} className="whitespace-normal">
             {expansion.render(row.original)}
@@ -328,21 +333,19 @@ export function DataTable<TData extends RowData>({
 
   return (
     <div className="flex flex-col gap-2">
-      <div
-        className={cn("overflow-hidden rounded-lg border bg-card", className)}
-      >
+      <div className={VARIANT_CLASSES[variant].frame}>
         <Table>
-          <TableHeader>
+          <TableHeader className={VARIANT_CLASSES[variant].header}>
             {table.getHeaderGroups().map((group) => (
               <TableRow key={group.id}>
-                {expansion && (
-                  <TableHead className="w-8">
-                    <span className="sr-only">Details</span>
-                  </TableHead>
-                )}
                 {selection && (
                   <TableHead className="w-8">
                     {selectAllBox(selectableIds)}
+                  </TableHead>
+                )}
+                {expansion && (
+                  <TableHead className="w-8">
+                    <span className="sr-only">Details</span>
                   </TableHead>
                 )}
                 {group.headers.map((header) => (
@@ -392,6 +395,16 @@ export function DataTable<TData extends RowData>({
     </div>
   );
 }
+
+const VARIANT_CLASSES = {
+  bordered: { frame: "overflow-hidden rounded-lg border bg-card", header: "" },
+  flush: {
+    frame:
+      "border-t [&_tr>*:first-child]:pl-(--card-spacing) [&_tr>*:last-child]:pr-(--card-spacing)",
+    header:
+      "[&_th]:text-xs [&_th]:font-medium [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase",
+  },
+} as const;
 
 const NO_FILTERS: ColumnFiltersState = [];
 const NO_SORTING: SortingState = [];

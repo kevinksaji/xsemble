@@ -597,8 +597,10 @@ a tooltip and screen-reader text listing every level (the Officer's inbox and th
 table). The review list shows `ApprovalStepper` instead: `stepperSteps` puts the Officer's step
 before the level steps (**Submitted**, done, once sent; **With officer**, current, while a draft
 or returned; **Not submitted**, closed, if the deadline came first) and marks the viewer's
-own level, drawn as icons joined by lines (green done, blue current, orange returned, grey to come
-or closed) with "(you)" under the viewer's level and the same tooltip and screen-reader list.
+own level, drawn as dots joined by a line (a filled green dot when done, a blue ring when current, a
+filled orange dot when returned, a grey ring to come, a filled grey dot when closed; the line turns
+green into each done step), with "(you)" under the viewer's level and the same tooltip and
+screen-reader list.
 
 ### 7.2 Access (`access.ts`)
 
@@ -841,7 +843,8 @@ apart), in two sections:
 - **Active collation requests** (deadline not passed), soonest deadline first. The section says how
   many worksheets need the user. Each card has an **Open** badge, the request's name, its **Group**
   and **Deadline** with the time left ("12 days left", "1 day left", "Due today"; red within 3
-  days), "N of M fully approved" over a progress bar, and a table of the user's worksheets in it.
+  days), and at its top right "N of M fully approved" over a short green bar. Under the header, a
+  table of the user's worksheets in it fills the card (`DataTable`'s `flush` variant).
 - **Past collation requests** (deadline passed), most recent deadline first, each card closed (a
   shadcn `Collapsible` card) until opened, with a **Closed** badge and nothing to tick or approve.
   Every worksheet in them is decided (the sweep closed them, 5.1).
@@ -851,16 +854,17 @@ you, With other levels, With officer, Approved) sit above both sections and appl
 card with nothing matching is hidden. There are no stat cards: the Reviews badge in the menu counts
 what awaits the user. Each card's table is not paged.
 
-Each row shows the **Officer** (with a New remark tag), the **Project**, the **Approval progress**
+Each row starts with its checkbox (when it awaits the user) and its chevron (when it is submitted),
+then shows the **Officer** (with a New remark tag), the **Project**, the **Approval progress**
 stepper (the Officer's step, then each level, the user's marked "(you)"), a **Status** badge said from the
-approver's side (Awaiting you, With <level>, With officer, Approved by all, Auto-approved, Not
-submitted) and when it was **Submitted**. The rules and wording live in
+approver's side (Awaiting you in orange; With <level> and With officer in grey; Approved by all and
+Auto-approved in green; Not submitted in red) and when it was **Submitted**. The rules and wording live in
 `reviews/_components/queue-rules.ts`.
 
 A submitted row expands in place (`DataTable`'s `expansion`): its values, read-only, in the
-worksheet grid, then **Approve and send to <next level>** / **Approve (final)** when it awaits the
-user (the same confirmation as the review page) and **Open worksheet**, the review page, where it
-can be edited, returned or remarked on.
+worksheet grid, then, at the bottom right, **Approve** when it awaits the user (the same
+confirmation as the review page, which says where it goes next) and **Open worksheet**, the review
+page, where it can be edited, returned or remarked on.
 
 A worksheet is **awaiting** the user when it is In review at their level before the deadline; **with
 other levels** when it is In review elsewhere in the chain; **with officer** when it is a draft or
@@ -886,7 +890,7 @@ may correct values (autosaved, audited as `submission.edit` with the fields chan
 
 **Approving several at once (4.4).** On an active request's card, each worksheet awaiting the user
 has a checkbox (`DataTable`'s `selection`), and the table's header box selects every one in that
-card. **Approve selected (N)** in the card's header (unavailable until one is ticked) opens a
+card. Once one is ticked, **Approve selected (N)** appears in the card's header; it opens a
 confirmation listing each ticked worksheet in that card under where it goes next (a level, or the
 PMO). Changing the search or the filter clears every tick, so a hidden worksheet is never approved.
 `approveSubmissionsAction` (`worksheets.approve_many`, at most 200 ids) calls
@@ -1150,9 +1154,11 @@ These are summarised from `CLAUDE.md`, which is authoritative.
   a "⋯" `RowActionsMenu`; `PaginationBar` for footers. With `selection`, a leading shadcn
   `Checkbox` column selects the rows the caller allows (`canSelect`), with a header box for every
   visible selectable row; the selection is the caller's state. With `expansion` (TanStack's
-  row-expanding feature), a leading chevron button (`aria-expanded`, `aria-controls`) opens a
-  full-width row under the rows the caller allows (`canExpand`) with the caller's content; a click
-  elsewhere on such a row does the same. A list split into groups (the review list's cards) is one
+  row-expanding feature), a chevron button after the checkbox (`aria-expanded`, `aria-controls`)
+  opens a full-width row, tinted like its row, under the rows the caller allows (`canExpand`) with
+  the caller's content; a click elsewhere on such a row does the same. `variant="flush"` is for a
+  table that fills a shadcn `Card`: no frame of its own, small uppercase headings, and outer cells
+  padded to the card's spacing. A list split into groups (the review list's cards) is one
   `DataTable` per group, not one grouped table.
 - **Forms**: interactive forms use React Hook Form + `zodResolver` with the schema shared with the
   action (`src/lib/schemas/`); simple server-decided forms (sign-in, setup, change password) use

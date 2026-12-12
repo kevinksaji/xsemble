@@ -185,65 +185,62 @@ function ApprovalBar({
   );
 }
 
-/** The line into a step: coloured once the step before it is done. */
-const CONNECTOR_CLASSES: Record<StepState, string> = {
-  done: "bg-success",
-  current: "bg-border",
-  returned: "bg-border",
-  upcoming: "bg-border",
-  closed: "bg-border",
+/** A step's dot: filled once done (or returned, or closed), a ring while current or to come. */
+const DOT_CLASSES: Record<StepState, string> = {
+  done: "border-success bg-success",
+  current: "border-info bg-card",
+  returned: "border-warning bg-warning",
+  upcoming: "border-muted-foreground/40 bg-card",
+  closed: "border-muted-foreground/25 bg-muted-foreground/25",
 };
 
 /**
- * 4.5 — the review list's stepper: Submitted, then each level, as icons joined by lines, the
- * viewer's own level marked "(you)". Hovering lists every step with who and when; screen readers
- * read the same list.
+ * 4.5 — the review list's stepper: the officer's step, then each level, as dots joined by a line
+ * that turns green into each step that is done. The viewer's own level is marked "(you)". Hovering
+ * lists every step with who and when; screen readers read the same list.
  */
 export function ApprovalStepper({ steps }: { steps: StepperStep[] }) {
   return (
     <Tooltip>
       <TooltipTrigger
-        render={
-          <ol aria-label="Approval progress" className="flex items-start" />
-        }
+        render={<ol aria-label="Approval progress" className="flex" />}
       >
         {steps.map((step, index) => {
-          const { tone, icon } = STEP_STATES[step.state];
+          const { tone } = STEP_STATES[step.state];
           return (
-            <li key={step.key} className="flex items-start">
+            <li
+              key={step.key}
+              className="relative flex w-20 flex-col items-center gap-1.5"
+            >
               {index > 0 && (
                 <span
                   aria-hidden
                   className={cn(
-                    "mt-2 h-px w-4 shrink-0",
-                    CONNECTOR_CLASSES[steps[index - 1].state],
+                    "absolute top-1.5 right-1/2 h-px w-full",
+                    step.state === "done" ? "bg-success" : "bg-border",
                   )}
                 />
               )}
-              <span className="flex min-w-14 flex-col items-center gap-1 px-1 text-center">
-                <span
-                  aria-hidden
-                  className={cn("[&_svg]:size-4", TONE_TEXT_CLASSES[tone])}
-                >
-                  {icon}
-                </span>
-                <span
-                  aria-hidden
-                  className={cn(
-                    "text-xs leading-tight",
-                    step.state === "upcoming" || step.state === "closed"
-                      ? "text-muted-foreground"
-                      : "text-foreground",
-                    step.mine && "font-medium",
-                  )}
-                >
-                  {step.label}
-                  {step.mine && " (you)"}
-                </span>
-                <span className="sr-only">
-                  {stepText(step)}
-                  {step.mine && ", your level"}
-                </span>
+              <span
+                aria-hidden
+                className={cn(
+                  "relative size-3 rounded-full border-2",
+                  DOT_CLASSES[step.state],
+                )}
+              />
+              <span
+                aria-hidden
+                className={cn(
+                  "text-xs whitespace-nowrap",
+                  TONE_TEXT_CLASSES[tone],
+                )}
+              >
+                {step.label}
+                {step.mine && " (you)"}
+              </span>
+              <span className="sr-only">
+                {stepText(step)}
+                {step.mine && ", your level"}
               </span>
             </li>
           );
