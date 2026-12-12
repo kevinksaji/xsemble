@@ -583,8 +583,13 @@ describe("collation workflow", () => {
       (await listApproverQueue(head.personId, head.userId)).map((i) => ({
         status: i.status,
         reviewRound: i.reviewRound,
+        groupName: i.groupName,
+        values: i.values,
       })),
-    ).toEqual([{ status: "draft", reviewRound: 0 }]);
+      // A draft's values never leave the database for an approver (4.1).
+    ).toEqual([
+      { status: "draft", reviewRound: 0, groupName: "PMCs", values: null },
+    ]);
     expect((await navCounts(head.personId)).reviewing).toBe(0);
     expect((await navCounts(head.personId)).awaitingReview).toBe(0);
     // Taking an approver off the draft takes it off their list.
@@ -632,6 +637,10 @@ describe("collation workflow", () => {
     expect(await approverQueueOf(chen)).toEqual([sarahSub]);
     expect((await navCounts(head.personId)).awaitingReview).toBe(1);
     expect((await navCounts(chen.personId)).awaitingReview).toBe(0);
+    // 4.2 — once submitted, the list carries the values and the request's fields for the preview.
+    const [queued] = await listApproverQueue(chen.personId, chen.userId);
+    expect(queued.values).toMatchObject({ metric: "Uptime", value: 99 });
+    expect(queued.fields).toEqual(fields);
   });
 
   it("passes level by level, and lets only the deciding approver edit and decide (4.2 / 4.4)", async () => {
@@ -1355,6 +1364,23 @@ describe("approving several at once from the review list (4.4)", () => {
       result.approved.map((a) => a.id).sort(),
     );
     expect(bulk.every((e) => e.action === "submission.approve")).toBe(true);
+
+    // 4.1 — the review list names each request's group, and still lists its worksheets after the
+    // group is deleted.
+    const bulkRefs = new Set(
+      [twoLevel, oneLevel, late].map((r) => r.request.ref),
+    );
+    const queuedFromBulk = async () =>
+      (await listApproverQueue(head.personId, head.userId)).filter((i) =>
+        bulkRefs.has(i.requestRef),
+      );
+    expect(new Set((await queuedFromBulk()).map((i) => i.groupName))).toEqual(
+      new Set(["Bulk"]),
+    );
+    expect(await deleteGroup(pmo, group.id)).toEqual({ ok: true });
+    const orphaned = await queuedFromBulk();
+    expect(orphaned).toHaveLength(5);
+    expect(orphaned.every((i) => i.groupName === null)).toBe(true);
   });
 });
 

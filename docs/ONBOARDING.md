@@ -240,12 +240,19 @@ Do the slices in this order: each builds on the one before.
 
 - **Queue:** [`src/app/(app)/reviews/page.tsx`](<../src/app/(app)/reviews/page.tsx>),
   [`queue-rules.ts`](<../src/app/(app)/reviews/_components/queue-rules.ts>) (what "awaiting you"
-  means, active and past requests, the grouping by request and the status wording),
-  [`review-queue-table.tsx`](<../src/app/(app)/reviews/_components/review-queue-table.tsx>)
-  (`ActiveReviewTable` and `PastReviewTable`)
+  means, the search and Status filter, one card per request and the status wording),
+  [`review-list.tsx`](<../src/app/(app)/reviews/_components/review-list.tsx>) (search, filter,
+  ticks and the two sections), [`request-card.tsx`](<../src/app/(app)/reviews/_components/request-card.tsx>)
+  (`ActiveRequestCard` and `PastRequestCard`),
+  [`queue-columns.tsx`](<../src/app/(app)/reviews/_components/queue-columns.tsx>) (the card's
+  table, with the `ApprovalStepper`) and
+  [`row-preview.tsx`](<../src/app/(app)/reviews/_components/row-preview.tsx>) (a row opened in
+  place: read-only values, Approve, Open worksheet), on the `expansion` option of
+  [`data-table.tsx`](../src/components/common/data-table.tsx)
 - **Approving several at once:**
-  [`bulk-approve-bar.tsx`](<../src/app/(app)/reviews/_components/bulk-approve-bar.tsx>) and the
-  `selection` option of [`data-table.tsx`](../src/components/common/data-table.tsx)
+  [`approve-selected.tsx`](<../src/app/(app)/reviews/_components/approve-selected.tsx>) (a card's
+  **Approve selected (N)**) and the `selection` option of
+  [`data-table.tsx`](../src/components/common/data-table.tsx)
 - **Review screen:** [`src/app/(app)/reviews/[id]/`](<../src/app/(app)/reviews/[id]/>), including
   `review-actions.tsx` and `review-worksheet.tsx`
 - **Read path:** [`repositories/submissions.ts`](../src/repositories/submissions.ts) (queue,

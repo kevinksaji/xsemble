@@ -6,7 +6,6 @@ import { useState } from "react";
 import { approveSubmissionsAction } from "@/actions/worksheets";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { ItemList } from "@/components/common/item-list";
-import { ActionBar } from "@/components/layout/action-bar";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -19,6 +18,8 @@ import type { InboxRow } from "@/data/worksheets";
 import { useServerAction } from "@/hooks/use-server-action";
 import type { ErrorCode } from "@/lib/errors/catalog";
 
+import { nextLevelOf } from "./queue-rules";
+
 export type BulkApproveResult = {
   approved: { id: string; nextLevel: string | null }[];
   skipped: { id: string; code: ErrorCode }[];
@@ -29,31 +30,22 @@ export function worksheets(count: number) {
   return `${count} ${count === 1 ? "worksheet" : "worksheets"}`;
 }
 
-/** Where approving takes a worksheet: the next level's name, or null after the last. */
-function nextLevelOf(row: InboxRow): string | null {
-  return row.myLevel === null
-    ? null
-    : (row.approvalLevels[row.myLevel + 1]?.name ?? null);
-}
-
 /**
- * 4.4 — approve several at once: a sticky bar with the selection's count, and a confirmation
- * listing each selected worksheet under where it goes next (the next level, or the PMO).
- * Worksheets that changed in the meantime are skipped by the server and reported by the caller.
+ * 4.4 — a request card's "Approve selected (N)": a confirmation listing each ticked worksheet under
+ * where it goes next (the next level, or the PMO). Unavailable until a worksheet is ticked, which
+ * the card's boxes show. Worksheets that changed in the meantime are skipped by the server and
+ * reported by the caller.
  */
-export function BulkApproveBar({
+export function ApproveSelectedButton({
   rows,
-  onClear,
   onDone,
 }: {
-  /** The selected worksheets, all awaiting the viewer. */
+  /** The card's ticked worksheets, all awaiting the viewer. */
   rows: InboxRow[];
-  onClear: () => void;
   onDone: (result: BulkApproveResult) => void;
 }) {
   const [open, setOpen] = useState(false);
   const { pending, run } = useServerAction();
-  if (rows.length === 0) return null;
 
   // Grouped by where each goes next, the PMO last.
   const destinations = new Map<string | null, InboxRow[]>();
@@ -81,18 +73,10 @@ export function BulkApproveBar({
     );
 
   return (
-    <ActionBar>
-      <div className="flex items-center gap-2">
-        <span aria-live="polite" className="text-sm font-medium">
-          {rows.length} selected
-        </span>
-        <Button variant="ghost" onClick={onClear}>
-          Clear selection
-        </Button>
-      </div>
-      <Button onClick={() => setOpen(true)}>
+    <>
+      <Button disabled={rows.length === 0} onClick={() => setOpen(true)}>
         <CheckIcon />
-        Approve {rows.length}
+        Approve selected ({rows.length})
       </Button>
       <ConfirmDialog
         open={open}
@@ -129,6 +113,6 @@ export function BulkApproveBar({
           </div>
         </ScrollArea>
       </ConfirmDialog>
-    </ActionBar>
+    </>
   );
 }

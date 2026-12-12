@@ -41,6 +41,7 @@ import {
   type ProgressStep,
   type ReviewState,
   stageSummary,
+  type StepperStep,
   type StepState,
 } from "@/lib/domain/review";
 import { cn } from "@/lib/utils";
@@ -148,7 +149,7 @@ export function ApprovalStage({
 }
 
 /** 4.5 — the progress bar alone: one segment per level, every level listed on hover. */
-export function ApprovalBar({
+function ApprovalBar({
   review,
   levels,
   chain,
@@ -174,6 +175,79 @@ export function ApprovalBar({
             <span className="sr-only">{stepText(step)}</span>
           </li>
         ))}
+      </TooltipTrigger>
+      <TooltipContent className="flex-col items-start gap-0.5">
+        {steps.map((step) => (
+          <span key={step.key}>{stepText(step)}</span>
+        ))}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** The line into a step: coloured once the step before it is done. */
+const CONNECTOR_CLASSES: Record<StepState, string> = {
+  done: "bg-success",
+  current: "bg-border",
+  returned: "bg-border",
+  upcoming: "bg-border",
+  closed: "bg-border",
+};
+
+/**
+ * 4.5 — the review list's stepper: Submitted, then each level, as icons joined by lines, the
+ * viewer's own level marked "(you)". Hovering lists every step with who and when; screen readers
+ * read the same list.
+ */
+export function ApprovalStepper({ steps }: { steps: StepperStep[] }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <ol aria-label="Approval progress" className="flex items-start" />
+        }
+      >
+        {steps.map((step, index) => {
+          const { tone, icon } = STEP_STATES[step.state];
+          return (
+            <li key={step.key} className="flex items-start">
+              {index > 0 && (
+                <span
+                  aria-hidden
+                  className={cn(
+                    "mt-2 h-px w-4 shrink-0",
+                    CONNECTOR_CLASSES[steps[index - 1].state],
+                  )}
+                />
+              )}
+              <span className="flex min-w-14 flex-col items-center gap-1 px-1 text-center">
+                <span
+                  aria-hidden
+                  className={cn("[&_svg]:size-4", TONE_TEXT_CLASSES[tone])}
+                >
+                  {icon}
+                </span>
+                <span
+                  aria-hidden
+                  className={cn(
+                    "text-xs leading-tight",
+                    step.state === "upcoming" || step.state === "closed"
+                      ? "text-muted-foreground"
+                      : "text-foreground",
+                    step.mine && "font-medium",
+                  )}
+                >
+                  {step.label}
+                  {step.mine && " (you)"}
+                </span>
+                <span className="sr-only">
+                  {stepText(step)}
+                  {step.mine && ", your level"}
+                </span>
+              </span>
+            </li>
+          );
+        })}
       </TooltipTrigger>
       <TooltipContent className="flex-col items-start gap-0.5">
         {steps.map((step) => (

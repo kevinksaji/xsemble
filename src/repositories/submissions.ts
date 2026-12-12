@@ -1,10 +1,11 @@
 import "server-only";
 
 import { and, asc, eq, exists, inArray, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { alias, type PgSelect } from "drizzle-orm/pg-core";
 
 import {
   collationRequests,
+  groups,
   people,
   remarkReads,
   remarks,
@@ -16,11 +17,13 @@ import { type Db, getDb, type Tx } from "@/lib/db";
 import type { WorksheetParties } from "@/lib/domain/access";
 import type { ApprovalLevel } from "@/lib/domain/approval-levels";
 import { isPastDeadline } from "@/lib/domain/deadline";
+import type { TemplateField } from "@/lib/domain/fields";
 import {
   type ChainLink,
   reviewStateOf,
   type SubmissionStatus,
 } from "@/lib/domain/review";
+import type { WorksheetValues } from "@/lib/domain/worksheet";
 
 /** Reads of worksheets: one worksheet with its chain, the inbox and review queue, nav counts. */
 
@@ -166,6 +169,19 @@ export type InboxItem = {
   chain: ChainLink[];
 };
 
+/**
+ * 4.1 / 4.2 — a review-queue row: an inbox row with what its request card and its expanded
+ * preview show. `values` is null until the worksheet has been submitted: a draft's values are the
+ * officer's, so the query never reads them for an approver.
+ */
+export type QueueItem = InboxItem & {
+  /** The request's group; null once the group is deleted (2.11). */
+  groupName: string | null;
+  /** The request's columns, frozen at launch (1.5). */
+  fields: TemplateField[];
+  values: WorksheetValues | null;
+};
+
 /** Remarks by someone else shared since the viewer last read the thread (3.5). */
 function unreadRemarksFor(userId: string) {
   return sql<number>`(
@@ -179,27 +195,30 @@ function unreadRemarksFor(userId: string) {
   )`;
 }
 
-/** The inbox rows' query, before any filter: both lists share it. */
-function selectInbox(userId: string) {
-  return getDb()
-    .select({
-      id: submissions.id,
-      requestName: collationRequests.name,
-      requestRef: collationRequests.ref,
-      templateName: collationRequests.templateName,
-      project: submissions.project,
-      department: submissions.department,
-      status: submissions.status,
-      currentLevel: submissions.currentLevel,
-      reviewRound: submissions.reviewRound,
-      approvalLevels: collationRequests.approvalLevels,
-      deadlineDate: collationRequests.deadlineDate,
-      deadlineAt: collationRequests.deadlineAt,
-      lastSubmittedAt: submissions.lastSubmittedAt,
-      officerName: officer.name,
-      unreadRemarks: unreadRemarksFor(userId),
-    })
-    .from(submissions)
+/** The columns every inbox row has: the officer's inbox and the review queue share them. */
+function inboxColumns(userId: string) {
+  return {
+    id: submissions.id,
+    requestName: collationRequests.name,
+    requestRef: collationRequests.ref,
+    templateName: collationRequests.templateName,
+    project: submissions.project,
+    department: submissions.department,
+    status: submissions.status,
+    currentLevel: submissions.currentLevel,
+    reviewRound: submissions.reviewRound,
+    approvalLevels: collationRequests.approvalLevels,
+    deadlineDate: collationRequests.deadlineDate,
+    deadlineAt: collationRequests.deadlineAt,
+    lastSubmittedAt: submissions.lastSubmittedAt,
+    officerName: officer.name,
+    unreadRemarks: unreadRemarksFor(userId),
+  };
+}
+
+/** Joins a worksheet query (`.from(submissions).$dynamic()`) to its request and its officer. */
+function withInboxJoins<Q extends PgSelect>(query: Q) {
+  return query
     .innerJoin(
       collationRequests,
       eq(collationRequests.id, submissions.requestId),
@@ -212,7 +231,9 @@ export async function listOfficerInbox(
   personId: string,
   userId: string,
 ): Promise<InboxItem[]> {
-  const rows = await selectInbox(userId)
+  const rows = await withInboxJoins(
+    getDb().select(inboxColumns(userId)).from(submissions).$dynamic(),
+  )
     .where(eq(submissions.officerPersonId, personId))
     .orderBy(asc(collationRequests.deadlineAt));
   return withChains(getDb(), rows);
@@ -226,8 +247,18 @@ export async function listOfficerInbox(
 export async function listApproverQueue(
   personId: string,
   userId: string,
-): Promise<InboxItem[]> {
-  const rows = await selectInbox(userId)
+): Promise<QueueItem[]> {
+  const columns = {
+    ...inboxColumns(userId),
+    groupName: groups.name,
+    fields: collationRequests.fields,
+    // 4.1 — a draft's values never leave the database for an approver.
+    values: sql<WorksheetValues | null>`case when ${submissions.reviewRound} > 0 then ${submissions.values} end`,
+  };
+  const rows = await withInboxJoins(
+    getDb().select(columns).from(submissions).$dynamic(),
+  )
+    .leftJoin(groups, eq(groups.id, collationRequests.groupId))
     .where(
       exists(
         getDb()

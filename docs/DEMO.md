@@ -60,12 +60,14 @@ sweep.
    private to the officer and approvers). _Q4 Budget Confirmation_ → **Master Worksheet** shows
    Sarah's approved line, ready to **Download**.
 2. **An approver's queue.** Sign in as Head Lim. **Reviews** (badge: 2 awaiting) lists every
-   worksheet with Head Lim in its chain, by request: the two Q4 requests under **Active
-   requests**, _Q3 Project Status_ closed under **Past requests**. Aisha's and Rahim's await a
-   decision; Sarah's draft is listed as with the officer (it opens once she submits); the rest
-   are with other levels, returned or approved. Open Aisha's, read her remark, then **Approve and send to
-   DD**. Or approve both together: tick the header checkbox, select **Approve 2** in the bar at
-   the bottom, and confirm.
+   worksheet with Head Lim in its chain, one card per request: the two Q4 requests under **Active
+   collation requests**, each with its group, deadline and time left and how many are fully
+   approved, and _Q3 Project Status_ closed under **Past collation requests**. Each row's stepper
+   shows the Officer's step and each level, with **Head (you)**. Aisha's and Rahim's await a decision;
+   Sarah's draft is listed as with the officer (it opens once she submits); the rest are with
+   other levels, returned or approved. Select Aisha's row to see her values in place, then **Open
+   worksheet**, read her remark and **Approve and send to DD**. Or tick Aisha's row and select
+   **Approve selected (1)** in her card's header, and confirm.
 3. **The middle level.** Sign in as Faisal. Rahim's worksheet shows Head's correction ("Last
    edited") and remark. Approve it on to the Director, or **Return to officer** with a reason.
 4. **The last level.** Sign in as Director Chen. Approve Nicole's with **Approve (final)**: it

@@ -204,6 +204,57 @@ export function levelSteps(
   });
 }
 
+/** A step of the review list's stepper: the submission, then each level. */
+export type StepperStep = ProgressStep & {
+  /** The level the viewer approves at ("Head (you)"). */
+  mine: boolean;
+};
+
+/**
+ * 4.5 — the review list's stepper: the officer's step, then `levelSteps`. It reads **Submitted**
+ * once sent (with when it was last sent), **With officer** while a draft or returned, and **Not
+ * submitted** when the deadline came with nothing sent. `myLevel` marks the viewer's own level.
+ */
+export function stepperSteps(
+  state: ReviewState,
+  levels: readonly { name: string }[],
+  chain: readonly ChainLink[],
+  lastSubmittedAt: Date | null,
+  myLevel: number | null,
+): StepperStep[] {
+  const stepState = submittedState(state);
+  const submitted: StepperStep = {
+    key: "submitted",
+    label: SUBMITTED_LABELS[stepState],
+    person: null,
+    state: stepState,
+    at: stepState === "done" ? lastSubmittedAt : null,
+    mine: false,
+  };
+  return [
+    submitted,
+    ...levelSteps(state, levels, chain).map((step, level) => ({
+      ...step,
+      mine: level === myLevel,
+    })),
+  ];
+}
+
+/** The officer's step: theirs while a draft or returned; done once sent; closed if never sent. */
+function submittedState({
+  status,
+  round,
+}: ReviewState): "current" | "done" | "closed" {
+  if (status === "draft" || status === "returned") return "current";
+  return round > 0 ? "done" : "closed";
+}
+
+const SUBMITTED_LABELS = {
+  current: "With officer",
+  done: "Submitted",
+  closed: "Not submitted",
+} as const;
+
 /**
  * 4.5 — where a worksheet is, in two short lines for tables: "DD (2 of 3)" and its approver,
  * "Returned by DD", "Approved" with how many levels approved …

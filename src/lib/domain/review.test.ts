@@ -8,6 +8,7 @@ import {
   returnAt,
   type ReviewState,
   stageSummary,
+  stepperSteps,
   submit,
   turnHolder,
 } from "./review";
@@ -167,6 +168,58 @@ describe("approval progress (4.5)", () => {
       "closed",
       "closed",
     ]);
+  });
+
+  describe("the review list's stepper", () => {
+    const sentAt = new Date("2026-12-08T01:00:00Z");
+    const stepper = (s: ReviewState, approvedUpTo = 0, myLevel = 0) =>
+      stepperSteps(s, levels, chain(approvedUpTo), sentAt, myLevel).map(
+        (step) => [step.label, step.state, step.mine],
+      );
+
+    it("starts with the officer's step, then each level, marking the viewer's", () => {
+      expect(stepper(state("in_review", 0, 1))).toEqual([
+        ["Submitted", "done", false],
+        ["Head", "current", true],
+        ["DD", "upcoming", false],
+        ["Director", "upcoming", false],
+      ]);
+      expect(
+        stepperSteps(state("in_review", 0, 1), levels, chain(0), sentAt, 0)[0]
+          .at,
+      ).toBe(sentAt);
+    });
+
+    it("shows the officer's step as theirs while a draft or returned", () => {
+      expect(stepper(state("draft"), 0, 2)).toEqual([
+        ["With officer", "current", false],
+        ["Head", "upcoming", false],
+        ["DD", "upcoming", false],
+        ["Director", "upcoming", true],
+      ]);
+      expect(stepper(state("returned", 1, 1), 1, 1)).toEqual([
+        ["With officer", "current", false],
+        ["Head", "done", false],
+        ["DD", "returned", true],
+        ["Director", "upcoming", false],
+      ]);
+    });
+
+    it("closes the officer's step when the deadline came with nothing sent", () => {
+      const neverSent = stepperSteps(
+        state("auto_approved", null, 0),
+        levels,
+        chain(0),
+        null,
+        null,
+      );
+      expect(neverSent[0]).toMatchObject({
+        label: "Not submitted",
+        state: "closed",
+        at: null,
+      });
+      expect(neverSent.some((s) => s.mine)).toBe(false);
+    });
   });
 
   it("sums up where a worksheet is, for tables", () => {

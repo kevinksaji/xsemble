@@ -13,13 +13,12 @@ import type { FilterOption } from "@/components/common/filter-select";
 import { StatusBadge } from "@/components/common/status-badge";
 import { Badge } from "@/components/ui/badge";
 import type { InboxRow } from "@/data/worksheets";
-import { formatDate } from "@/lib/domain/deadline";
 
 import { ApprovalStage } from "./approval-progress";
 
 /**
- * 3.1 / 4.1 — the columns, filters and sorts the officer's inbox and the approver's queue share.
- * Each list adds its own status filter and choice of columns.
+ * 3.1 — the officer's inbox columns, filters and sorts. `DEADLINE_FILTERS` is shared with the
+ * PMO's requests list; `ApprovalStage` is the one-line progress the PMO's tracking also shows.
  */
 
 type Column = DataTableColumn<InboxRow>;
@@ -40,14 +39,9 @@ export const SORTS = {
     label: "Latest deadline",
     sorting: [{ id: "deadline", desc: true }],
   },
-  newest: { label: "Newest first", sorting: [{ id: "submitted", desc: true }] },
   oldest_submitted: {
     label: "Oldest submitted",
     sorting: [{ id: "submitted", desc: false }],
-  },
-  project: {
-    label: "Project name",
-    sorting: [{ id: "project", desc: false }],
   },
   name: {
     label: "Request name",
@@ -130,15 +124,13 @@ export function statusColumn(
   };
 }
 
+/** Hidden: orders by when it was last sent ("Oldest submitted"). */
 export const submittedColumn: Column = {
   id: "submitted",
   accessorFn: (i) => i.lastSubmittedAt?.getTime(),
-  header: "Submitted",
   sortFn: "basic",
   sortUndefined: "last",
   enableGlobalFilter: false,
-  cell: ({ row: { original: i } }) =>
-    i.lastSubmittedAt ? formatDate(i.lastSubmittedAt) : "—",
 };
 
 export const deadlineColumn: Column = {

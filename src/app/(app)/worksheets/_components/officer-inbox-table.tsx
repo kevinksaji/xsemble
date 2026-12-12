@@ -23,6 +23,7 @@ import {
   sortOptions,
   SORTS,
   statusColumn,
+  submittedColumn,
 } from "@/components/worksheet/inbox-columns";
 import type { InboxRow } from "@/data/worksheets";
 import { isFinished } from "@/lib/domain/review";
@@ -49,6 +50,7 @@ const columns = [
   approvalColumn,
   deadlineColumn,
   departmentColumn,
+  submittedColumn,
 ];
 
 /** 3.1 — the officer's worksheets, one per request, with where each is in its approval chain. */
@@ -98,7 +100,7 @@ export function OfficerInboxTable({ items }: { items: InboxRow[] }) {
         search={search}
         columnFilters={filtersFrom({ status, deadline })}
         sorting={SORTS[sort].sorting}
-        hiddenColumns={["department"]}
+        hiddenColumns={["department", "submitted"]}
         onRowClick={(i) => router.push(`/worksheets/${i.id}`)}
         emptyMessage={
           items.length === 0

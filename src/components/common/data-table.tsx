@@ -11,6 +11,7 @@ import {
   filterFn_includesString,
   globalFilteringFeature,
   type RowData,
+  rowExpandingFeature,
   rowPaginationFeature,
   rowSortingFeature,
   sortFn_alphanumeric,
@@ -20,17 +21,12 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { ChevronRightIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId } from "react";
 
 import { PaginationBar } from "@/components/common/pagination-bar";
 import { SearchInput } from "@/components/common/search-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import {
   Table,
@@ -59,6 +55,7 @@ const features = tableFeatures({
   globalFilteringFeature,
   rowSortingFeature,
   columnVisibilityFeature,
+  rowExpandingFeature,
   rowPaginationFeature,
   filteredRowModel: createFilteredRowModel(),
   sortedRowModel: createSortedRowModel(),
@@ -91,8 +88,8 @@ export function filtersFrom(
 
 /**
  * Row selection (shadcn Data Table recipe): a leading checkbox column, owned by the caller. Only
- * rows passing `canSelect` get a box; the header box (and, when grouped, each group's box)
- * selects or clears every selectable row it covers that the search and filters leave visible.
+ * rows passing `canSelect` get a box; the header box selects or clears every selectable row that
+ * the search and filters leave visible.
  */
 export type RowSelection<TData> = {
   selected: ReadonlySet<string>;
@@ -102,8 +99,18 @@ export type RowSelection<TData> = {
   label: (row: TData) => string;
   /** Accessible name of the header box: "Select every worksheet awaiting you". */
   allLabel: string;
-  /** Accessible name of a group's box, given the group's name. */
-  groupLabel?: (group: string) => string;
+};
+
+/**
+ * Row expansion (TanStack's row-expanding feature): a leading chevron button opens a full-width
+ * row under the row with `render`'s content. Only rows passing `canExpand` get a button; clicking
+ * anywhere else on such a row also opens and closes it. The table keeps which rows are open.
+ */
+export type RowExpansion<TData> = {
+  canExpand: (row: TData) => boolean;
+  render: (row: TData) => ReactNode;
+  /** Accessible name of a row's button: "Show Aisha Rahman's worksheet". */
+  label: (row: TData) => string;
 };
 
 /** shadcn data-table toolbar: search box, filter controls and Reset. */
@@ -141,12 +148,8 @@ export function DataTableToolbar({
  * shadcn "Data Table" recipe: shadcn Table + TanStack Table. Column definitions describe
  * headers, cells, filtering and sorting; the caller owns search / filter / sort state.
  *
- * With `groupBy`, each group gets a full-width header row (its label and how many rows it has)
- * that opens and closes the group's rows (shadcn Collapsible). Rows are grouped by `key`, so two
- * groups with the same label stay apart. Sort by the grouping column first so a group's rows sit
- * together. A grouped table is not paged, so a closed group never leaves a page half empty.
- *
- * With `selection`, a leading checkbox column selects rows (see `RowSelection`).
+ * With `selection`, a leading checkbox column selects rows (see `RowSelection`); with
+ * `expansion`, a leading chevron column opens a row's detail under it (see `RowExpansion`).
  */
 export function DataTable<TData extends RowData>({
   columns,
@@ -157,15 +160,12 @@ export function DataTable<TData extends RowData>({
   sorting = NO_SORTING,
   hiddenColumns = NO_COLUMNS,
   onRowClick,
-  canClick,
   rowClassName,
   emptyMessage = "No results.",
   noun = "rows",
   paginated = true,
-  groupBy,
-  groupDetail,
-  groupsStartClosed = false,
   selection,
+  expansion,
   className,
 }: {
   columns: DataTableColumn<TData>[];
@@ -177,34 +177,33 @@ export function DataTable<TData extends RowData>({
   sorting?: SortingState;
   /** Helper columns used only for filtering / sorting. */
   hiddenColumns?: string[];
+  /** Not with `expansion`: there a click opens the row's detail. */
   onRowClick?: (row: TData) => void;
-  /** Whether `onRowClick` applies to this row (default: every row). */
-  canClick?: (row: TData) => boolean;
   rowClassName?: (row: TData) => string | undefined;
   emptyMessage?: ReactNode;
   /** Plural noun for the footer count: "1–10 of 23 requests". */
   noun?: string;
   /** False when the server pages the data (audit); then no footer is rendered. */
   paginated?: boolean;
-  /** The group a row belongs to, shown as a header row that opens and closes the group. */
-  groupBy?: (row: TData) => { key: string; label: string };
-  /** Shown after a group's label in place of its row count, e.g. a deadline and a summary. */
-  groupDetail?: (rows: TData[]) => ReactNode;
-  /** Groups start closed, and open when the user opens them. */
-  groupsStartClosed?: boolean;
   selection?: RowSelection<TData>;
+  expansion?: RowExpansion<TData>;
   className?: string;
 }) {
-  const paged = paginated && !groupBy;
+  const detailId = useId();
   const table = useTable({
     features,
     columns,
     data,
-    initialState: { pagination: { pageIndex: 0, pageSize: PAGE_SIZE } },
-    // Server-paged data (audit) arrives as the page to show, and a grouped table shows every
-    // row, so neither is sliced here.
-    manualPagination: !paged,
+    initialState: {
+      pagination: { pageIndex: 0, pageSize: PAGE_SIZE },
+      expanded: {},
+    },
+    // Server-paged data (audit) arrives as the page to show.
+    manualPagination: !paginated,
     getRowId,
+    getRowCanExpand: (row) => expansion?.canExpand(row.original) ?? false,
+    // A refresh (after an approval) or a new search keeps open rows open while they are listed.
+    autoResetExpanded: false,
     globalFilterFn: "includesString",
     state: {
       globalFilter: search,
@@ -215,24 +214,25 @@ export function DataTable<TData extends RowData>({
       ),
     },
   });
-  // Groups the user opened or closed (away from how they start), by key: kept while they search,
-  // filter or sort.
-  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
   const rows = table.getRowModel().rows;
   const { pageIndex, pageSize } = table.state.pagination;
   const filteredTotal = table.getPrePaginatedRowModel().rows.length;
   const columnCount =
-    table.getVisibleLeafColumns().length + (selection ? 1 : 0);
+    table.getVisibleLeafColumns().length +
+    (selection ? 1 : 0) +
+    (expansion ? 1 : 0);
 
-  /** The selectable rows' ids among `of`, and a box that selects or clears all of them. */
-  const selectableIds = (of: typeof rows) =>
-    selection
-      ? of.filter((r) => selection.canSelect(r.original)).map((r) => r.id)
-      : [];
-  const selectAllBox = (ids: string[], label: string) =>
+  /** Selects or clears every selectable row the search and filters leave visible. */
+  const selectableIds = selection
+    ? table
+        .getPrePaginatedRowModel()
+        .rows.filter((r) => selection.canSelect(r.original))
+        .map((r) => r.id)
+    : [];
+  const selectAllBox = (ids: string[]) =>
     selection && ids.length > 0 ? (
       <Checkbox
-        aria-label={label}
+        aria-label={selection.allLabel}
         checked={ids.every((id) => selection.selected.has(id))}
         onCheckedChange={(checked) => {
           const next = new Set(selection.selected);
@@ -246,16 +246,46 @@ export function DataTable<TData extends RowData>({
     ) : null;
 
   const renderRow = (row: (typeof rows)[number]) => {
-    const clickable = onRowClick && (canClick?.(row.original) ?? true);
-    return (
+    const expandable = row.getCanExpand();
+    const expanded = expandable && row.getIsExpanded();
+    const onClick = expandable
+      ? row.getToggleExpandedHandler()
+      : onRowClick && (() => onRowClick(row.original));
+    const detail = `${detailId}-${row.id}`;
+    return [
       <TableRow
         key={row.id}
+        data-state={expanded ? "open" : undefined}
         className={cn(
-          clickable && "cursor-pointer",
+          onClick && "cursor-pointer",
+          expanded && "border-b-0",
           rowClassName?.(row.original),
         )}
-        onClick={clickable ? () => onRowClick(row.original) : undefined}
+        onClick={onClick}
       >
+        {expansion && (
+          // The button's own cell: its click is not also the row's.
+          <TableCell className="w-8" onClick={(e) => e.stopPropagation()}>
+            {expandable && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={expansion.label(row.original)}
+                aria-expanded={expanded}
+                aria-controls={expanded ? detail : undefined}
+                onClick={row.getToggleExpandedHandler()}
+              >
+                <ChevronRightIcon
+                  aria-hidden
+                  className={cn(
+                    "transition-transform",
+                    expanded && "rotate-90",
+                  )}
+                />
+              </Button>
+            )}
+          </TableCell>
+        )}
         {selection && (
           // The box's own cell: a click here never opens the row.
           <TableCell className="w-8" onClick={(e) => e.stopPropagation()}>
@@ -281,18 +311,20 @@ export function DataTable<TData extends RowData>({
             <table.FlexRender cell={cell} />
           </TableCell>
         ))}
-      </TableRow>
-    );
+      </TableRow>,
+      expanded && expansion && (
+        <TableRow
+          key={`${row.id}-detail`}
+          id={detail}
+          className="bg-muted/30 hover:bg-muted/30"
+        >
+          <TableCell colSpan={columnCount} className="whitespace-normal">
+            {expansion.render(row.original)}
+          </TableCell>
+        </TableRow>
+      ),
+    ];
   };
-
-  const groups: { key: string; label: string; rows: typeof rows }[] = [];
-  if (groupBy)
-    for (const row of rows) {
-      const { key, label } = groupBy(row.original);
-      const last = groups.at(-1);
-      if (last?.key === key) last.rows.push(row);
-      else groups.push({ key, label, rows: [row] });
-    }
 
   return (
     <div className="flex flex-col gap-2">
@@ -303,12 +335,14 @@ export function DataTable<TData extends RowData>({
           <TableHeader>
             {table.getHeaderGroups().map((group) => (
               <TableRow key={group.id}>
+                {expansion && (
+                  <TableHead className="w-8">
+                    <span className="sr-only">Details</span>
+                  </TableHead>
+                )}
                 {selection && (
                   <TableHead className="w-8">
-                    {selectAllBox(
-                      selectableIds(table.getPrePaginatedRowModel().rows),
-                      selection.allLabel,
-                    )}
+                    {selectAllBox(selectableIds)}
                   </TableHead>
                 )}
                 {group.headers.map((header) => (
@@ -339,38 +373,12 @@ export function DataTable<TData extends RowData>({
                 </TableCell>
               </TableRow>
             </TableBody>
-          ) : groupBy ? (
-            groups.map((group) => (
-              <TableGroup
-                key={group.key}
-                name={group.label}
-                count={group.rows.length}
-                detail={groupDetail?.(group.rows.map((r) => r.original))}
-                columnCount={columnCount}
-                open={toggled.has(group.key) === groupsStartClosed}
-                selectBox={selectAllBox(
-                  selectableIds(group.rows),
-                  selection?.groupLabel?.(group.label) ??
-                    `Select every row in ${group.label}`,
-                )}
-                onOpenChange={() =>
-                  setToggled((current) => {
-                    const next = new Set(current);
-                    if (next.has(group.key)) next.delete(group.key);
-                    else next.add(group.key);
-                    return next;
-                  })
-                }
-              >
-                {group.rows.map(renderRow)}
-              </TableGroup>
-            ))
           ) : (
             <TableBody>{rows.map(renderRow)}</TableBody>
           )}
         </Table>
       </div>
-      {paged && (
+      {paginated && (
         <PaginationBar
           page={pageIndex + 1}
           pages={Math.max(1, table.getPageCount())}
@@ -382,73 +390,6 @@ export function DataTable<TData extends RowData>({
         />
       )}
     </div>
-  );
-}
-
-/**
- * One group of a grouped table: a grey header row whose button opens and closes the group's
- * rows. Each is its own row group (`<tbody>`), so the table keeps one set of column headers.
- */
-function TableGroup({
-  name,
-  count,
-  detail,
-  columnCount,
-  open,
-  onOpenChange,
-  selectBox,
-  children,
-}: {
-  name: string;
-  count: number;
-  /** Replaces the row count after the name. */
-  detail?: ReactNode;
-  columnCount: number;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  /** Selects the group's selectable rows, when the table has row selection. */
-  selectBox?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <Collapsible
-      open={open}
-      onOpenChange={onOpenChange}
-      // A table cannot hold a wrapper element between its row groups.
-      render={(props) => <>{props.children}</>}
-    >
-      <TableBody>
-        <TableRow className="bg-muted/50 hover:bg-muted/50">
-          <TableCell colSpan={columnCount} className="py-1">
-            <div className="flex items-center gap-2">
-              {selectBox}
-              <CollapsibleTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="-ml-2 font-medium"
-                  />
-                }
-              >
-                <ChevronRightIcon
-                  aria-hidden
-                  className={cn("transition-transform", open && "rotate-90")}
-                />
-                {name}
-                {detail === undefined && (
-                  <span className="font-normal text-muted-foreground">
-                    ({count})
-                  </span>
-                )}
-              </CollapsibleTrigger>
-              {detail}
-            </div>
-          </TableCell>
-        </TableRow>
-      </TableBody>
-      <CollapsibleContent render={<TableBody />}>{children}</CollapsibleContent>
-    </Collapsible>
   );
 }
 

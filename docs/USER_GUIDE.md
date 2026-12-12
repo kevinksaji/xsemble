@@ -384,50 +384,62 @@ You can open a worksheet only after it has been submitted.
 
 ### 5.1 Your review queue
 
-Select **Reviews** to see every worksheet that has you in its approval chain, grouped by
-collation request. Each request starts with a grey row showing its name, its deadline (red when it
-is 3 days away or less) and how many worksheets it has and how many await you, for example "5
-worksheets, 2 awaiting you". Select it to close the request's worksheets, and select it again to
-open them. A closed request stays closed
-while you search, filter or sort. The list is not split into pages.
+Select **Reviews** to see every worksheet that has you in its approval chain, with one card for
+each collation request. The page has two sections:
 
-The page has two sections:
+- **Active collation requests**: requests whose deadline has not passed, soonest deadline first.
+  This is where your work is. The section says how many worksheets need your attention.
+- **Past collation requests**: requests whose deadline has passed, most recent first. Every
+  worksheet in them has been decided, so none needs you. Each card starts closed; select its name
+  to open it and look back.
 
-- **Active requests**: requests whose deadline has not passed, soonest deadline first. This is
-  where your work is.
-- **Past requests**: requests whose deadline has passed, newest first. Every worksheet in them has
-  been approved or auto-approved, so none needs you. Each starts closed; open one to look back.
-  You can still open its submitted worksheets, read-only.
+An active request's card shows:
 
-At the top are counts for active requests: **Awaiting you**, **With other levels**, **With
-officer** and **Due within 3 days**.
+- its name with an **Open** badge (past requests show **Closed**);
+- the **Group** it was sent to and its **Deadline**, with the time left, for example "12 days
+  left" or "Due today" (red when 3 days or less are left);
+- how many of your worksheets in it are fully approved, for example "1 of 4 fully approved", over
+  a progress bar;
+- a table of your worksheets in it.
 
-**Worksheets not submitted yet.** Once an Officer names you as an approver, their worksheet is
-listed under its request even before they submit it, as **With officer**, "Not submitted yet". You cannot open it until they submit it: the values are still
-theirs to change. If the deadline is close, remind the Officer to submit, because a worksheet
-with values is auto-approved at the deadline without review. The Officer can change their
-approvers until they first submit, so such a worksheet can leave your list.
+Each row shows the **Officer**, the **Project**, the **Approval progress** and the **Status**,
+and when it was **Submitted**. **Approval progress** starts with the Officer's step (**Submitted**
+once they have sent it, **With officer** while it is theirs to send, or **Not submitted** if the
+deadline came first), then shows each approval level in order, with your level marked "(you)": a green tick for a step that is done, a blue dot for the
+level that has it now, an orange arrow for the level that returned it, and grey for steps still to
+come. Point at it to see who approved each level and when. The **Status** is said from your side:
+**Awaiting you**, **With** a level (for example **With DD**), **With officer**, **Approved by
+all**, **Auto-approved** or **Not submitted**.
 
-To find a worksheet in active requests:
+To find a worksheet, use the search and the filter above the cards. They apply to every card, and
+a card with nothing that matches is hidden.
 
-- **Search** by request, Officer or project.
+- **Search** by request, Officer, project, department or group.
 - **Filter** by **Status** (**Awaiting you**, **With other levels**, **With officer** (not
   submitted yet, or returned), **Approved**).
-- **Sort** the worksheets within each request as you need.
 
-Each row shows the Officer, the project and a **Status** said from your side: **Awaiting you**,
-**With** a level (for example **With DD**), **With officer**, **Approved** or **Auto-approved**.
-The **Approval** column shows the progress bar, with how far along it is and who has it under it,
-for example "2 of 3, Deputy Director Faisal", or "Returned by DD".
+**See a worksheet's values.** Select a submitted worksheet's row (or the arrow at its start) to see
+its values under it, read-only. From there:
+
+- **Approve and send to <next level>** (or **Approve (final)**) approves it after a confirmation,
+  when it is at your level (see [Approve](#53-approve)).
+- **Open worksheet** opens its page, where you can correct values, write remarks or return it.
+
+**Worksheets not submitted yet.** Once an Officer names you as an approver, their worksheet is
+listed under its request even before they submit it, as **With officer**. You cannot see its
+values or open it until they submit it: the values are still theirs to change. If the deadline is
+close, remind the Officer to submit, because a worksheet with values is auto-approved at the
+deadline without review. The Officer can change their approvers until they first submit, so such a
+worksheet can leave your list.
 
 A worksheet is **Awaiting you** when it is at your level now. The **Reviews** badge in the header
-counts these. You can tick several and approve them together (see
+counts these. You can tick several in a card and approve them together (see
 [Approve several at once](#approve-several-at-once)).
 
 ### 5.2 Review a worksheet
 
-Select a row to open the worksheet. You see the Officer, the request details, the values,
-**Approval progress** and **Remarks**.
+Select **Open worksheet** under a row to open the worksheet. You see the Officer, the request
+details, the values, **Approval progress** and **Remarks**.
 
 - When it is **at your level**, you can correct values, write remarks, and approve or return it.
 - Otherwise it is **read-only**: for example, it is still with an earlier level, already
@@ -454,14 +466,15 @@ No remark is needed. If you want to add a comment, write it in **Remarks** befor
 On **Reviews**, each worksheet awaiting you has a checkbox. Worksheets at other levels, with the
 Officer, finished or in past requests have none.
 
-1. Tick the worksheets to approve. The checkbox in the column header ticks every worksheet
-   awaiting you that the list shows; the checkbox on a request's grey row ticks that request's.
-2. A bar at the bottom shows how many you selected. Select **Approve** in that bar.
+1. In a request's card, tick the worksheets to approve. The checkbox in the table's header ticks
+   every worksheet awaiting you in that card.
+2. Select **Approve selected** in the card's header. It shows how many you ticked, for example
+   **Approve selected (2)**.
 3. Check the list: it shows each worksheet under where it goes next (the next level, or the PMO
    for a final approval). Select **Approve** to confirm.
 
 Each worksheet is approved at your level, exactly as if you approved it on its own page. Changing
-the search or a filter clears your selection, so you only approve what you can see.
+the search or the filter clears your ticks, so you only approve what you can see.
 
 If a worksheet changed after you selected it (for example, it was returned in another window, or
 its deadline passed), it is not approved. An orange box above the list names each one and says
@@ -916,7 +929,7 @@ Each problem field is also marked with its own message.
 Requests appear in **Worksheets** only once the PMO has launched them and ticked you as a
 recipient. Ask the PMO. A worksheet you approve appears in **Reviews** once its Officer names you
 as an approver, and you can open it once they submit it. Requests whose deadline has passed are
-under **Past requests**, closed: select a request's grey row to open it.
+under **Past collation requests**, closed: select a request's name to open its card.
 
 **I cannot find my approver in the search.**
 They need an active xSemble account. Ask the super admin to create or activate one.

@@ -24,20 +24,18 @@ import {
  * Each row with its time-based flags (computed once per request so server and client agree), its
  * review state, and the level the viewer approves at in its chain (null: not an approver of it).
  */
-function inboxRows(items: InboxItem[], personId: string) {
+function inboxRows<Item extends InboxItem>(items: Item[], personId: string) {
   const now = new Date();
   return items.map((i) => ({
     ...i,
     review: reviewStateOf(i),
     myLevel: i.chain.find((c) => c.personId === personId)?.level ?? null,
-    /** Sent at least once: an approver can open it (4.1). */
-    submitted: i.reviewRound > 0,
     deadlinePassed: isPastDeadline(i.deadlineAt, now),
     daysLeft: daysFromToday(i.deadlineDate, now),
   }));
 }
 
-export type InboxRow = ReturnType<typeof inboxRows>[number];
+export type InboxRow = ReturnType<typeof inboxRows<InboxItem>>[number];
 
 /** 3.1 */
 export async function officerInboxQuery() {
@@ -47,6 +45,9 @@ export async function officerInboxQuery() {
     user.personId,
   );
 }
+
+/** 4.1 — a review-queue row: an inbox row with its request's group, columns and (once submitted) values. */
+export type QueueRow = Awaited<ReturnType<typeof reviewQueueQuery>>[number];
 
 /** 4.1 */
 export async function reviewQueueQuery() {
