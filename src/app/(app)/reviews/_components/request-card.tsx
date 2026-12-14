@@ -53,8 +53,9 @@ const expansion: RowExpansion<QueueRow> = {
 /**
  * 4.1 — an active collation request: whose group it went to, its deadline and the time left, how
  * many of the viewer's worksheets in it are fully approved, and a table of them filling the card.
- * Worksheets awaiting the viewer can be ticked; once any are, **Approve selected (N)** appears in
- * the header (4.4).
+ * Open at first; closing it clears its ticks, so a hidden worksheet is never approved. Worksheets
+ * awaiting the viewer can be ticked; once any are, **Approve selected (N)** appears in the
+ * header (4.4).
  */
 export function ActiveRequestCard({
   card,
@@ -69,49 +70,50 @@ export function ActiveRequestCard({
   onApproved: (result: BulkApproveResult) => void;
 }) {
   const ticked = card.rows.filter((i) => isAwaitingMe(i) && selected.has(i.id));
+  /** Closing the card drops its own ticks; other cards keep theirs. */
+  const untickCard = () => {
+    const mine = new Set(card.rows.map((i) => i.id));
+    onSelectedChange(new Set([...selected].filter((id) => !mine.has(id))));
+  };
   return (
-    <Card className="pb-0">
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2">
-          {card.name}
-          <ToneBadge tone="info">Open</ToneBadge>
-        </CardTitle>
-        <CardDescription>
-          <RequestFacts group={card.groupName}>
-            {formatDate(card.deadlineDate)}{" "}
-            <ToneBadge
-              tone={card.daysLeft <= DUE_SOON_DAYS ? "danger" : "neutral"}
-            >
-              {timeLeft(card.daysLeft)}
-            </ToneBadge>
-          </RequestFacts>
-        </CardDescription>
-        <CardAction className="flex items-center gap-4">
-          <ApprovedProgress rows={card.rows} />
-          {ticked.length > 0 && (
-            <ApproveSelectedButton rows={ticked} onDone={onApproved} />
-          )}
-        </CardAction>
-      </CardHeader>
-      <CardContent className="px-0">
-        <DataTable
-          variant="flush"
-          columns={QUEUE_COLUMNS}
-          data={card.rows}
-          getRowId={(i) => i.id}
-          paginated={false}
-          expansion={expansion}
-          selection={{
-            // The table adds and removes its own rows' ids, keeping other cards' ticks.
-            selected,
-            onChange: onSelectedChange,
-            canSelect: isAwaitingMe,
-            label: (i) => `Select ${i.officerName}'s worksheet`,
-            allLabel: `Select every worksheet awaiting you in ${card.name}`,
-          }}
-        />
-      </CardContent>
-    </Card>
+    <CollapsibleRequestCard
+      card={card}
+      defaultOpen
+      onClose={untickCard}
+      badge={<ToneBadge tone="info">Open</ToneBadge>}
+      deadline={
+        <>
+          {formatDate(card.deadlineDate)}{" "}
+          <ToneBadge
+            tone={card.daysLeft <= DUE_SOON_DAYS ? "danger" : "neutral"}
+          >
+            {timeLeft(card.daysLeft)}
+          </ToneBadge>
+        </>
+      }
+      action={
+        ticked.length > 0 && (
+          <ApproveSelectedButton rows={ticked} onDone={onApproved} />
+        )
+      }
+    >
+      <DataTable
+        variant="flush"
+        columns={QUEUE_COLUMNS}
+        data={card.rows}
+        getRowId={(i) => i.id}
+        paginated={false}
+        expansion={expansion}
+        selection={{
+          // The table adds and removes its own rows' ids, keeping other cards' ticks.
+          selected,
+          onChange: onSelectedChange,
+          canSelect: isAwaitingMe,
+          label: (i) => `Select ${i.officerName}'s worksheet`,
+          allLabel: `Select every worksheet awaiting you in ${card.name}`,
+        }}
+      />
+    </CollapsibleRequestCard>
   );
 }
 
@@ -120,12 +122,57 @@ export function ActiveRequestCard({
  * approve. Submitted worksheets still open in place, read-only.
  */
 export function PastRequestCard({ card }: { card: Request<QueueRow> }) {
-  const [open, setOpen] = useState(false);
+  return (
+    <CollapsibleRequestCard
+      card={card}
+      badge={<ToneBadge tone="neutral">Closed</ToneBadge>}
+      deadline={formatDate(card.deadlineDate)}
+    >
+      <DataTable
+        variant="flush"
+        columns={QUEUE_COLUMNS}
+        data={card.rows}
+        getRowId={(i) => i.id}
+        paginated={false}
+        expansion={expansion}
+      />
+    </CollapsibleRequestCard>
+  );
+}
+
+/**
+ * 4.1 — the frame both kinds of request card share: a shadcn `Collapsible` card whose name opens
+ * and closes it, its group and deadline beneath, "N of M fully approved" (and any `action`) at
+ * the top right, and its table filling the card while open.
+ */
+function CollapsibleRequestCard({
+  card,
+  badge,
+  deadline,
+  action,
+  defaultOpen = false,
+  onClose,
+  children,
+}: {
+  card: Request<QueueRow>;
+  badge: ReactNode;
+  deadline: ReactNode;
+  action?: ReactNode;
+  defaultOpen?: boolean;
+  /** Runs when the card is closed. */
+  onClose?: () => void;
+  /** The table. */
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
   return (
     <Collapsible
       open={open}
-      onOpenChange={setOpen}
-      // Open, the table fills the card down to its bottom edge, like an active card's.
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) onClose?.();
+      }}
+      // Open, the table fills the card down to its bottom edge.
       render={<Card className={cn(open && "pb-0")} />}
     >
       <CardHeader>
@@ -139,26 +186,18 @@ export function PastRequestCard({ card }: { card: Request<QueueRow> }) {
             />
             {card.name}
           </CollapsibleTrigger>
-          <ToneBadge tone="neutral">Closed</ToneBadge>
+          {badge}
         </CardTitle>
         <CardDescription>
-          <RequestFacts group={card.groupName}>
-            {formatDate(card.deadlineDate)}
-          </RequestFacts>
+          <RequestFacts group={card.groupName}>{deadline}</RequestFacts>
         </CardDescription>
-        <CardAction>
+        <CardAction className="flex items-center gap-4">
           <ApprovedProgress rows={card.rows} />
+          {action}
         </CardAction>
       </CardHeader>
       <CollapsibleContent render={<CardContent className="px-0" />}>
-        <DataTable
-          variant="flush"
-          columns={QUEUE_COLUMNS}
-          data={card.rows}
-          getRowId={(i) => i.id}
-          paginated={false}
-          expansion={expansion}
-        />
+        {children}
       </CollapsibleContent>
     </Collapsible>
   );

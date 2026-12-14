@@ -388,7 +388,9 @@ Select **Reviews** to see every worksheet that has you in its approval chain, wi
 each collation request. The page has two sections:
 
 - **Active collation requests**: requests whose deadline has not passed, soonest deadline first.
-  This is where your work is. The section says how many worksheets need your attention.
+  This is where your work is. The section says how many worksheets need your attention. Each
+  card starts open; select its name to close it, for example to shorten a long list. Closing a
+  card clears anything you ticked in it.
 - **Past collation requests**: requests whose deadline has passed, most recent first. Every
   worksheet in them has been decided, so none needs you. Each card starts closed; select its name
   to open it and look back.
@@ -405,9 +407,9 @@ An active request's card shows:
 Each row shows the **Officer**, the **Project**, the **Approval progress** and the **Status**,
 and when it was **Submitted**. **Approval progress** starts with the Officer's step (**Submitted**
 once they have sent it, **With officer** while it is theirs to send, or **Not submitted** if the
-deadline came first), then shows each approval level in order, with your level marked "(you)": a filled green dot for a step that is done, a blue ring for
-the level that has it now, an orange dot for the level that returned it, and a grey ring for steps
-still to come. The line between the dots turns green as each step is done. Point at it to see who approved each level and when. The **Status** is said from your side:
+deadline came first), then shows each approval level in order, with your level marked "(you)": a green tick for a step that is done, a blue dot for the
+level that has it now, an orange arrow for the level that returned it, and grey for steps still to
+come. Point at it to see who approved each level and when. The **Status** is said from your side:
 **Awaiting you**, **With** a level (for example **With DD**), **With officer**, **Approved by
 all**, **Auto-approved** or **Not submitted**.
 

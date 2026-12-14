@@ -597,10 +597,8 @@ a tooltip and screen-reader text listing every level (the Officer's inbox and th
 table). The review list shows `ApprovalStepper` instead: `stepperSteps` puts the Officer's step
 before the level steps (**Submitted**, done, once sent; **With officer**, current, while a draft
 or returned; **Not submitted**, closed, if the deadline came first) and marks the viewer's
-own level, drawn as dots joined by a line (a filled green dot when done, a blue ring when current, a
-filled orange dot when returned, a grey ring to come, a filled grey dot when closed; the line turns
-green into each done step), with "(you)" under the viewer's level and the same tooltip and
-screen-reader list.
+own level, drawn as icons joined by lines (green done, blue current, orange returned, grey to come
+or closed) with "(you)" under the viewer's level and the same tooltip and screen-reader list.
 
 ### 7.2 Access (`access.ts`)
 
@@ -844,7 +842,9 @@ apart), in two sections:
   many worksheets need the user. Each card has an **Open** badge, the request's name, its **Group**
   and **Deadline** with the time left ("12 days left", "1 day left", "Due today"; red within 3
   days), and at its top right "N of M fully approved" over a short green bar. Under the header, a
-  table of the user's worksheets in it fills the card (`DataTable`'s `flush` variant).
+  table of the user's worksheets in it fills the card (`DataTable`'s `flush` variant). Each card is
+  a shadcn `Collapsible` card, open at first, closed and opened again with the chevron by its
+  name; closing it clears its ticks, so a hidden worksheet is never approved.
 - **Past collation requests** (deadline passed), most recent deadline first, each card closed (a
   shadcn `Collapsible` card) until opened, with a **Closed** badge and nothing to tick or approve.
   Every worksheet in them is decided (the sweep closed them, 5.1).
@@ -1158,7 +1158,8 @@ These are summarised from `CLAUDE.md`, which is authoritative.
   opens a full-width row, tinted like its row, under the rows the caller allows (`canExpand`) with
   the caller's content; a click elsewhere on such a row does the same. `variant="flush"` is for a
   table that fills a shadcn `Card`: no frame of its own, small uppercase headings, and outer cells
-  padded to the card's spacing. A list split into groups (the review list's cards) is one
+  padded to the card's spacing. A list split into groups (the review list's cards, active and past
+  alike built on one collapsible card frame) is one
   `DataTable` per group, not one grouped table.
 - **Forms**: interactive forms use React Hook Form + `zodResolver` with the schema shared with the
   action (`src/lib/schemas/`); simple server-decided forms (sign-in, setup, change password) use
@@ -1786,7 +1787,7 @@ component.
 **Acceptance criteria**
 
 - [x] View every worksheet with me in its approval chain, at any level. A worksheet not submitted yet is listed as with its Officer once they name me; it cannot be expanded or opened until they submit it, and its values never reach the browser.
-- [x] Show each active request (deadline not passed) as a card, soonest deadline first. Its header shows the request's name with an **Open** badge, the group's name, the deadline with the time left ("12 days left", "1 day left", "Due today"), and how many of my worksheets in it are fully approved (Approved or Auto-approved) with a progress bar.
+- [x] Show each active request (deadline not passed) as a collapsible card, open at first, soonest deadline first. Closing a card clears anything ticked in it. Its header shows the request's name with an **Open** badge, the group's name, the deadline with the time left ("12 days left", "1 day left", "Due today"), and how many of my worksheets in it are fully approved (Approved or Auto-approved) with a progress bar.
 - [x] Each card has its own table: Officer, Project, Approval progress, Status and Submitted, with its own select-all checkbox.
 - [x] Search and filter by status across every card; a card with no matching worksheets is hidden. No stat cards: the Reviews badge counts the worksheets awaiting me.
 - [x] Show past requests (deadline passed) below as cards with a **Closed** badge, newest first, each closed until opened, with no checkboxes or approve buttons.
@@ -1839,7 +1840,7 @@ component.
 - [x] Show each worksheet's progress level by level: each level with its approver and when they approved.
 - [x] Mark the level it is with, the level that returned it, levels still to come, and levels the deadline closed.
 - [x] Show the same progress in one line in the Officer's inbox and the PMO's submission tracking.
-- [x] In the review list, show progress as a stepper: the Officer's step (**Submitted**, **With officer** or **Not submitted**), then each level by name, my level marked "(you)"; done steps filled, the current step outlined, a returned step marked, later steps grey; hovering a step (or a screen reader) gives who decided and when.
+- [x] In the review list, show progress as a stepper: the Officer's step (**Submitted**, **With officer** or **Not submitted**), then each level by name, my level marked "(you)"; done steps ticked, the current step marked, a returned step marked, later steps grey; hovering a step (or a screen reader) gives who decided and when.
 - [x] Say the status from the approver's side: Awaiting you, With <level>, With officer, Approved by all, Auto-approved or Not submitted.
 
 ---
