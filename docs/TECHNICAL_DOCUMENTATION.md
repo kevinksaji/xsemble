@@ -864,7 +864,9 @@ Auto-approved in green; Not submitted in red) and when it was **Submitted**. The
 A submitted row expands in place (`DataTable`'s `expansion`): its values, read-only, in the
 worksheet grid, then, at the bottom right, **Approve** when it awaits the user (the same
 confirmation as the review page, which says where it goes next) and **Open worksheet**, the review
-page, where it can be edited, returned or remarked on.
+page, where it can be edited, returned or remarked on. The expanded row stays the card's width:
+a worksheet with more fields than fit scrolls sideways inside its own grid, so both buttons are
+always in view.
 
 A worksheet is **awaiting** the user when it is In review at their level before the deadline; **with
 other levels** when it is In review elsewhere in the chain; **with officer** when it is a draft or
@@ -1156,7 +1158,11 @@ These are summarised from `CLAUDE.md`, which is authoritative.
   visible selectable row; the selection is the caller's state. With `expansion` (TanStack's
   row-expanding feature), a chevron button after the checkbox (`aria-expanded`, `aria-controls`)
   opens a full-width row, tinted like its row, under the rows the caller allows (`canExpand`) with
-  the caller's content; a click elsewhere on such a row does the same. `variant="flush"` is for a
+  the caller's content; a click elsewhere on such a row does the same. That content is exactly as
+  wide as the table's visible area and pinned to its left edge (the frame is a CSS size container,
+  the content `sticky` at `100cqw` less the cell padding), so wide content such as a worksheet grid
+  scrolls inside its own frame: opening a row never widens the table, and the content's buttons
+  stay in view when the table scrolls sideways. `variant="flush"` is for a
   table that fills a shadcn `Card`: no frame of its own, small uppercase headings, and outer cells
   padded to the card's spacing. A list split into groups (the review list's cards, active and past
   alike built on one collapsible card frame) is one

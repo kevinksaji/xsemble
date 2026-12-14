@@ -421,7 +421,8 @@ a card with nothing that matches is hidden.
   submitted yet, or returned), **Approved**).
 
 **See a worksheet's values.** Select a submitted worksheet's row (or the arrow at its start) to see
-its values under it, read-only. From there:
+its values under it, read-only. If the worksheet has more columns than fit, scroll sideways inside
+it; the buttons under it stay where they are. From there:
 
 - **Approve**, at the bottom right, approves it after a confirmation that says where it goes next,
   when it is at your level (see [Approve](#53-approve)).

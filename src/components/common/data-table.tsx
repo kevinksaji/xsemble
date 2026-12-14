@@ -105,6 +105,10 @@ export type RowSelection<TData> = {
  * Row expansion (TanStack's row-expanding feature): a leading chevron button opens a full-width
  * row under the row with `render`'s content. Only rows passing `canExpand` get a button; clicking
  * anywhere else on such a row also opens and closes it. The table keeps which rows are open.
+ *
+ * The detail is exactly as wide as the table's visible area and stays put if the table scrolls
+ * sideways: wide content (a worksheet with many fields) scrolls inside its own frame instead of
+ * widening the table, so the detail's buttons and the row's columns stay in view.
  */
 export type RowExpansion<TData> = {
   canExpand: (row: TData) => boolean;
@@ -324,7 +328,11 @@ export function DataTable<TData extends RowData>({
           className="bg-muted/50 hover:bg-muted/50"
         >
           <TableCell colSpan={columnCount} className="whitespace-normal">
-            {expansion.render(row.original)}
+            {/* Pinned to the frame's visible width (the frame is a size container), less the
+                cell's own padding on each side. */}
+            <div className="sticky left-(--detail-inset) w-[calc(100cqw-2*var(--detail-inset))] min-w-0">
+              {expansion.render(row.original)}
+            </div>
           </TableCell>
         </TableRow>
       ),
@@ -333,7 +341,12 @@ export function DataTable<TData extends RowData>({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className={VARIANT_CLASSES[variant].frame}>
+      <div
+        className={cn(
+          VARIANT_CLASSES[variant].frame,
+          expansion && ["@container", VARIANT_CLASSES[variant].detailInset],
+        )}
+      >
         <Table>
           <TableHeader className={VARIANT_CLASSES[variant].header}>
             {table.getHeaderGroups().map((group) => (
@@ -397,12 +410,19 @@ export function DataTable<TData extends RowData>({
 }
 
 const VARIANT_CLASSES = {
-  bordered: { frame: "overflow-hidden rounded-lg border bg-card", header: "" },
+  bordered: {
+    frame: "overflow-hidden rounded-lg border bg-card",
+    header: "",
+    // A cell's own padding (shadcn `TableCell` is `p-2`).
+    detailInset: "[--detail-inset:--spacing(2)]",
+  },
   flush: {
     frame:
       "border-t [&_tr>*:first-child]:pl-(--card-spacing) [&_tr>*:last-child]:pr-(--card-spacing)",
     header:
       "[&_th]:text-xs [&_th]:font-medium [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase",
+    // The outer cells' padding above: the detail cell is both first and last.
+    detailInset: "[--detail-inset:var(--card-spacing)]",
   },
 } as const;
 
